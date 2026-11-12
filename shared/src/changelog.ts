@@ -216,20 +216,21 @@ export const COMING_SOON: string[] = [
 //     einfügen und beim nächsten Serverstart geht er raus.
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    date: '2026-11-04',
-    title: 'Neue Gestalten, neue Szenen',
+    date: '2026-11-12',
+    title: 'Neue Gestalt in neuer Szene',
+    version: '0.13.0',
     features: [
       {
         title: 'Formen (mehrere Bögen pro Charakter)',
         added: [
           'Ein Charakter kann jetzt mehrere Formen haben (z. B. eine Tiergestalt), jede mit einem eigenen, vollständigen Bogen. Mit „Aktivieren“ bringt man eine Form ins Spiel: Tisch, Gruppe, Chat und Würfe verwenden dann diese Form. Ein Etikett am Namen zeigt, welche Form offen ist.',
-          'Beim Anlegen einer Form wählst du für jeden Teil des Bogens, ob er einmal kopiert, synchron gehalten oder leer gelassen wird. Der Heldenbrief kann nur kopiert werden oder bleibt leer. Synchron gehaltene Teile sind in beiden Bögen dieselben: Änderungen gelten hier wie dort. Ein Hinweis über dem Reiter zeigt, was mit der Grundform geteilt ist.',
-          'Geteilte Teile lassen sich später entkoppeln (die Form bekommt eine eigene Kopie) und wieder verknüpfen. Beim Verknüpfen werden die eigenen Daten zurückgelegt, nicht gelöscht. Entkoppelst du erneut, kannst du sie weiterverwenden oder neu aus der Grundform kopieren. Das alles steht im Auswahlfeld unter „Formen verwalten“.',
+          'Beim Anlegen einer Form wird für jeden Teil des Bogens festgelegt, ob er einmal kopiert, synchron gehalten oder leer gelassen wird. Der Heldenbrief kann nur kopiert werden oder bleibt leer. Synchron gehaltene Teile sind in beiden Bögen dieselben: Änderungen gelten hier wie dort. Ein Hinweis über dem Reiter zeigt, was mit der Grundform geteilt ist.',
+          'Geteilte Teile lassen sich später entkoppeln (die Form bekommt eine eigene Kopie) und wieder verknüpfen. Beim Verknüpfen werden die eigenen Daten zurückgelegt, nicht gelöscht. Wird erneut entkoppelt, lassen sich die eigenen Daten weiterverwenden oder neu aus der Grundform kopieren. Das alles steht im Auswahlfeld unter „Formen verwalten“.',
           'Gegenstände, Geld, Ausrüstungs-Sets und Schicksalspunkte gehören zum Charakter und sind in allen Formen dieselben. Heldenbrief, Talente, Wunden, Porträt, Markenbild, Reiter und deren Reihenfolge und Sichtbarkeit gehören zur jeweiligen Form.',
         ],
         changed: [
           'Würfe und Chat-Einträge tragen den Namen der aktiven Form. Auf einer Form, die nur angesehen wird, fehlen die Würfel-Knöpfe.',
-          'Einstellungen und die Zauber-&-Fähigkeiten-Verwaltung bearbeiten die Form, von der du kommst.',
+          'Einstellungen und die Zauber-&-Fähigkeiten-Verwaltung bearbeiten die Form, von der aus sie geöffnet wurden.',
         ],
         admin: [
           '(Spielleiter) Anlegen, umbenennen, löschen und aktivieren von Formen dürfen nur die Spieler selbst. Einsehbar sind aber jederzeit alle Formen.',
@@ -247,8 +248,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         title: 'Natürlicher Rüstungsschutz',
         added: [
-          'Auf dem Reiter Ausrüstung hat jede Körperzone ein Feld „Natürliche Rüstung“ für Schuppen, Fell, Panzer und Ähnliches. Der Wert kann an jeder Stelle anders sein und gehört zur jeweiligen Form: Die Bärenform kann ihn haben, die Grundform nicht. Er erscheint auch im Druck.',
-          'Natürlicher Schutz zählt wie ein getragenes Stück: Es gilt immer der höchste Wert, nichts wird addiert. An den Händen zählt der höchste Rüstungsschutz, ob natürlich oder getragen, auch für den Schaden beim Raufen.',
+          'Auf dem Reiter Ausrüstung hat jede Körperzone ein Feld „Natürliche Rüstung“ für Schuppen, Fell, Panzer und Ähnliches. Der Wert kann an jeder Stelle anders sein und gehört zur jeweiligen Form.',
+          'An den Händen zählt der höchste Rüstungsschutz für den Schaden beim Raufen.',
         ],
         changed: [
           'Der Rüstungsschutz steht jetzt als höchster Wert im Kopf jeder Körperzone statt als „RS“ an jedem einzelnen Gegenstand. Den Wert eines Gegenstands zeigt weiterhin sein Tooltip und sein Bearbeiten-Dialog.',
@@ -258,7 +259,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         title: 'Überarbeitung der Darstellung',
         changed: [
           'Die Darstellung der Oberfläche wurde überarbeitet, damit sie auf kleinen und halben Fenstern und bei unterschiedlichen Bildschirmgrößen besser funktioniert. Dazu gehören eine einklappbare Kopfleiste, seitwärts scrollende Reiterleisten und Tabellen sowie angepasste Layouts im Charakterbogen und am Virtuellen Tisch.',
-          'Es wurden Änderungen daran vorgenommen, wie die Darstellung technisch umgesetzt ist. Auffälliges Verhalten der Darstellung (abgeschnittene Texte, verrutschte Elemente, ungewohnte Abstände) bitte melden, mit Angabe der Seite und der ungefähren Fenstergröße ("Halber Bildschirm, 4k-Monitor" z.B.).',
+          'Es wurden Änderungen daran vorgenommen, wie die Darstellung technisch umgesetzt ist. Meldungen zu auffälligem Verhalten der Darstellung (abgeschnittene Texte, verrutschte Elemente, ungewohnte Abstände) sind willkommen, idealerweise mit Angabe der Seite und der ungefähren Fenstergröße (z. B. „Halber Bildschirm, 4K-Monitor“).',
         ],
       },
     ],

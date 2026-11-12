@@ -48,6 +48,7 @@ not general DSA5 knowledge.
   colon, semicolon, or parentheses instead, whichever reads best for the
   sentence. Applies to `shared/src/changelog.ts` entries and other
   player-facing copy.
+- **Neutral tone in changelog/user-facing text: never address a reader directly.** No „du“/„ihr“/„euch“ forms and no imperatives aimed at a person („bitte melden“, „wähle …“). Use impersonal or passive phrasing instead („wird festgelegt“, „lassen sich weiterverwenden“, „Meldungen sind willkommen“). Applies to `shared/src/changelog.ts` entries going forward; existing entries need not be rewritten retroactively.
 
 ## Commits
 
