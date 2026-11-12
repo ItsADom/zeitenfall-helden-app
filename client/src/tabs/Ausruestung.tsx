@@ -4,7 +4,6 @@ import {
   BODY_ZONES,
   containerFuellungAnzeige,
   duplicateItem,
-  effektiverRs,
   haltbarkeitPct,
   isPairedZone,
   itemsInContainer,
@@ -13,8 +12,10 @@ import {
   reorderItems,
   TRAGLAST_BONUS_KEY,
   verwendeLadung,
+  zoneRs,
   zoneView,
 } from '@shared/items';
+import type { BodyZone } from '@shared/items';
 import type { EquipmentPreset, EquipmentPresetItem } from '@shared/equipmentPresets';
 import { applyEquipmentPreset, equipmentPresetItemsFromWorn, missingPresetItems } from '@shared/equipmentPresets';
 import type { AttrCode, BaseValueKey, ResourceKey } from '@shared/types';
@@ -296,7 +297,15 @@ export default function AusruestungTab() {
 
   const load = lastInfo(items, data.attributes, data.meta.traglastBonus);
   const pct = load.max > 0 ? Math.min(100, (load.getragen / load.max) * 100) : 0;
-  const rs = effektiverRs(items);
+  // Natürlicher Rüstungsschutz je Zone (pro Bogen). Der Wert einer Zone und der Hand-Bonus aufs
+  // Raufen nehmen jeweils den höchsten Wert aus getragenem Stück und natürlichem Schutz.
+  const natural = data.naturalArmor ?? {};
+  const setNatural = (zone: BodyZone, v: number) => {
+    const next = { ...natural };
+    if (v > 0) next[zone] = v;
+    else delete next[zone];
+    update('naturalArmor', next);
+  };
   const setTraglastBonus = (v: number) => update('meta', { ...data.meta, traglastBonus: v });
 
   const bench = items.filter((it) => it.location === 'bench');
@@ -397,11 +406,23 @@ export default function AusruestungTab() {
             const bothProps = dropProps({ location: 'getragen', zone: z, beidseitig: true });
             return (
               <div className="zone-cell" key={z}>
-                <div className="zone-name">{z}</div>
+                <div className="zone-name">
+                  <span>{z}</span>
+                  <ZoneRs items={zi} rs={zoneRs(items, z, natural)} natural={natural[z] ?? 0} isGm={user.isGm} />
+                </div>
                 <div {...dropProps({ location: 'getragen', zone: z })}>
                   {zi.map((it) => chip(it, { location: 'getragen', zone: z }))}
                   {zi.length === 0 && <span className="zone-empty">—</span>}
                 </div>
+                {(!ro || (natural[z] ?? 0) > 0) && (
+                  <label
+                    className="zone-natural"
+                    title="Natürlicher Rüstungsschutz an dieser Stelle (Schuppen, Fell, Panzer …). Zählt wie ein getragenes Stück: es gilt der höchste Wert, nichts wird summiert."
+                  >
+                    Natürlich
+                    <NumInput value={natural[z] ?? 0} onChange={(v) => setNatural(z, v)} min={0} max={999} />
+                  </label>
+                )}
                 {isPairedZone(z) && (
                   <div
                     {...bothProps}
@@ -537,6 +558,15 @@ function ItemChip({
   reorderDrop: ReorderDropProps;
   children?: React.ReactNode;
 }) {
+  // Der Rüstungsschutz steht nicht mehr am Chip, sondern als höchster Wert im Kopf der Zone
+  // (siehe ZoneRs). Hier bleibt er im Tooltip, damit auch abgelegte Stücke ihn zeigen.
+  const rsTitle = item.rsVerborgen
+    ? isGm
+      ? `RS ${item.rs} (für Spieler verborgen)`
+      : 'RS ???'
+    : item.rs > 0
+      ? `RS ${item.rs}`
+      : '';
   return (
     <span className="chip-wrap">
       <span
@@ -550,22 +580,10 @@ function ItemChip({
         onDragLeave={reorderDrop.onDragLeave}
         onDrop={reorderDrop.onDrop}
         onClick={onEdit}
-        title={`Klicken zum Bearbeiten, Ziehen zum Verschieben/Sortieren${item.notiz ? ` — ${item.notiz}` : ''}`}
+        title={`Klicken zum Bearbeiten, Ziehen zum Verschieben/Sortieren${rsTitle ? ` — ${rsTitle}` : ''}${item.notiz ? ` — ${item.notiz}` : ''}`}
       >
         <span className="chip-name">{item.name || '(ohne Name)'}</span>
         {item.anzahl !== 1 && <span className="chip-mult"> ×{item.anzahl}</span>}
-        {item.rsVerborgen ? (
-          isGm ? (
-            <span className="chip-rs chip-verborgen" title="Rüstungsschutz — für Spieler noch als „???“ verborgen">
-              {' '}
-              🔒RS {item.rs}
-            </span>
-          ) : (
-            <span className="chip-rs chip-verborgen" title="Rüstungsschutz — von der Spielleitung noch nicht aufgedeckt"> RS ???</span>
-          )
-        ) : (
-          item.rs > 0 && <span className="chip-rs" title="Rüstungsschutz"> RS {item.rs}</span>
-        )}
         {bonusTitle && (
           <span className="chip-bonus" title={`Boni beim Tragen: ${bonusTitle}`}> ✦</span>
         )}
@@ -609,6 +627,34 @@ function ItemChip({
         )}
       </span>
       {children}
+    </span>
+  );
+}
+
+/**
+ * Der höchste Rüstungsschutz einer Körperzone, im Kopf der Kachel: getragene Stücke dort und
+ * der natürliche Wert zählen gleich, nichts wird summiert. Ein noch verdecktes Stück
+ * (Hidden/revealable Ausrüstung stats) darf die Zahl nicht verraten: für Spieler steht dann
+ * „RS ???", die Spielleitung sieht den echten Wert mit Schloss.
+ */
+function ZoneRs({ items, rs, natural, isGm }: { items: Item[]; rs: number; natural: number; isGm: boolean }) {
+  const verborgen = items.some((it) => it.rsVerborgen);
+  if (verborgen) {
+    return isGm ? (
+      <span className="zone-rs chip-verborgen" title="Höchster Rüstungsschutz dieser Zone. Ein Stück darin ist für Spieler noch verborgen.">
+        🔒RS {rs}
+      </span>
+    ) : (
+      <span className="zone-rs chip-verborgen" title="Ein Stück in dieser Zone hat einen von der Spielleitung noch nicht aufgedeckten Rüstungsschutz.">
+        RS ???
+      </span>
+    );
+  }
+  if (rs <= 0) return null;
+  const vonNatur = natural > 0 && natural >= rs;
+  return (
+    <span className="zone-rs" title={`Höchster Rüstungsschutz dieser Zone${vonNatur ? ' (natürlich)' : ''}`}>
+      RS {rs}
     </span>
   );
 }

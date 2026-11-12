@@ -86,7 +86,8 @@ import type {
   WaffenStat,
   WaffenStatFeld,
 } from 'shared';
-import { domainOwnerId, sectionDomain } from 'shared';
+import { cleanNaturalArmor, domainOwnerId, sectionDomain } from 'shared';
+import type { NaturalArmor } from 'shared';
 import type { DomainMode, SheetDomain } from 'shared';
 import { db, initCharacterRows } from './db.js';
 import {
@@ -216,6 +217,12 @@ export function loadSingleRow(table: 'char_bio' | 'char_meta', charId: number): 
   const row = (db.prepare(`SELECT * FROM ${table} WHERE character_id = ?`).get(charId) ?? {}) as Record<string, unknown>;
   delete row.character_id;
   return row;
+}
+
+// Natürlicher Rüstungsschutz je Körperzone, pro Bogen (siehe NaturalArmor in shared/src/items.ts).
+export function loadNaturalArmor(sheetId: number): NaturalArmor {
+  const rows = db.prepare('SELECT zone, rs FROM char_natural_armor WHERE character_id = ?').all(sheetId) as { zone: string; rs: number }[];
+  return cleanNaturalArmor(Object.fromEntries(rows.map((r) => [r.zone, r.rs])));
 }
 
 export function loadTalents(sheetId: number): CharTalent[] {
@@ -1052,6 +1059,7 @@ export function loadFullCharacter(charId: number, requesterIsGm: boolean) {
     lists: loadAllLists(charId),
     tabs: loadDynTabs(charId),
     visibility: loadVisibility(charId),
+    naturalArmor: loadNaturalArmor(charId),
     tableWidths: loadTableWidths(charId),
     tabOrder: loadTabOrder(charId),
     portrait: hasPortrait(charId),
@@ -2773,6 +2781,14 @@ export function saveSection(sheetId: number, section: string, data: unknown): vo
       db.prepare(`UPDATE ${table} SET ${assignments} WHERE character_id = ?`).run(...values, charId);
       return;
     }
+    if (section === 'naturalArmor') {
+      // Der ganze (kleine) Satz Zonen wird ersetzt: es gibt höchstens 12 Zeilen und nur diesen Bogen.
+      const clean = cleanNaturalArmor(data);
+      db.prepare('DELETE FROM char_natural_armor WHERE character_id = ?').run(charId);
+      const ins = db.prepare('INSERT INTO char_natural_armor (character_id, zone, rs) VALUES (?, ?, ?)');
+      for (const [zone, rs] of Object.entries(clean)) ins.run(charId, zone, rs);
+      return;
+    }
     if (section === 'attributes') {
       const body = (data ?? {}) as Record<string, { akt?: unknown; mod?: unknown }>;
       const stmt = db.prepare('UPDATE char_attributes SET akt = ?, mod = ? WHERE character_id = ? AND attr = ?');
@@ -2983,6 +2999,7 @@ export function writeSheetData(
   {
     if (data.bio) saveSection(charId, 'bio', data.bio);
     if (data.meta) saveSection(charId, 'meta', data.meta);
+    if (data.naturalArmor) saveSection(charId, 'naturalArmor', data.naturalArmor);
     if (data.attributes) saveSection(charId, 'attributes', data.attributes);
     if (data.baseValues) saveSection(charId, 'baseValues', data.baseValues);
     if (data.resources) saveSection(charId, 'resources', data.resources);

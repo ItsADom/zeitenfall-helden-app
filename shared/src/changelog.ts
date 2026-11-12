@@ -245,6 +245,16 @@ export const CHANGELOG: ChangelogEntry[] = [
         ],
       },
       {
+        title: 'Natürlicher Rüstungsschutz',
+        added: [
+          'Auf dem Reiter Ausrüstung hat jede Körperzone ein Feld „Natürlich“ für Schuppen, Fell, Panzer und Ähnliches. Der Wert kann an jeder Stelle anders sein und gehört zur jeweiligen Form: Die Bärenform kann ihn haben, die Grundform nicht. Er erscheint auch im Druck.',
+          'Natürlicher Schutz zählt wie ein getragenes Stück: Es gilt immer der höchste Wert, nichts wird addiert. An den Händen zählt der höchste Rüstungsschutz, ob natürlich oder getragen, auch für den Schaden beim Raufen.',
+        ],
+        changed: [
+          'Der Rüstungsschutz steht jetzt als höchster Wert im Kopf jeder Körperzone statt als „RS“ an jedem einzelnen Gegenstand. Den Wert eines Gegenstands zeigt weiterhin sein Tooltip und sein Bearbeiten-Dialog.',
+        ],
+      },
+      {
         title: 'Überarbeitung der Darstellung',
         changed: [
           'Die Darstellung der Oberfläche wurde überarbeitet, damit sie auf kleinen und halben Fenstern und bei unterschiedlichen Bildschirmgrößen besser funktioniert. Dazu gehören eine einklappbare Kopfleiste, seitwärts scrollende Reiterleisten und Tabellen sowie angepasste Layouts im Charakterbogen und am Virtuellen Tisch.',

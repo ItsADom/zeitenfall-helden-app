@@ -9,7 +9,10 @@ import {
   containers,
   diffItems,
   duplicateItem,
+  cleanNaturalArmor,
   effektiverRs,
+  handRs,
+  zoneRs,
   elementKostenBoni,
   elementProbeBonus,
   getrageneLast,
@@ -209,6 +212,49 @@ describe('effektiverRs', () => {
   });
   it('ist 0 ohne getragene Rüstung', () => {
     expect(effektiverRs([item({ rs: 4 })])).toBe(0);
+  });
+});
+
+describe('natürlicher Rüstungsschutz', () => {
+  it('zählt zum effektiven RS, ohne zu summieren', () => {
+    const worn = [item({ location: 'getragen', zone: 'Brust', rs: 3 })];
+    expect(effektiverRs(worn, { Rücken: 5, Brust: 2 })).toBe(5);
+    expect(effektiverRs(worn, { Brust: 2 })).toBe(3);
+    expect(effektiverRs([], { Kopf: 4 })).toBe(4);
+  });
+  it('zoneRs: höchster Wert einer Zone aus getragenem Teil und natürlichem Schutz', () => {
+    const items = [
+      item({ location: 'getragen', zone: 'Brust', rs: 3 }),
+      item({ location: 'getragen', zone: 'Brust', rs: 6 }),
+      item({ location: 'bench', zone: 'Brust', rs: 9 }),
+      item({ location: 'getragen', zone: 'Kopf', rs: 8 }),
+    ];
+    expect(zoneRs(items, 'Brust')).toBe(6);
+    expect(zoneRs(items, 'Brust', { Brust: 7 })).toBe(7);
+    expect(zoneRs(items, 'Brust', { Kopf: 9 })).toBe(6); // andere Zone zählt hier nicht
+    expect(zoneRs(items, 'Füße', { Füße: 2 })).toBe(2);
+    expect(zoneRs([], 'Füße')).toBe(0);
+  });
+  it('zoneRs: ein beidseitig getragenes Stück zählt auch auf der Gegenseite', () => {
+    const both = item({ location: 'getragen', zone: 'Arm links', beidseitig: true, rs: 4 });
+    expect(zoneRs([both], 'Arm rechts')).toBe(4);
+    expect(zoneRs([both], 'Bein rechts')).toBe(0);
+  });
+  it('handRs: höchster Wert an den Händen, ob getragen oder natürlich', () => {
+    const glove = item({ location: 'getragen', zone: 'Hand links', rs: 3 });
+    const helm = item({ location: 'getragen', zone: 'Kopf', rs: 9 });
+    expect(handRs([glove, helm])).toBe(3);
+    expect(handRs([glove, helm], { 'Hand rechts': 5, Kopf: 9 })).toBe(5);
+    expect(handRs([glove], { 'Hand links': 2 })).toBe(3);
+    expect(handRs([], { Brust: 6 })).toBe(0);
+  });
+  it('cleanNaturalArmor behält nur bekannte Zonen mit Werten über 0, gedeckelt', () => {
+    expect(cleanNaturalArmor({ Kopf: 2, Brust: 0, Rücken: -1, Unbekannt: 5, Hals: 'x', Füße: 5000, Gürtel: 1.26 })).toEqual({
+      Kopf: 2,
+      Füße: 999,
+      Gürtel: 1.3,
+    });
+    expect(cleanNaturalArmor(null)).toEqual({});
   });
 });
 

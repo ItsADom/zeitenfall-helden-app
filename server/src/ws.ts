@@ -57,7 +57,7 @@ import {
 } from 'shared';
 import crypto from 'node:crypto';
 import { getSessionToken, userForToken } from './auth.js';
-import { activeSheetId, displayName as formDisplayName, loadItems, loadList, loadStats } from './characterData.js';
+import { activeSheetId, displayName as formDisplayName, loadItems, loadList, loadNaturalArmor, loadStats } from './characterData.js';
 import { db } from './db.js';
 import { performExpressionRoll, performProbeRoll, rollD20, rollSeed } from './dice.js';
 import { computeProbeForCharacter, makeNameLookup, parseProbeSource, type NamedProbe } from './diceSource.js';
@@ -1051,7 +1051,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       const row = loadList('waffenlos', activeSheetId(char.id)).find((r) => r.technik === technik);
       // Spieler-Feedback: Faustschlag-Schaden (Raufen) wird vom RS eines an
       // einer Hand getragenen Gegenstands geboostet — Ringen bleibt unangetastet.
-      const boost = technik === 'Raufen' ? handRs(loadItems(char.id)) : 0;
+      const boost = technik === 'Raufen' ? handRs(loadItems(char.id), loadNaturalArmor(activeSheetId(char.id))) : 0;
       const schaden = kombiniereFormeln(String(row?.tpKk ?? ''), boost > 0 ? `+${boost}` : '');
       const expression = parseDiceExpression(schaden);
       if (!expression) {

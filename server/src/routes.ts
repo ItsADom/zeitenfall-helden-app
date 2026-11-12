@@ -277,7 +277,7 @@ function viewerFor(
   return { viewer: { id: req.user!.id, isGm: req.user!.isGm, isAdmin: req.user!.isAdmin }, viewAs: null };
 }
 
-const SECTION_IDS = new Set(['bio', 'meta', 'attributes', 'baseValues', 'resources', 'special', 'attrExtern', 'talents', 'languages', ...LIST_SECTION_IDS]);
+const SECTION_IDS = new Set(['bio', 'meta', 'attributes', 'baseValues', 'resources', 'special', 'attrExtern', 'talents', 'languages', 'naturalArmor', ...LIST_SECTION_IDS]);
 
 // --- Auth ---
 

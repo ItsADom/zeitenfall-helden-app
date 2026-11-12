@@ -10,7 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Attributes, BaseValueInputs, CharLanguage, CharTalent, ExternalAttrPoint, Resources, SpecialResource } from '@shared/types';
 import type { DynTab } from '@shared/dynamicSections';
 import type { SheetDomain } from '@shared/sheetDomains';
-import type { Item, StatBoni } from '@shared/items';
+import type { Item, NaturalArmor, StatBoni } from '@shared/items';
 import { diffItems, wornBoni } from '@shared/items';
 import type { EquipmentPreset } from '@shared/equipmentPresets';
 import type { Ability } from '@shared/abilities';
@@ -39,6 +39,8 @@ export interface FullData {
   lists: Record<string, Row[]>;
   tabs: DynTab[];
   visibility: Record<string, boolean>;
+  // Natürlicher Rüstungsschutz je Körperzone, pro Bogen (Form). Speichert über /section/naturalArmor.
+  naturalArmor: NaturalArmor;
   // Spaltenbreiten der fest eingebauten Tabellen, je Tabellen-Schlüssel in
   // Prozent. Die selbst angelegten Tabellen führen ihre Breiten dagegen in der
   // Spaltendefinition mit (DynColumn.width).
@@ -376,6 +378,7 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
             : s === 'special' ? d.special
             : s === 'talents' ? d.talents
             : s === 'languages' ? d.languages
+            : s === 'naturalArmor' ? d.naturalArmor
             : d.lists[s];
           await apiPut(`/api/characters/${charId}/section/${s}${sq}`, value);
         }
@@ -402,6 +405,7 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
         if (section === 'talents') return { ...prev, talents: value as CharTalent[] };
         if (section === 'languages') return { ...prev, languages: value as CharLanguage[] };
         if (section === 'visibility') return { ...prev, visibility: value as FullData['visibility'] };
+        if (section === 'naturalArmor') return { ...prev, naturalArmor: value as NaturalArmor };
         if (section === 'items') return { ...prev, items: value as Item[] };
         if (section === 'itemCategories') return { ...prev, itemCategories: value as string[] };
         if (section === 'equipmentPresets') return { ...prev, equipmentPresets: value as EquipmentPreset[] };

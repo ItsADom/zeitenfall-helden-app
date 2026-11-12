@@ -1091,6 +1091,17 @@ db.exec(`
     PRIMARY KEY (character_id, domain)
   );
 `);
+// Natürlicher Rüstungsschutz (Schuppen, Fell …): je Bogen und Körperzone ein Wert. Gehört
+// zum BOGEN, nicht zum Charakter (die Bärenform hat ihn, die Grundform nicht), und wird beim
+// Anlegen einer Form nie übernommen. Neue Tabelle, daher kein Nachziehen bestehender Zeilen.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS char_natural_armor (
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    zone TEXT NOT NULL,
+    rs REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (character_id, zone)
+  );
+`);
 {
   // Selbst angelegte Reiter einer Form: source_tab_id = der Reiter der Grundform, aus dem er
   // stammt (bleibt auch nach dem Entkoppeln stehen, damit man wieder verknüpfen kann);
