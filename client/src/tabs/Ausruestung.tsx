@@ -419,7 +419,7 @@ export default function AusruestungTab() {
                     className="zone-natural"
                     title="Natürlicher Rüstungsschutz an dieser Stelle (Schuppen, Fell, Panzer …). Zählt wie ein getragenes Stück: es gilt der höchste Wert, nichts wird summiert."
                   >
-                    Natürlich
+                    Natürliche Rüstung
                     <NumInput value={natural[z] ?? 0} onChange={(v) => setNatural(z, v)} min={0} max={999} />
                   </label>
                 )}

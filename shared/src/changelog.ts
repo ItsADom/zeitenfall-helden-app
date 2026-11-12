@@ -247,7 +247,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         title: 'Natürlicher Rüstungsschutz',
         added: [
-          'Auf dem Reiter Ausrüstung hat jede Körperzone ein Feld „Natürlich“ für Schuppen, Fell, Panzer und Ähnliches. Der Wert kann an jeder Stelle anders sein und gehört zur jeweiligen Form: Die Bärenform kann ihn haben, die Grundform nicht. Er erscheint auch im Druck.',
+          'Auf dem Reiter Ausrüstung hat jede Körperzone ein Feld „Natürliche Rüstung“ für Schuppen, Fell, Panzer und Ähnliches. Der Wert kann an jeder Stelle anders sein und gehört zur jeweiligen Form: Die Bärenform kann ihn haben, die Grundform nicht. Er erscheint auch im Druck.',
           'Natürlicher Schutz zählt wie ein getragenes Stück: Es gilt immer der höchste Wert, nichts wird addiert. An den Händen zählt der höchste Rüstungsschutz, ob natürlich oder getragen, auch für den Schaden beim Raufen.',
         ],
         changed: [
