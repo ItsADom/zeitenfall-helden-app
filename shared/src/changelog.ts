@@ -151,7 +151,6 @@ export const KNOWN_BUGS: KnownBug[] = [
 // Vorschau auf Geplantes: wird auf der Changelog-Seite immer ganz oben als
 // eigener Abschnitt gezeigt (ohne Version/Datum). Leeren, wenn nichts ansteht.
 export const COMING_SOON: string[] = [
-  'Gestaltwandler-Charaktere: eigene Werte je Form, gebündelt unter einem Charakter.',
   'Erweiterte Bearbeiten-Dialoge Zauber/Fähigkeiten (Gegenstände haben ihren bereits).',
   'Eigene Bögen für Tiere und Begleiter.',
   'Mehr Farbthemen und ein ruhigeres Standard-Design.',
@@ -218,7 +217,7 @@ export const COMING_SOON: string[] = [
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-04',
-    title: 'Neue Gestalt in neuer Szene',
+    title: 'Neue Gestalten, neue Szenen',
     features: [
       {
         title: 'Formen (mehrere Bögen pro Charakter)',
