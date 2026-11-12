@@ -17,11 +17,12 @@ import { tinteFuer } from '../components/dice/cinematic/kontrast';
 import FeedColumn from '../components/dice/FeedColumn';
 import { TRIPLE } from '../components/dice/labels';
 import { usePersistedState } from '../components/persist';
+import { useVttToolbarHeight } from '../components/stickyChrome';
 import { PortraitView } from '../components/PortraitView';
 import VttRoster from '../components/VttRoster';
 import { generatedWaterTexture } from '../components/vttWater';
 
-// Phase 4 (docs/concepts/virtual-table.md): der Seitenrahmen. Phase 5 fügt
+// Phase 4: der Seitenrahmen. Phase 5 fügt
 // Token hinzu. Phase 6 fügt Bemalen hinzu — Farbe/Textur, Radierer, Delta-
 // Schreiben. Phase 9 fügt Nebel hinzu, Phase 10 Initiative/Runden. Noch
 // keine Bilder auf dem Tisch (Phase 12).
@@ -933,6 +934,8 @@ function MapCanvas({
   canImages,
   isGm,
   members,
+  scenesOpen,
+  setScenesOpen,
 }: {
   groupId: number;
   board: BoardSettings;
@@ -956,6 +959,9 @@ function MapCanvas({
   isGm: boolean;
   /** For the marker-owner reassignment picker (TODO.md "show a token's current owner…") — see GroupMeta's doc comment. */
   members: { id: number; username: string; displayName: string }[];
+  /** Lives in the page, not here: MapCanvas remounts on every scene switch (key = board id), which would otherwise close the picker the GM is working in. */
+  scenesOpen: boolean;
+  setScenesOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
 }) {
   const { cols, rows } = board;
   const totalW = cols * CELL_PX;
@@ -999,10 +1005,11 @@ function MapCanvas({
     pingCell,
     boardCellPing,
     boardTokenTrail,
+    boardSceneFading,
     feed,
   } = useDicePanel();
   const { user } = useAuth();
-  const [camera, setCamera] = usePersistedState<Camera>(`vtt-camera:${groupId}`, { x: 0, y: 0, zoom: zoomFactor });
+  const [camera, setCamera] = usePersistedState<Camera>(`vtt-camera:${board.id}`, { x: 0, y: 0, zoom: zoomFactor });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedTokenId, setSelectedTokenIdRaw] = useState<number | null>(null);
   const [dragPos, setDragPos] = useState<{ id: number; x: number; y: number } | null>(null);
@@ -1064,7 +1071,13 @@ function MapCanvas({
   // bestehende Form behält ihren eigenen, unabhängig editierbaren Wert
   // (siehe MeasureEditor).
   const [measureConeSpread, setMeasureConeSpread] = usePersistedState<number>('vtt-measure-cone-spread', CONE_SPREAD_DEFAULT);
+  // Höhe der Werkzeugleiste (kann umbrechen) — Versatz für die Auswahl-Flyouts.
+  const toolbarRef = useVttToolbarHeight();
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Immer nur EIN Flyout unter dem Werkzeugkasten: ein Werkzeug-Flyout verdrängt die Szenenliste.
+  useEffect(() => {
+    if (pickerOpen) setScenesOpen(false);
+  }, [pickerOpen]);
   // Pipette: der nächste Klick aufs Brett übernimmt die Farbe der getroffenen
   // Zelle statt zu malen/einzufärben, dann schaltet sich das Werkzeug selbst
   // wieder ab — ein Klick, keine eigene Dauer-Betriebsart. Trägt die Ebene,
@@ -1530,10 +1543,24 @@ function MapCanvas({
     }
     dragRef.current = null;
   };
-  const onWheel = (e: React.WheelEvent) => {
+  // Mausrad zoomt die Karte. Bewusst ein NATIVER Listener mit passive: false und
+  // kein React-onWheel: React hängt Wheel-Handler passiv an die Wurzel, dort
+  // wird preventDefault() ignoriert, und die Seite scrollte beim Zoomen mit
+  // (sichtbar, sobald die Seite überhaupt scrollbar ist, z. B. schmal gestapelt).
+  // Über eine Referenz auf die jeweils aktuelle Funktion, damit der Listener nur
+  // einmal angehängt wird.
+  const wheelZoom = useRef<(e: WheelEvent) => void>(() => {});
+  wheelZoom.current = (e: WheelEvent) => {
     e.preventDefault();
     zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15);
   };
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const onWheel = (e: WheelEvent) => wheelZoom.current(e);
+    wrap.addEventListener('wheel', onWheel, { passive: false });
+    return () => wrap.removeEventListener('wheel', onWheel);
+  }, []);
 
   // Welche Brett-Zelle unter diesem Zeiger liegt, oder null außerhalb des
   // Bretts. Absolute Position statt Versatz (Bemalen kennt keinen "Griff"-
@@ -2440,7 +2467,7 @@ function MapCanvas({
 
   return (
     <div className="vtt-map-col">
-      <div className="vtt-toolbar">
+      <div className="vtt-toolbar" ref={toolbarRef}>
         {canPaint && (
           <>
             {/* Solange „Bemalen" aktiv ist, schaltet dieser Knopf nur noch
@@ -2625,6 +2652,18 @@ function MapCanvas({
           Alle zentrieren
         </button>
         {isGm && (
+          <button
+            className={`small${scenesOpen ? ' active' : ''}`}
+            onClick={() => {
+              setPickerOpen(false);
+              setScenesOpen((v) => !v);
+            }}
+            title="Szenen verwalten und wechseln"
+          >
+            Szenen
+          </button>
+        )}
+        {isGm && (
           <button className="small" onClick={() => setSettingsOpen((v) => !v)} title="Karten-Rechte">
             Karten-Rechte
           </button>
@@ -2640,6 +2679,7 @@ function MapCanvas({
           Raue Kanten
         </button>
       </div>
+      {isGm && scenesOpen && !pickerOpen && <ScenePicker activeId={board.id} onClose={() => setScenesOpen(false)} />}
       {isGm && settingsOpen && <BoardSettingsPopover board={board} onClose={() => setSettingsOpen(false)} />}
       <InitiativeStrip
         entries={boardInitiative}
@@ -2710,13 +2750,12 @@ function MapCanvas({
         />
       )}
       <div
-        className="vtt-map-wrap"
+        className={`vtt-map-wrap${boardSceneFading ? ' scene-out' : ''}`}
         ref={wrapRef}
         onPointerDown={onWrapPointerDown}
         onPointerMove={onWrapPointerMove}
         onPointerUp={onWrapPointerUp}
         onPointerCancel={onWrapPointerUp}
-        onWheel={onWheel}
         onContextMenu={(e) => e.preventDefault()}
         style={{
           cursor: pipetteArmed ? 'copy' : tool === 'paint' || tool === 'highlight' || tool === 'measure' || tool === 'fog' ? 'crosshair' : undefined,
@@ -4809,6 +4848,111 @@ function ImagePicker({
 // bewusst offen (Performance-Auswirkung schwer im Voraus abzuschätzen).
 const GRID_SIZE_MAX = 1000;
 
+// Flyout wie TilePicker/MeasureKindPicker (siehe TODO.md, "flyouts over inline
+// button sprawl"). Wechseln gilt sofort für den ganzen Raum, deshalb ist die
+// aktive Szene hervorgehoben und ein Klick darauf ein No-op.
+function ScenePicker({ activeId, onClose }: { activeId: number; onClose: () => void }) {
+  const { boardScenes, listScenes, createScene, renameScene, deleteScene, switchScene } = useDicePanel();
+  const [newName, setNewName] = useState('');
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
+  const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
+  useEffect(() => {
+    listScenes();
+    // listScenes ist stabil (useCallback über sendMsg) — nur beim Öffnen laden.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const commitRename = () => {
+    if (editingId !== null && editName.trim()) renameScene(editingId, editName.trim());
+    setEditingId(null);
+  };
+  const submitNew = () => {
+    createScene(newName.trim());
+    setNewName('');
+  };
+  return (
+    <div className="vtt-tile-picker vtt-scene-picker">
+      <div className="vtt-token-editor-head">
+        <strong>Szenen</strong>
+        <button className="small" onClick={onClose} title="Schließen" aria-label="Schließen">
+          ✕
+        </button>
+      </div>
+      <ul className="vtt-scene-list">
+        {boardScenes.map((sc) => (
+          <li key={sc.id} className={sc.id === activeId ? 'active' : ''}>
+            {editingId === sc.id ? (
+              <input
+                autoFocus
+                value={editName}
+                maxLength={60}
+                onChange={(e) => setEditName(e.target.value)}
+                onBlur={commitRename}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') commitRename();
+                  if (e.key === 'Escape') setEditingId(null);
+                }}
+              />
+            ) : (
+              <button
+                className="vtt-scene-name"
+                disabled={sc.id === activeId}
+                onClick={() => switchScene(sc.id)}
+                title={sc.id === activeId ? 'Aktuelle Szene' : 'Zu dieser Szene wechseln (für alle am Tisch)'}
+              >
+                <span>{sc.name}</span>
+                <span className="muted">
+                  {sc.cols} × {sc.rows}
+                </span>
+              </button>
+            )}
+            <button
+              className="small"
+              onClick={() => {
+                setEditingId(sc.id);
+                setEditName(sc.name);
+              }}
+              title="Umbenennen"
+              aria-label="Umbenennen"
+            >
+              ✎
+            </button>
+            <button
+              className={`small${armedDeleteId === sc.id ? ' danger' : ''}`}
+              disabled={boardScenes.length <= 1}
+              onClick={() => {
+                if (armedDeleteId === sc.id) {
+                  deleteScene(sc.id);
+                  setArmedDeleteId(null);
+                } else setArmedDeleteId(sc.id);
+              }}
+              onBlur={() => setArmedDeleteId(null)}
+              title={boardScenes.length <= 1 ? 'Die letzte Szene kann nicht gelöscht werden' : armedDeleteId === sc.id ? 'Nochmal klicken zum endgültigen Löschen' : 'Szene löschen'}
+              aria-label="Löschen"
+            >
+              {armedDeleteId === sc.id ? 'Sicher?' : '🗑'}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="vtt-tile-picker-row">
+        <input
+          value={newName}
+          maxLength={60}
+          placeholder="Name der neuen Szene"
+          onChange={(e) => setNewName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') submitNew();
+          }}
+        />
+        <button className="small" onClick={submitNew} title="Leere Szene anlegen und sofort dorthin wechseln">
+          + Neue Szene
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function BoardSettingsPopover({ board, onClose }: { board: BoardSettings; onClose: () => void }) {
   const { updateBoardSettings } = useDicePanel();
   const [colsDraft, setColsDraft] = useState(String(board.cols));
@@ -5174,6 +5318,7 @@ export default function VirtualTable() {
   const [meta, setMeta] = useState<GroupMeta | null>(null);
   const [error, setError] = useState('');
   const [chatCollapsed, toggleChat] = useCollapsed('vtt-chat', true);
+  const [scenesOpen, setScenesOpen] = useState(false);
   const [chatWidth, setChatWidth] = usePersistedState<number>('vtt-chat-w', 300);
   const chatW = Math.min(520, Math.max(260, Math.round(chatWidth)));
 
@@ -5260,6 +5405,7 @@ export default function VirtualTable() {
         )}
 
         <MapCanvas
+          key={boardSettings.id}
           groupId={groupId}
           board={boardSettings}
           tokens={boardTokens}
@@ -5276,6 +5422,8 @@ export default function VirtualTable() {
           canImages={canImages}
           isGm={user.isGm}
           members={meta.members}
+          scenesOpen={scenesOpen}
+          setScenesOpen={setScenesOpen}
         />
 
         {chatCollapsed ? (

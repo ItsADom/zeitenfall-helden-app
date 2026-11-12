@@ -1,6 +1,5 @@
 // WebSocket infra for the group feed (chat + dice rolls). Scoped to this
-// feature only — Group.tsx/GroupOverview.tsx stay on their existing polling,
-// see docs/concepts/dice-rolls-and-chat.md for why.
+// feature only — Group.tsx/GroupOverview.tsx stay on their existing polling.
 import type http from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
@@ -9,6 +8,8 @@ import type {
   BoardInitiative,
   BoardOverlay,
   BoardRoundTracker,
+  BoardSceneSummary,
+  BoardSettings,
   BoardToken,
   CellCoord,
   ClientToServerMessage,
@@ -56,7 +57,7 @@ import {
 } from 'shared';
 import crypto from 'node:crypto';
 import { getSessionToken, userForToken } from './auth.js';
-import { loadItems, loadList, loadStats } from './characterData.js';
+import { activeSheetId, displayName as formDisplayName, loadItems, loadList, loadNaturalArmor, loadStats } from './characterData.js';
 import { db } from './db.js';
 import { performExpressionRoll, performProbeRoll, rollD20, rollSeed } from './dice.js';
 import { computeProbeForCharacter, makeNameLookup, parseProbeSource, type NamedProbe } from './diceSource.js';
@@ -67,6 +68,7 @@ import {
   canHighlightTiles as boardCanHighlightTiles,
   canLabel as boardCanLabel,
   canManageInitiative as boardCanManageInitiative,
+  canManageScenes as boardCanManageScenes,
   canMeasure as boardCanMeasure,
   canMoveToken as boardCanMoveToken,
   canPaint as boardCanPaint,
@@ -84,9 +86,17 @@ import {
   createImage as createBoardImage,
   createOverlay as createBoardOverlay,
   createRoundTracker as createBoardRoundTracker,
+  createScene as createBoardScene,
   createToken as createBoardToken,
   countOverlaysByOwner as countBoardOverlaysByOwner,
   deleteImage as deleteBoardImage,
+  deleteScene as deleteBoardScene,
+  getBoardById,
+  listBoardsForGroup,
+  loadBoardSnapshot,
+  redactSnapshotForViewer,
+  renameScene as renameBoardScene,
+  setActiveScene as setActiveBoardScene,
   deleteOverlay as deleteBoardOverlay,
   deleteRoundTracker as deleteBoardRoundTracker,
   deleteToken as deleteBoardToken,
@@ -289,6 +299,56 @@ function toWireImage(row: BoardImageRow): BoardImage {
     z: row.z,
     hidden: row.hidden,
   };
+}
+
+function toWireBoard(row: BoardRow): BoardSettings {
+  return {
+    id: row.id,
+    groupId: row.groupId,
+    name: row.name,
+    cols: row.cols,
+    rows: row.rows,
+    seed: row.seed,
+    permTiles: row.permTiles as 'gm' | 'all',
+    permLabels: row.permLabels as 'gm' | 'all',
+    permTokens: row.permTokens as 'gm' | 'all',
+    permImages: row.permImages as 'gm' | 'all',
+    permMove: row.permMove as 'gm' | 'all',
+    round: row.round,
+    turnIndex: row.turnIndex,
+    rev: row.rev,
+  };
+}
+
+function sceneSummaries(groupId: number): BoardSceneSummary[] {
+  return listBoardsForGroup(groupId).map((b) => ({ id: b.id, name: b.name, cols: b.cols, rows: b.rows }));
+}
+
+/**
+ * The room's now-active scene, in full, to everyone. Loaded once, redacted per
+ * viewer exactly like the REST snapshot (fog, hidden tokens/images, wounds),
+ * plus that viewer's OWN round trackers of this scene.
+ */
+function broadcastScene(groupId: number): void {
+  const full = loadBoardSnapshot(groupId);
+  const fog = [...fogSet(full.board)];
+  broadcastBuilt(groupId, (viewer) => {
+    const s = redactSnapshotForViewer(full, viewer);
+    return {
+      type: 'board.scene.switched',
+      snapshot: {
+        board: toWireBoard(s.board),
+        tokens: s.tokens.map((t) => toWireToken(t, viewer)),
+        tiles: JSON.parse(s.board.tilesJson || '{}') as Record<string, string>,
+        highlights: JSON.parse(s.board.highlightsJson || '{}') as Record<string, string>,
+        overlays: s.overlays.map(toWireOverlay),
+        fog,
+        initiative: s.initiative.map(toWireInitiative),
+        images: s.images.map(toWireImage),
+        roundTrackers: loadBoardRoundTrackers(s.board.id, viewer.userId).map(toWireRoundTracker),
+      },
+    };
+  });
 }
 
 /** No creatorUserId on the wire — a client only ever receives its OWN trackers (see BoardRoundTracker's doc comment). */
@@ -632,7 +692,8 @@ function resolveAuthor(meta: SocketMeta, rawCharId: unknown): FeedAuthor {
     const char = db.prepare('SELECT name, chat_name FROM characters WHERE id = ? AND owner_user_id = ?').get(charId, meta.userId) as
       | { name: string; chat_name: string }
       | undefined;
-    if (char && charBelongsToRoom(charId, meta.groupId)) return { userId: meta.userId, charId, name: char.chat_name || char.name };
+    // Der Name im Feed trägt die aktive Form (Mehrere Bögen), auch beim Chat-Namen.
+    if (char && charBelongsToRoom(charId, meta.groupId)) return { userId: meta.userId, charId, name: formDisplayName(char.chat_name || char.name, charId) };
   }
   return { userId: meta.userId, charId: null, name: meta.displayName };
 }
@@ -987,10 +1048,10 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Unbekannte Technik' });
         return;
       }
-      const row = loadList('waffenlos', char.id).find((r) => r.technik === technik);
+      const row = loadList('waffenlos', activeSheetId(char.id)).find((r) => r.technik === technik);
       // Spieler-Feedback: Faustschlag-Schaden (Raufen) wird vom RS eines an
       // einer Hand getragenen Gegenstands geboostet — Ringen bleibt unangetastet.
-      const boost = technik === 'Raufen' ? handRs(loadItems(char.id)) : 0;
+      const boost = technik === 'Raufen' ? handRs(loadItems(char.id), loadNaturalArmor(activeSheetId(char.id))) : 0;
       const schaden = kombiniereFormeln(String(row?.tpKk ?? ''), boost > 0 ? `+${boost}` : '');
       const expression = parseDiceExpression(schaden);
       if (!expression) {
@@ -1144,7 +1205,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         gmName: meta.displayName,
         targetUserId: char.owner_user_id,
         targetCharId: char.id,
-        targetCharName: char.chat_name || char.name,
+        targetCharName: formDisplayName(char.chat_name || char.name, char.id),
         modifier: clampModifierOrUndefined(msg.modifier),
         onExpire: (expired) => {
           for (const uid of [expired.targetUserId, expired.gmUserId]) {
@@ -1204,7 +1265,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         if (!connectedUserIds.has(c.owner_user_id)) continue;
         const computed = computeProbeForCharacter(c.id, source);
         if (!computed) continue;
-        members.push({ userId: c.owner_user_id, charId: c.id, charName: c.chat_name || c.name, label: computed.label });
+        members.push({ userId: c.owner_user_id, charId: c.id, charName: formDisplayName(c.chat_name || c.name, c.id), label: computed.label });
       }
       if (members.length === 0) {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Für diesen Eintrag gibt es bei niemandem eine Probe' });
@@ -1349,7 +1410,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       const pool = joinCoopPool(msg.poolId, {
         userId: meta.userId,
         charId: char.id,
-        charName: char.chat_name || char.name,
+        charName: formDisplayName(char.chat_name || char.name, char.id),
       });
       if (!pool) {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Pool nicht gefunden' });
@@ -1639,7 +1700,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
     }
-    // Virtueller Tisch (docs/concepts/virtual-table.md) — reuses this same
+    // Virtueller Tisch — reuses this same
     // socket/room rather than a second connection. Fog/hidden redaction
     // (broadcastBuilt + the pure helpers in board.ts) covers token.*,
     // tiles.paint, highlights.paint and the 'label' half of overlay.* below;
@@ -1908,24 +1969,56 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       if (isGridSize(p.cols)) patch.cols = p.cols;
       if (isGridSize(p.rows)) patch.rows = p.rows;
       const updated = updateBoardSettings(board.id, patch);
-      broadcastUngefiltert(meta.groupId, {
-        type: 'board.settings.updated',
-        board: {
-          id: updated.id,
-          groupId: updated.groupId,
-          cols: updated.cols,
-          rows: updated.rows,
-          seed: updated.seed,
-          permTiles: updated.permTiles as 'gm' | 'all',
-          permLabels: updated.permLabels as 'gm' | 'all',
-          permTokens: updated.permTokens as 'gm' | 'all',
-          permImages: updated.permImages as 'gm' | 'all',
-          permMove: updated.permMove as 'gm' | 'all',
-          round: updated.round,
-          turnIndex: updated.turnIndex,
-          rev: updated.rev,
-        },
-      });
+      broadcastUngefiltert(meta.groupId, { type: 'board.settings.updated', board: toWireBoard(updated) });
+      send(ws, { type: 'ack', reqId: msg.reqId });
+      return;
+    }
+    // Scenes: hard-coded GM-only.
+    case 'board.scene.list':
+    case 'board.scene.create':
+    case 'board.scene.rename':
+    case 'board.scene.delete':
+    case 'board.scene.switch': {
+      if (!boardCanManageScenes({ userId: meta.userId, isGm: meta.isGm })) {
+        send(ws, { type: 'error', reqId: msg.reqId, message: 'Nur die Spielleitung verwaltet Szenen' });
+        return;
+      }
+      const activeBefore = getOrCreateBoard(meta.groupId);
+      if (msg.type === 'board.scene.create') {
+        // Lands the room on the blank scene right away rather than leaving the
+        // GM to switch to it by hand (a judgment call, see the concept doc).
+        const created = createBoardScene(meta.groupId, msg.name);
+        setActiveBoardScene(meta.groupId, created.id);
+        broadcastScene(meta.groupId);
+      } else if (msg.type === 'board.scene.rename') {
+        const target = getBoardById(Number(msg.boardId));
+        if (!target || target.groupId !== meta.groupId) {
+          send(ws, { type: 'error', reqId: msg.reqId, message: 'Szene nicht gefunden' });
+          return;
+        }
+        const renamed = renameBoardScene(target.id, msg.name)!;
+        if (renamed.id === activeBefore.id) broadcastUngefiltert(meta.groupId, { type: 'board.settings.updated', board: toWireBoard(renamed) });
+      } else if (msg.type === 'board.scene.delete') {
+        const target = getBoardById(Number(msg.boardId));
+        if (!target || target.groupId !== meta.groupId) {
+          send(ws, { type: 'error', reqId: msg.reqId, message: 'Szene nicht gefunden' });
+          return;
+        }
+        if (deleteBoardScene(target.id) === 'last') {
+          send(ws, { type: 'error', reqId: msg.reqId, message: 'Die letzte Szene kann nicht gelöscht werden' });
+          return;
+        }
+        // Deleting the scene the room is standing on moves everyone off it.
+        if (target.id === activeBefore.id) broadcastScene(meta.groupId);
+      } else if (msg.type === 'board.scene.switch') {
+        // setActiveScene validates the id belongs to THIS room, never trust the client's boardId.
+        if (!setActiveBoardScene(meta.groupId, Number(msg.boardId))) {
+          send(ws, { type: 'error', reqId: msg.reqId, message: 'Szene nicht gefunden' });
+          return;
+        }
+        if (Number(msg.boardId) !== activeBefore.id) broadcastScene(meta.groupId);
+      }
+      send(ws, { type: 'board.scene.list.result', scenes: sceneSummaries(meta.groupId) });
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
     }
@@ -2322,8 +2415,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
     }
-    // Initiative and rounds (docs/concepts/virtual-table.md, Phase 10,
-    // turn-pointer design). Roster add/remove/setBasis and starting/ending
+    // Initiative and rounds (turn-pointer design). Roster add/remove/setBasis and starting/ending
     // combat are GM-only (boardCanManageInitiative, hard-coded — see its
     // comment in boardAccess.ts). board.turn.next is the one exception — the
     // GM OR the current combatant's own owner may call it, same owner-bypass

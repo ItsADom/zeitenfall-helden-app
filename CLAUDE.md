@@ -48,6 +48,7 @@ not general DSA5 knowledge.
   colon, semicolon, or parentheses instead, whichever reads best for the
   sentence. Applies to `shared/src/changelog.ts` entries and other
   player-facing copy.
+- **Neutral tone in changelog/user-facing text: never address a reader directly.** No „du“/„ihr“/„euch“ forms and no imperatives aimed at a person („bitte melden“, „wähle …“). Use impersonal or passive phrasing instead („wird festgelegt“, „lassen sich weiterverwenden“, „Meldungen sind willkommen“). Applies to `shared/src/changelog.ts` entries going forward; existing entries need not be rewritten retroactively.
 
 ## Commits
 
@@ -97,6 +98,15 @@ not general DSA5 knowledge.
   Sort the note into `added` (new features), `changed` (behaviour/renames/moves)
   or `fixed` (bugs). The curation bar above still holds — routine internal work
   that was never tracked gets no entry.
+- **Changelog text is plain text in the app but Discord markdown in the
+  mirror.** The in-app page shows an entry exactly as typed, so write it plain
+  (backticks would show literally there). `server/src/discord.ts` posts every
+  bullet and feature title through `discordMarkdown()` (`shared/src/changelog.ts`),
+  which backslash-escapes `*`, `_`, `~`, `|` and backticks: without it a chat
+  formula like „2*Athletik" and, further on, „2*Akrobatik" italicizes the text
+  between the asterisks. Formulas therefore appear as typed, without
+  highlighting (decided: escaping is enough). A hand-written post has to do the
+  same escaping, or put formulas in backticks, itself.
 - **Mark admin-/GM-only changes as such.** A change that only touches the
   Spielleiter view or the Verwaltung/Kataloge routes — nothing a normal player
   sees on their own sheet — must say so in its changelog note (e.g. lead with
@@ -139,6 +149,40 @@ not general DSA5 knowledge.
   — a minor addition — while the real weight was the money rework). Reread
   the finished entry at version-assignment time and rename it if a bigger
   point buried the original title.
+
+## CSS units & responsiveness
+
+The app must behave on every window, from about 960px (half of a 1080p screen)
+up to 4K, and on phones. Fixed pixel sizes are what broke it (a top bar, popups
+and a table basis that all assumed one width), so:
+
+- **New and touched CSS uses relative sizes.** Widths, font sizes, padding,
+  margin and gap go in `rem` (or fluid: `%`, `fr`, `min()`/`max()`/`clamp()`,
+  `minmax()`, `auto-fill`). `px` stays for what must not scale: borders and
+  hairlines, outlines, radii, shadows and other 1px detail. Never leave a
+  floating panel at a fixed width: cap it, e.g. `min(16.25rem, calc(100vw - 1.5rem))`.
+- **Migrate area by area, never as a blanket replace.** Convert a component's
+  font size, padding and gap together (mixing `rem` text with `px` boxes cramps
+  the box when someone raises their text size). The conversion is mechanical,
+  px ÷ 16, so the look at the default 16px root is identical; check that with a
+  computed-style comparison before and after, and that it scales at a larger
+  root size. Leave measured values (below) and `px` in JS alone.
+- **Layout changes by structure, not by guessing widths.** Add a breakpoint only
+  where the layout really changes (sidebar stacks, top bar collapses into the
+  menu); between breakpoints let content shrink and wrap (`flex-wrap`,
+  `min-width: 0`, `minmax(0, 1fr)`). A flex *column* needs `align-items:
+  stretch`, or its children size to their content and ignore `min-width: 0`.
+- **Sideways scrolling is the exception.** It is allowed for wide tables (a
+  `.table-wrap` below 700px; wiki tables via `.wiki-tabelle--scrollt` when they
+  really overflow; toolbars and tab bars as one-row scrollers). Everything else
+  wraps or stacks. Keep `main`'s `overflow-x: clip` (see below).
+- **Heights that depend on wrapping are measured, not hard-coded** (sticky bars
+  in `components/stickyChrome.ts`, the VTT toolbar via `--vtt-toolbar-h`). A
+  fallback in `calc()` is fine; a fixed `top: 52px` is not.
+- **Touch is by pointer type, not by width.** Mouse-sized targets get their
+  touch size under `@media (pointer: coarse)`, so a half-width window on a PC
+  stays compact. That block must come after the base rules it overrides.
+- **Large screens:** `main` stays capped at 2200px and centred; no scaling up.
 
 ## Codebase constraints & gotchas (don't relearn these)
 

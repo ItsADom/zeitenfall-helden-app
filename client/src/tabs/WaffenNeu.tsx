@@ -113,7 +113,7 @@ export default function WaffenNeuTab() {
   };
   // Spieler-Feedback: Faustschlag-Schaden (Raufen) wird vom RS eines an einer
   // Hand getragenen Gegenstands (Stahlhandschuhe, Schlagringe) geboostet.
-  const handRsBonus = handRs(data.items);
+  const handRsBonus = handRs(data.items, data.naturalArmor);
 
   return (
     <>

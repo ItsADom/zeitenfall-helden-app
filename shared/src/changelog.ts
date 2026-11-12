@@ -86,6 +86,20 @@ export function changelogGroups(e: ChangelogBullets): ChangelogGroup[] {
   return e.changes && e.changes.length > 0 ? [{ label: '', items: e.changes }] : [];
 }
 
+// --- Text für Discord ---
+//
+// Die App zeigt einen Eintrag schlicht, wie er getippt ist. Der Discord-Spiegel
+// (server/src/discord.ts) postet denselben Text dagegen als Markdown, wo `*`, `_`,
+// `~`, `|` und Backticks Formatierung sind: „2*Athletik" und weiter hinten
+// „2*Akrobatik" setzten den Text dazwischen kursiv. discordMarkdown() maskiert diese
+// Zeichen mit einem Backslash, damit sie literal erscheinen. Mehr nicht: Formeln
+// werden nicht hervorgehoben, sie stehen so da, wie sie im Eintrag stehen.
+const MD_SONDERZEICHEN = /[\\*_~|`]/g;
+
+export function discordMarkdown(text: string): string {
+  return text.replace(MD_SONDERZEICHEN, '\\$&');
+}
+
 // Bekannter Fehler: wird auf der Changelog-Seite als eigener Abschnitt
 // gezeigt (unter „Demnächst", über der Historie). Rein informativ für Spieler;
 // wird NICHT nach Discord gespiegelt (der Server liest nur CHANGELOG).
@@ -137,7 +151,6 @@ export const KNOWN_BUGS: KnownBug[] = [
 // Vorschau auf Geplantes: wird auf der Changelog-Seite immer ganz oben als
 // eigener Abschnitt gezeigt (ohne Version/Datum). Leeren, wenn nichts ansteht.
 export const COMING_SOON: string[] = [
-  'Gestaltwandler-Charaktere: eigene Werte je Form, gebündelt unter einem Charakter.',
   'Erweiterte Bearbeiten-Dialoge Zauber/Fähigkeiten (Gegenstände haben ihren bereits).',
   'Eigene Bögen für Tiere und Begleiter.',
   'Mehr Farbthemen und ein ruhigeres Standard-Design.',
@@ -194,10 +207,63 @@ export const COMING_SOON: string[] = [
 //     { title: 'Zweite Funktion', ... }]`, jeder Block bekommt eine eigene,
 //     deutlich abgesetzte Überschrift. Der Normalfall (eine Funktion pro
 //     Eintrag) bleibt bei den vier flachen Abschnitten.
+//   • Der Text steht schlicht im Eintrag (die App zeigt ihn wie getippt). Der
+//     Discord-Spiegel maskiert `*`, `_`, `~`, `|` und Backticks (discordMarkdown),
+//     damit etwa „2*Athletik" nicht den Text bis zum nächsten Sternchen kursiv
+//     setzt. Formeln erscheinen dort ohne Hervorhebung, wie getippt.
 //   • Der Discord-Spiegel postet automatisch jeden Eintrag, der NEUER ist als der
 //     zuletzt gepostete (per Version/Datum+Titel erkannt), also einfach oben
 //     einfügen und beim nächsten Serverstart geht er raus.
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    date: '2026-11-12',
+    title: 'Neue Gestalt in neuer Szene',
+    version: '0.13.0',
+    features: [
+      {
+        title: 'Formen (mehrere Bögen pro Charakter)',
+        added: [
+          'Ein Charakter kann jetzt mehrere Formen haben (z. B. eine Tiergestalt), jede mit einem eigenen, vollständigen Bogen. Mit „Aktivieren“ bringt man eine Form ins Spiel: Tisch, Gruppe, Chat und Würfe verwenden dann diese Form. Ein Etikett am Namen zeigt, welche Form offen ist.',
+          'Beim Anlegen einer Form wird für jeden Teil des Bogens festgelegt, ob er einmal kopiert, synchron gehalten oder leer gelassen wird. Der Heldenbrief kann nur kopiert werden oder bleibt leer. Synchron gehaltene Teile sind in beiden Bögen dieselben: Änderungen gelten hier wie dort. Ein Hinweis über dem Reiter zeigt, was mit der Grundform geteilt ist.',
+          'Geteilte Teile lassen sich später entkoppeln (die Form bekommt eine eigene Kopie) und wieder verknüpfen. Beim Verknüpfen werden die eigenen Daten zurückgelegt, nicht gelöscht. Wird erneut entkoppelt, lassen sich die eigenen Daten weiterverwenden oder neu aus der Grundform kopieren. Das alles steht im Auswahlfeld unter „Formen verwalten“.',
+          'Gegenstände, Geld, Ausrüstungs-Sets und Schicksalspunkte gehören zum Charakter und sind in allen Formen dieselben. Heldenbrief, Talente, Wunden, Porträt, Markenbild, Reiter und deren Reihenfolge und Sichtbarkeit gehören zur jeweiligen Form.',
+        ],
+        changed: [
+          'Würfe und Chat-Einträge tragen den Namen der aktiven Form. Auf einer Form, die nur angesehen wird, fehlen die Würfel-Knöpfe.',
+          'Einstellungen und die Zauber-&-Fähigkeiten-Verwaltung bearbeiten die Form, von der aus sie geöffnet wurden.',
+        ],
+        admin: [
+          '(Spielleiter) Anlegen, umbenennen, löschen und aktivieren von Formen dürfen nur die Spieler selbst. Einsehbar sind aber jederzeit alle Formen.',
+        ],
+      },
+      {
+        title: 'Virtueller Tisch',
+        added: [
+          'Ein Tisch kann jetzt mehrere Szenen haben (z. B. Taverne, Verlies, Wildnis). Jede Szene hat ihr eigenes Raster, ihre eigenen Marken, Bilder, Beschriftungen, Nebel, Initiative und Rundenzähler. Wechselt die Spielleitung die Szene, springt der ganze Tisch mit. Jede Szene merkt sich ihren eigenen Kartenausschnitt.',
+        ],
+        admin: [
+          '(Spielleiter) Über „Szenen“ in der Werkzeugleiste des Tisches lassen sich Szenen anlegen, umbenennen, löschen und wechseln. Eine neue Szene ist leer, und der Tisch wechselt sofort dorthin. Die letzte Szene lässt sich nicht löschen.',
+        ],
+      },
+      {
+        title: 'Natürlicher Rüstungsschutz',
+        added: [
+          'Auf dem Reiter Ausrüstung hat jede Körperzone ein Feld „Natürliche Rüstung“ für Schuppen, Fell, Panzer und Ähnliches. Der Wert kann an jeder Stelle anders sein und gehört zur jeweiligen Form.',
+          'An den Händen zählt der höchste Rüstungsschutz für den Schaden beim Raufen.',
+        ],
+        changed: [
+          'Der Rüstungsschutz steht jetzt als höchster Wert im Kopf jeder Körperzone statt als „RS“ an jedem einzelnen Gegenstand. Den Wert eines Gegenstands zeigt weiterhin sein Tooltip und sein Bearbeiten-Dialog.',
+        ],
+      },
+      {
+        title: 'Überarbeitung der Darstellung',
+        changed: [
+          'Die Darstellung der Oberfläche wurde überarbeitet, damit sie auf kleinen und halben Fenstern und bei unterschiedlichen Bildschirmgrößen besser funktioniert. Dazu gehören eine einklappbare Kopfleiste, seitwärts scrollende Reiterleisten und Tabellen sowie angepasste Layouts im Charakterbogen und am Virtuellen Tisch.',
+          'Es wurden Änderungen daran vorgenommen, wie die Darstellung technisch umgesetzt ist. Meldungen zu auffälligem Verhalten der Darstellung (abgeschnittene Texte, verrutschte Elemente, ungewohnte Abstände) sind willkommen, idealerweise mit Angabe der Seite und der ungefähren Fenstergröße (z. B. „Halber Bildschirm, 4K-Monitor“).',
+        ],
+      },
+    ],
+  },
   {
     date: '2026-11-03',
     version: '0.12.0',

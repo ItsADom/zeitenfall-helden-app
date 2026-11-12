@@ -86,6 +86,9 @@ import type {
   WaffenStat,
   WaffenStatFeld,
 } from 'shared';
+import { cleanNaturalArmor, domainOwnerId, sectionDomain } from 'shared';
+import type { NaturalArmor } from 'shared';
+import type { DomainMode, SheetDomain } from 'shared';
 import { db, initCharacterRows } from './db.js';
 import {
   hatPortrait,
@@ -96,6 +99,69 @@ import {
 } from './assets/portraits.js';
 import { hatMarkenBild, ladeMarkenBild, loescheMarkenBild, speichereMarkenBild } from './assets/tokenImage.js';
 import { createDynSection, createTab, loadDynSections, loadDynTabs, saveDynRows, updateDynSection } from './dynSections.js';
+
+// --- Mehrere Bögen pro Charakter (docs/concepts/shapeshifting.md) ---
+//
+// Zwei Arten von IDs, nie vermischen:
+//  - IDENTITÄT = die characters-Zeile der Grundform. Ihr gehören Gegenstände,
+//    Geld, Gegenstands-Kategorien, Ausrüstungs-Sets, GM-Notizen, Tags und die
+//    Schicksalspunkte. VTT, Gruppe, Feed und Würfe kennen nur diese ID.
+//  - BOGEN = die characters-Zeile, deren char_*-Zeilen den Inhalt tragen
+//    (Heldenbrief, Talente, Sprachen, Fähigkeiten, eigene Reiter, Wunden, Bilder,
+//    Sichtbarkeit, Reiterordnung, Spaltenbreiten). Für die Grundform ist das
+//    dieselbe ID; eine weitere Form hat eine eigene Zeile in character_forms.
+// Die *Raw-/load*-Funktionen unten nehmen durchweg eine BOGEN-ID. Wer von einer
+// Identität kommt (Würfe, Brett, Gruppenübersicht), löst sie über
+// activeSheetId() auf.
+
+/**
+ * Wessen Zeilen dieser Bogen für eine Domäne liest und schreibt: seine eigenen, oder (Form mit
+ * verknüpfter Domäne) die der Grundform. Alle Lader/Speicher einer Domäne gehen hierdurch.
+ */
+export function dataOwner(sheetId: number, domain: SheetDomain): number {
+  const row = db.prepare('SELECT mode FROM sheet_domain_mode WHERE character_id = ? AND domain = ?').get(sheetId, domain) as
+    | { mode: DomainMode }
+    | undefined;
+  return row?.mode === 'linked' ? domainOwnerId(sheetId, identityOf(sheetId), row.mode) : sheetId;
+}
+
+/** Die Identität (Grundform) zu einer Bogen-ID; für eine Grundform sie selbst. */
+export function identityOf(sheetId: number): number {
+  const row = db.prepare('SELECT base_character_id AS b FROM character_forms WHERE character_id = ?').get(sheetId) as
+    | { b: number }
+    | undefined;
+  return row ? row.b : sheetId;
+}
+
+/** Der Bogen, der gerade „im Spiel" ist (Grundform, solange keine andere Form aktiv ist). */
+export function activeSheetId(identityId: number): number {
+  const row = db.prepare('SELECT active_form_id AS a FROM characters WHERE id = ?').get(identityId) as
+    | { a: number | null }
+    | undefined;
+  return row?.a ?? identityId;
+}
+
+/** Anzeigename: Name plus Form-Zusatz, solange eine weitere Form aktiv ist. */
+export function displayName(name: string, identityId: number): string {
+  const row = db
+    .prepare(
+      `SELECT f.label AS label FROM characters c JOIN character_forms f ON f.character_id = c.active_form_id
+       WHERE c.id = ?`,
+    )
+    .get(identityId) as { label: string } | undefined;
+  return row && row.label ? `${name} ${row.label}` : name;
+}
+
+export function isForm(characterId: number): boolean {
+  return !!db.prepare('SELECT 1 FROM character_forms WHERE character_id = ?').get(characterId);
+}
+
+/** SQL-Fragment: schließt Form-Zeilen aus einer Charakter-Liste aus. `col` ist die id-Spalte. */
+export const NOT_A_FORM = (col = 'id') => `${col} NOT IN (SELECT character_id FROM character_forms)`;
+
+// Schicksalspunkte gehören zum Charakter, stehen aber in char_meta (Bogen-Zeile).
+// Eine weitere Form liest sie aus der Grundform und schreibt sie nie selbst.
+const SCHICKSALS_COLS = new Set(['schicksalspunkteAktuell', 'schicksalspunkteMax']);
 
 // --- Laden ---
 
@@ -153,7 +219,14 @@ export function loadSingleRow(table: 'char_bio' | 'char_meta', charId: number): 
   return row;
 }
 
-export function loadTalents(charId: number): CharTalent[] {
+// Natürlicher Rüstungsschutz je Körperzone, pro Bogen (siehe NaturalArmor in shared/src/items.ts).
+export function loadNaturalArmor(sheetId: number): NaturalArmor {
+  const rows = db.prepare('SELECT zone, rs FROM char_natural_armor WHERE character_id = ?').all(sheetId) as { zone: string; rs: number }[];
+  return cleanNaturalArmor(Object.fromEntries(rows.map((r) => [r.zone, r.rs])));
+}
+
+export function loadTalents(sheetId: number): CharTalent[] {
+  const charId = dataOwner(sheetId, 'talente');
   const rows = db
     .prepare(
       `SELECT talent_id AS talentId, taw, at, pa, bl, billiger, spezialisierung, waffenmeister, berufsbonus, notiz, favorit
@@ -163,7 +236,8 @@ export function loadTalents(charId: number): CharTalent[] {
   return rows.map((r) => ({ ...r, favorit: !!r.favorit }));
 }
 
-export function loadLanguages(charId: number): CharLanguage[] {
+export function loadLanguages(sheetId: number): CharLanguage[] {
+  const charId = dataOwner(sheetId, 'sprachen');
   const rows = db
     .prepare('SELECT language_id AS languageId, taw, muttersprache FROM char_languages WHERE character_id = ?')
     .all(charId) as { languageId: number; taw: number; muttersprache: number }[];
@@ -222,7 +296,8 @@ export interface CharStats {
 
 export function loadStats(charId: number): CharStats {
   const meta = loadSingleRow('char_meta', charId) as { psycheBase?: number; psycheBonus?: number; traglastBonus?: number };
-  const boni = wornBoni(loadItems(charId));
+  // Gegenstände gehören zur Identität, nicht zum Bogen (siehe oben).
+  const boni = wornBoni(loadItems(identityOf(charId)));
   const attrs = attrsMitBoni(loadAttributesRaw(charId), boni);
   const baseInputs = baseInputsMitBoni(loadBaseValueInputsRaw(charId), boni);
   const rawResources = loadResourcesRaw(charId);
@@ -284,7 +359,9 @@ export function loadExternalAttrPoints(charId: number): ExternalAttrPoint[] {
     .all(charId) as ExternalAttrPoint[];
 }
 
-export function loadList(sectionId: string, charId: number): Record<string, unknown>[] {
+export function loadList(sectionId: string, sheetId: number): Record<string, unknown>[] {
+  const domain = sectionDomain(sectionId);
+  const charId = domain ? dataOwner(sheetId, domain) : sheetId;
   return db.prepare(`SELECT * FROM sec_${sectionId} WHERE character_id = ? ORDER BY pos, id`).all(charId) as Record<
     string,
     unknown
@@ -496,6 +573,13 @@ export function instantiateStandardSections(charId: number): void {
     seedItemCategories(charId);
   });
   tx();
+}
+
+// Leere Standard-Tabs für einen weiteren Bogen (character_forms). Anders als
+// instantiateStandardSections ohne Gegenstands-Kategorien: die gehören zum
+// Charakter, nicht zum Bogen.
+export function instantiateBlankSheet(sheetId: number): void {
+  buildStandardTabs(sheetId, () => [], NEW_CHARACTER_TABS);
 }
 
 // Ein paar sinnvolle Ausgangs-Kategorien für einen neuen Owner (Charakter,
@@ -952,9 +1036,16 @@ function ensureAttrPointsMigration(charId: number, meta: Record<string, unknown>
 // VIEWER's GM status (viewerFor()'s simulated identity during "Ansehen als"
 // in routes.ts), not always the raw session user.
 export function loadFullCharacter(charId: number, requesterIsGm: boolean) {
-  const meta = loadSingleRow('char_meta', charId);
+  const identityId = identityOf(charId);
+  let meta = loadSingleRow('char_meta', charId);
+  if (identityId !== charId) {
+    // Weitere Form: die Schicksalspunkte kommen aus der Grundform.
+    const base = loadSingleRow('char_meta', identityId);
+    meta = { ...meta };
+    for (const c of SCHICKSALS_COLS) meta[c] = base[c];
+  }
   const attributes = loadAttributesRaw(charId);
-  const items = loadItems(charId);
+  const items = loadItems(identityId);
   return {
     bio: loadSingleRow('char_bio', charId),
     meta,
@@ -968,16 +1059,17 @@ export function loadFullCharacter(charId: number, requesterIsGm: boolean) {
     lists: loadAllLists(charId),
     tabs: loadDynTabs(charId),
     visibility: loadVisibility(charId),
+    naturalArmor: loadNaturalArmor(charId),
     tableWidths: loadTableWidths(charId),
     tabOrder: loadTabOrder(charId),
     portrait: hasPortrait(charId),
     tokenImage: hasTokenImage(charId),
     items: requesterIsGm ? items : ohneVerborgeneItems(items),
-    itemCategories: loadItemCategories(charId),
+    itemCategories: loadItemCategories(identityId),
     abilities: loadAbilities(charId),
     abilityLists: loadAbilityLists(charId),
-    pouches: loadPouches(charId),
-    equipmentPresets: loadEquipmentPresets(charId),
+    pouches: loadPouches(identityId),
+    equipmentPresets: loadEquipmentPresets(identityId),
   };
 }
 
@@ -1636,7 +1728,7 @@ export function savePouches(charId: number, raw: unknown): void {
   tx();
 }
 
-// --- Ausrüstungs-Sets (docs/concepts/equipment-presets.md) ---
+// --- Ausrüstungs-Sets ---
 //
 // Immer character-only (siehe db.ts-Kommentar) — kein owner_type/owner_id-
 // Paar nötig. Ganze Liste ersetzen wie savePouches: Delete+Insert, kein
@@ -1702,7 +1794,7 @@ export function saveEquipmentPresets(charId: number, raw: unknown): void {
 // --- Gruppenkasse ---
 //
 // Eine Gruppe hat GENAU einen Geldbeutel — „ein gemeinsamer Topf", analog zum
-// Gruppeninventar (docs/concepts/shared-inventories.md), aber ohne dessen
+// Gruppeninventar, aber ohne dessen
 // Add/Remove: kein Bank-Sonderfall, keine Liste, nur ein Objekt. Wird bei
 // erstem Zugriff automatisch angelegt (wie getOrCreateBoard einen Brett-
 // Datensatz), nicht erst über eine Reparatur beim Serverstart. Event-Gruppen
@@ -1802,11 +1894,11 @@ export function manageItemCategoriesForOwner(ownerType: ItemOwnerType, ownerId: 
   return loadItemCategoriesForOwner(ownerType, ownerId);
 }
 
-// --- Houses (docs/concepts/houses.md): group-only location tags ---
+// --- Houses: group-only location tags ---
 //
 // haus/raum on char_items are freeform strings — same role as kategorie, no
-// foreign key (shared-inventories.md §3.1 already proved a curated list can
-// coexist safely with an unvalidated string field). group_houses/group_rooms
+// foreign key (a curated list coexists safely with an unvalidated string
+// field, as with item categories). group_houses/group_rooms
 // are pure suggestion/rename lists, one level deeper than
 // char_item_categories: a room is scoped to a house NAME within the group,
 // not a house id. Houses are group-only — characters and the GM pool never
@@ -1922,7 +2014,7 @@ export function manageRoomsForHouse(groupId: number, haus: string, raw: unknown)
   return loadRoomsForGroup(groupId)[haus] ?? [];
 }
 
-// --- Shared inventories: cross-owner move (docs/concepts/shared-inventories.md) ---
+// --- Shared inventories: cross-owner move ---
 //
 // A move is its OWN imperative call, never an ItemOp — diffItems compares one
 // owner's list against its own previous state and structurally cannot express
@@ -2123,7 +2215,8 @@ function parseKategorien(raw: string): string[] {
   return raw ? [raw] : [];
 }
 
-export function loadAbilities(charId: number): Ability[] {
+export function loadAbilities(sheetId: number): Ability[] {
+  const charId = dataOwner(sheetId, 'faehigkeiten');
   const rows = db
     .prepare(
       'SELECT id, uid, magisch, passiv, signatur, name, element, kategorien, stufe, komplexitaet, kosten, probe, effekt, fortschritt, notiz, favorit, derived_from FROM char_abilities WHERE character_id = ? ORDER BY pos, id',
@@ -2169,7 +2262,8 @@ export function loadAbilities(charId: number): Ability[] {
 }
 
 // Ganze Liste ersetzen (wie saveItems): serverseitig gedeckelt, uids eindeutig.
-export function saveAbilities(charId: number, raw: unknown): void {
+export function saveAbilities(sheetId: number, raw: unknown): void {
+  const charId = dataOwner(sheetId, 'faehigkeiten');
   const arr = Array.isArray(raw) ? raw.slice(0, MAX_ABILITIES) : [];
   const seenUids = new Set<string>();
 
@@ -2260,7 +2354,8 @@ export interface AbilityLists {
   kategorie: string[];
 }
 
-export function loadAbilityLists(charId: number): AbilityLists {
+export function loadAbilityLists(sheetId: number): AbilityLists {
+  const charId = dataOwner(sheetId, 'faehigkeiten');
   const rows = db
     .prepare('SELECT kind, name FROM char_ability_lists WHERE character_id = ? ORDER BY kind, pos, id')
     .all(charId) as { kind: string; name: string }[];
@@ -2275,7 +2370,8 @@ export function loadAbilityLists(charId: number): AbilityLists {
 // Eine der beiden Listen (element/kategorie) verwalten, MIT Kaskade auf die
 // char_abilities-Spalte gleichen Namens: Umbenennen zieht die Einträge mit,
 // Entfernen setzt deren Wert auf '' (ohne). Body: { order, renames, removes }.
-export function manageAbilityList(charId: number, kind: string, raw: unknown): AbilityLists {
+export function manageAbilityList(sheetId: number, kind: string, raw: unknown): AbilityLists {
+  const charId = dataOwner(sheetId, 'faehigkeiten');
   const k: 'element' | 'kategorie' = kind === 'element' ? 'element' : 'kategorie';
   const body = (raw ?? {}) as { order?: unknown; renames?: unknown; removes?: unknown };
   const renames = Array.isArray(body.renames) ? body.renames : [];
@@ -2652,7 +2748,10 @@ const str = (v: unknown): string => (v == null ? '' : String(v));
 const sameRows = (a: unknown[][], b: unknown[][]): boolean =>
   a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
 
-export function saveSection(charId: number, section: string, data: unknown): void {
+export function saveSection(sheetId: number, section: string, data: unknown): void {
+  // Teilt die Form diesen Teil mit der Grundform, geht der Schreibzugriff dorthin.
+  const domain = sectionDomain(section);
+  const charId = domain ? dataOwner(sheetId, domain) : sheetId;
   const tx = db.transaction(() => {
     if (section === 'bio' || section === 'meta') {
       const table = section === 'bio' ? 'char_bio' : 'char_meta';
@@ -2664,7 +2763,11 @@ export function saveSection(charId: number, section: string, data: unknown): voi
       // würde ein normales Meta-Speichern sie auf 0 zurücksetzen, weil `body`
       // diese Schlüssel gar nicht mehr enthält).
       const LEGACY_GELD_COLS = new Set(['geldD', 'geldS', 'geldH', 'geldK', 'bank']);
-      const cols = Object.keys(existing).filter((k) => k !== 'character_id' && !LEGACY_GELD_COLS.has(k));
+      // Eine weitere Form schreibt die Schicksalspunkte nie (sie gehören zur Grundform).
+      const formRow = section === 'meta' && isForm(charId);
+      const cols = Object.keys(existing).filter(
+        (k) => k !== 'character_id' && !LEGACY_GELD_COLS.has(k) && !(formRow && SCHICKSALS_COLS.has(k)),
+      );
       const assignments = cols.map((c) => `${c} = ?`).join(', ');
       // rasseId ist die einzige nicht-textuelle char_bio-Spalte (Verweis in
       // races_catalog) — nullbare Ganzzahl statt der sonst üblichen str().
@@ -2676,6 +2779,14 @@ export function saveSection(charId: number, section: string, data: unknown): voi
         return section === 'meta' ? num(body[c]) : str(body[c]);
       });
       db.prepare(`UPDATE ${table} SET ${assignments} WHERE character_id = ?`).run(...values, charId);
+      return;
+    }
+    if (section === 'naturalArmor') {
+      // Der ganze (kleine) Satz Zonen wird ersetzt: es gibt höchstens 12 Zeilen und nur diesen Bogen.
+      const clean = cleanNaturalArmor(data);
+      db.prepare('DELETE FROM char_natural_armor WHERE character_id = ?').run(charId);
+      const ins = db.prepare('INSERT INTO char_natural_armor (character_id, zone, rs) VALUES (?, ?, ?)');
+      for (const [zone, rs] of Object.entries(clean)) ins.run(charId, zone, rs);
       return;
     }
     if (section === 'attributes') {
@@ -2864,9 +2975,31 @@ export function importFullCharacter(
     const r = db.prepare('INSERT INTO characters (name, owner_user_id, group_id) VALUES (?, ?, ?)').run(name, ownerUserId, groupId);
     const charId = Number(r.lastInsertRowid);
     initCharacterRows(charId);
+    writeSheetData(charId, data, true);
+    return charId;
+  });
+  return tx();
+}
 
+// Schreibt den Inhalt einer exportierten Datei in eine frisch angelegte
+// characters-Zeile (muss initCharacterRows schon hinter sich haben). Läuft in
+// der Transaktion des Aufrufers. `includeIdentity` = false für eine weitere
+// Form (character_forms): Gegenstände, Kategorien, Ausrüstungs-Sets und Geld
+// gehören zum Charakter, nicht zum Bogen, und werden dort NICHT noch einmal
+// angelegt.
+// `data` darf unvollständig sein (Phase 2: nur die gewählten Teile). `preTabIdMap` (alter→neuer Reiter) nennt
+// Reiter, die der Aufrufer schon angelegt hat (verknüpfte), damit die Reiter-Reihenfolge sie mitnimmt.
+// Gibt die Zuordnung alter→neuer Reiter zurück.
+export function writeSheetData(
+  charId: number,
+  data: Partial<ReturnType<typeof loadFullCharacter>>,
+  includeIdentity: boolean,
+  preTabIdMap?: ReadonlyMap<number, number>,
+): Map<number, number> {
+  {
     if (data.bio) saveSection(charId, 'bio', data.bio);
     if (data.meta) saveSection(charId, 'meta', data.meta);
+    if (data.naturalArmor) saveSection(charId, 'naturalArmor', data.naturalArmor);
     if (data.attributes) saveSection(charId, 'attributes', data.attributes);
     if (data.baseValues) saveSection(charId, 'baseValues', data.baseValues);
     if (data.resources) saveSection(charId, 'resources', data.resources);
@@ -2886,25 +3019,25 @@ export function importFullCharacter(
     // die equipmentPresets unten per itemUid verweisen. In MAX_ITEM_OPS-
     // großen Häppchen, falls ein Charakter mehr Gegenstände hat als ein
     // einzelner Batch fasst.
-    if (Array.isArray(data.items) && data.items.length) {
+    if (includeIdentity && Array.isArray(data.items) && data.items.length) {
       const ops = data.items.map((item) => ({ op: 'add' as const, item }));
       for (let i = 0; i < ops.length; i += MAX_ITEM_OPS) {
         applyItemOpsForOwner('character', charId, ops.slice(i, i + MAX_ITEM_OPS), true);
       }
     }
-    if (data.itemCategories) saveItemCategories(charId, data.itemCategories);
-    if (data.equipmentPresets) saveEquipmentPresets(charId, data.equipmentPresets);
+    if (includeIdentity && data.itemCategories) saveItemCategories(charId, data.itemCategories);
+    if (includeIdentity && data.equipmentPresets) saveEquipmentPresets(charId, data.equipmentPresets);
     if (data.abilities) saveAbilities(charId, data.abilities);
     if (data.abilityLists) {
       manageAbilityList(charId, 'element', { order: data.abilityLists.element ?? [] });
       manageAbilityList(charId, 'kategorie', { order: data.abilityLists.kategorie ?? [] });
     }
-    if (data.pouches) savePouches(charId, data.pouches);
+    if (includeIdentity && data.pouches) savePouches(charId, data.pouches);
 
     // Beim Import bekommen die Reiter neue IDs. Die Zuordnung alt→neu wird
     // mitgeschrieben, damit die gespeicherte Reihenfolge (die Reiter über ihre
     // ID benennt) den Import übersteht.
-    const tabIdMap = new Map<number, number>();
+    const tabIdMap = new Map<number, number>(preTabIdMap ?? []);
     for (const tab of data.tabs ?? []) {
       const tabId = createTab(charId, str(tab.name), !!tab.locked);
       if (typeof tab.id === 'number') tabIdMap.set(tab.id, tabId);
@@ -2936,9 +3069,8 @@ export function importFullCharacter(
       })
       .filter((key) => key !== '');
     if (order.length) saveTabOrder(charId, order);
-    return charId;
-  });
-  return tx();
+    return tabIdMap;
+  }
 }
 
 // --- Zusammenfassung für Gruppenmitglieder (serverseitig berechnet) ---
@@ -2952,7 +3084,9 @@ interface CatalogTalent {
   ableiten: string;
 }
 
-export function buildSummary(charId: number) {
+// `identityId` ist die Identität; die Zusammenfassung zeigt immer den AKTIVEN Bogen.
+export function buildSummary(identityId: number) {
+  const charId = activeSheetId(identityId);
   const visibility = loadVisibility(charId);
   const stats = loadStats(charId);
   const { attrs: attributes, resources } = stats;
@@ -3073,10 +3207,18 @@ export function buildGroupOverview(groupId: number) {
 
 function overviewForChars(chars: { id: number; name: string; ownerUserId: number; ownerName: string }[]) {
   return chars.map((c) => {
-    const stats = loadStats(c.id);
+    // c.id ist die Identität; angezeigt wird der aktive Bogen. Schicksalspunkte
+    // gehören zum Charakter und kommen immer aus der Grundform.
+    const sheet = activeSheetId(c.id);
+    const stats = loadStats(sheet);
     const { attrs: attributes, resources } = stats;
     const baseValues = computeBaseValues(attributes, stats.baseInputs);
-    const meta = loadSingleRow('char_meta', c.id) as {
+    const baseMeta = loadSingleRow('char_meta', c.id) as { schicksalspunkteAktuell?: number; schicksalspunkteMax?: number };
+    const meta = {
+      ...(loadSingleRow('char_meta', sheet) as Record<string, unknown>),
+      schicksalspunkteAktuell: baseMeta.schicksalspunkteAktuell,
+      schicksalspunkteMax: baseMeta.schicksalspunkteMax,
+    } as {
       ap?: number;
       psycheAkt?: number;
       psycheBase?: number;
@@ -3127,21 +3269,21 @@ function overviewForChars(chars: { id: number; name: string; ownerUserId: number
 
     return {
       id: c.id,
-      name: c.name,
+      name: displayName(c.name, c.id),
       // Für „Probe anfordern" auf der Übersicht: die Anfrage geht an den Besitzer.
       ownerUserId: c.ownerUserId,
       ownerName: c.ownerName,
       // Abgeleitet wie auf dem Bogen (Heldenbrief), nicht aus der gespeicherten
       // Spalte stufe, die nichts mehr beschreibt.
       stufe: levelForAp(Number(meta.ap) || 0),
-      portrait: hasPortrait(c.id),
+      portrait: hasPortrait(sheet),
       vitals,
       thresholds: { wund: baseValues.wundschwelle.ergebnis, tod: baseValues.todesschwelle.ergebnis },
       attributes: ATTR_CODES.map((code) => ({ code, value: attributes[code].akt + attributes[code].mod })),
       // Nur AUSGEBILDETE Talente (TaW ≠ 0), je Talent-ID auf den TaW verdichtet.
       // Der Katalog (Namen) reist getrennt mit, damit die GM-Abfrage jeden Namen
       // vorschlagen kann — auch einen, den in der Gruppe niemand kann.
-      talents: loadTalents(c.id)
+      talents: loadTalents(sheet)
         .filter((t) => t.taw !== 0)
         .map((t) => ({ id: t.talentId, taw: t.taw })),
       tags: db

@@ -1,5 +1,4 @@
-// The one place virtual-table board rights are decided (docs/concepts/
-// virtual-table.md, "Server module layout"). Each function reads the board's
+// The one place virtual-table board rights are decided. Each function reads the board's
 // own perm_* setting: 'gm' -> only the Spielleitung, 'all' -> any room member
 // (isRoomMember, same membership check REST/WS already use everywhere else).
 // canEditFog is intentionally NOT here as a perm_*-driven function — it's
@@ -48,6 +47,10 @@ export function canEditFog(viewer: BoardViewer): boolean {
 }
 /** Same hard-coded shape as canEditFog — tinting is a GM annotation tool, not a settable perm_*. */
 export function canHighlightTiles(viewer: BoardViewer): boolean {
+  return viewer.isGm;
+}
+/** Creating/renaming/deleting/switching scenes: prep work, never a player case — hard-coded GM-only like canEditFog, not a perm_*. */
+export function canManageScenes(viewer: BoardViewer): boolean {
   return viewer.isGm;
 }
 /** Measuring is always 'all' by design (see the schema comment in db.ts) — not a perm_*, so not even checkPerm applies. Anyone dispatching a board.* message is already a verified room member. */

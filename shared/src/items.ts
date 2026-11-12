@@ -215,7 +215,7 @@ export interface Item {
   anzahl: number; // Stückzahl
   gewicht: number; // kg je Stück (Dezimalzahlen erlaubt)
   kategorie: string; // Name aus der Kategorienliste des Charakters ('' = ohne)
-  // Houses (docs/concepts/houses.md): freiwillige Orts-Angabe, NUR bei
+  // Houses: freiwillige Orts-Angabe, NUR bei
   // gruppen-eigenen Items sinnvoll — genau wie kategorie ein freier String
   // mit eigener Vorschlagsliste (group_houses/group_rooms), kein Fremdschlüssel.
   // raum ist innerhalb von haus verschachtelt (dieselbe haus-Zeichenkette
@@ -453,7 +453,7 @@ export function verwendeLadung(items: readonly Item[], uid: string): Item[] {
   return out;
 }
 
-// --- Shared inventories: ownership (docs/concepts/shared-inventories.md) ---
+// --- Shared inventories: ownership ---
 //
 // An item belongs to an OWNER, not directly to a character: a character's own
 // stuff, a group's shared pool, or the GM's prep pool. 'gm' is a single global
@@ -479,7 +479,7 @@ export const ITEM_MOVE_RESET_PATCH: Partial<Item> = {
   zone: '',
   beidseitig: false,
   containerUid: '',
-  // Houses (docs/concepts/houses.md): haus/raum only mean anything while the
+  // Houses: haus/raum only mean anything while the
   // item stays group-owned — a house tag surviving a move onto a character
   // or into the GM's prep pool would be a stale reference to nothing.
   haus: '',
@@ -732,22 +732,50 @@ export function lastInfo(items: readonly Item[], attrs: Attributes, bonus = 0): 
   return { getragen, max, ueberladen: getragen > max };
 }
 
-// Maßgeblicher Rüstungsschutz: der höchste RS unter den getragenen Teilen
-// (es wird nicht summiert — Spieler-Regel 2026-08-10).
-export function effektiverRs(items: readonly Item[]): number {
-  return items.reduce((m, it) => (it.location === 'getragen' ? Math.max(m, Number(it.rs) || 0) : m), 0);
+// Natürlicher Rüstungsschutz (Schuppen, Fell, Panzer …): je Körperzone ein eigener
+// Wert, denn er ist nicht an jeder Stelle gleich robust. Gehört zum BOGEN (zur Form),
+// nicht zum Charakter: die Bärenform hat ihn, die Grundform nicht. 0 / fehlt = keiner.
+// Zählt wie ein getragenes Stück: nie summiert, es gilt der höchste Wert.
+export type NaturalArmor = Partial<Record<BodyZone, number>>;
+export const MAX_NATURAL_RS = 999;
+
+// Nur bekannte Zonen, nur endliche Werte über 0, gedeckelt und auf eine Nachkommastelle.
+// Server beim Speichern und Client beim Lesen nutzen dieselbe Bereinigung.
+export function cleanNaturalArmor(raw: unknown): NaturalArmor {
+  const out: NaturalArmor = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const z of BODY_ZONES) {
+    const v = Number((raw as Record<string, unknown>)[z]);
+    if (Number.isFinite(v) && v > 0) out[z] = Math.min(MAX_NATURAL_RS, Math.round(v * 10) / 10);
+  }
+  return out;
+}
+
+// Maßgeblicher Rüstungsschutz: der höchste RS unter den getragenen Teilen und dem
+// natürlichen Schutz aller Zonen (es wird nicht summiert — Spieler-Regel 2026-08-10).
+export function effektiverRs(items: readonly Item[], natural: NaturalArmor = {}): number {
+  const worn = items.reduce((m, it) => (it.location === 'getragen' ? Math.max(m, Number(it.rs) || 0) : m), 0);
+  return Math.max(worn, ...BODY_ZONES.map((z) => natural[z] ?? 0));
+}
+
+// Der höchste RS einer einzelnen Körperzone: getragene Teile dort (inklusive der
+// gespiegelten beidseitigen der Gegenseite) und der natürliche Wert der Zone.
+export function zoneRs(items: readonly Item[], zone: string, natural: NaturalArmor = {}): number {
+  const nat = (natural as Record<string, number | undefined>)[zone] ?? 0;
+  return zoneView(items, zone).reduce((m, it) => Math.max(m, Number(it.rs) || 0), nat);
 }
 
 // Waffenloser Kampf (Spieler-Feedback): der RS von etwas, das an einer der
-// beiden Hand-Zonen getragen wird (Stahlhandschuhe, Schlagringe o.Ä.), boostet
-// den Faustschlag-Schaden von Raufen — siehe handRsBonus in WaffenNeu.tsx.
+// beiden Hand-Zonen sitzt (Stahlhandschuhe, Schlagringe, Schuppenfäuste o.Ä.),
+// boostet den Faustschlag-Schaden von Raufen — siehe handRsBonus in WaffenNeu.tsx.
 // Wie effektiverRs NICHT summiert (höchster Wert zählt), nur auf die beiden
-// Hand-Zonen eingeschränkt statt auf alle getragenen Teile.
-export function handRs(items: readonly Item[]): number {
-  return items.reduce(
+// Hand-Zonen eingeschränkt; natürlicher Schutz dort zählt wie ein getragenes Stück.
+export function handRs(items: readonly Item[], natural: NaturalArmor = {}): number {
+  const worn = items.reduce(
     (m, it) => (it.location === 'getragen' && (it.zone === 'Hand links' || it.zone === 'Hand rechts') ? Math.max(m, Number(it.rs) || 0) : m),
     0,
   );
+  return Math.max(worn, natural['Hand links'] ?? 0, natural['Hand rechts'] ?? 0);
 }
 
 // --- Item-Boni ---

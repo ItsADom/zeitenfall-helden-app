@@ -16,47 +16,6 @@ concept worked out (and sign-off) before building. Do not assume a sketch to be 
 
 ---
 
-## Virtual table
-
-- [ready] **Multiple scenes per group** (concept agreed 2026-08-25, full plan
-  in `docs/concepts/virtual-table.md` Phase 13 — build after that plan
-  itself, not from scratch here): a group gets several named boards to
-  switch between (not one bigger shared canvas — that would still share one
-  token set/fog/round counter across unrelated areas). **Data model:** drop
-  `idx_boards_group_id`'s uniqueness, add `boards.name TEXT NOT NULL DEFAULT
-  ''`; "current" scene is `groups.active_board_id INTEGER REFERENCES
-  boards(id) ON DELETE SET NULL` (a FK, not a boolean flag on `boards` —
-  ambiguous if two ever end up marked active). Migration: every existing
-  group has exactly one board (today's unique constraint guaranteed it) — set
-  `active_board_id` to it for all of them in the same pass that drops the
-  constraint. `getOrCreateBoard` keeps auto-creating on first access, just
-  also names it (e.g. „Szene 1") and sets it active. **Server (`board.ts`,
-  next to the existing token/overlay CRUD):** `listScenes(groupId)`,
-  `createScene(groupId, name)`, `renameScene(boardId, name)`,
-  `deleteScene(boardId)`, `setActiveScene(groupId, boardId)`. Deleting the
-  *active* scene auto-switches to another remaining one first (lowest id),
-  then deletes; a group's last remaining scene cannot be deleted (same
-  reasoning as a board always existing today). **Rights:** hard-coded
-  GM-only, same shape as `canEditFog` — not a new `perm_*`, scene management
-  is prep work, never a player case. **Realtime, decided live-for-the-room
-  with a fade (not a GM-private-preview-then-present):** GM picks a scene
-  from a GM-only toolbar picker (players never see it) →
-  `board.scene.switch {reqId, boardId}` → server validates the id belongs to
-  this group, calls `setActiveScene`, broadcasts `board.scene.switched`
-  carrying a **full snapshot** of the new scene (board settings + tokens +
-  tiles + highlights + overlays — same shape as the REST snapshot response),
-  not just a bare id, so nobody races a follow-up REST fetch. Client plays a
-  short fade-out on `.vtt-map-wrap`/`.vtt-map-svg` (~250–300 ms opacity
-  transition), swaps in the new scene's state once faded, fades back in —
-  purely a client-side CSS transition around the existing hydrate call.
-  **Per-scene camera:** `usePersistedState`'s existing pan/zoom camera key
-  (`vtt-camera:${groupId}` today) switches to keying by `boardId` instead, so
-  each scene remembers its own last view independently. **Still open, low
-  stakes:** `perm_*` columns live on `boards` already, so they're naturally
-  per-scene at zero migration cost — whether a GM wants to reconfigure
-  rights per scene or find that mildly annoying is untested, not worth
-  designing around before it's felt.
-
 ## User feedback
 
 - [ready] **Image gallery for houses** (user feedback, concept agreed
@@ -66,7 +25,7 @@ concept worked out (and sign-off) before building. Do not assume a sketch to be 
   owner via `pos` (exactly a gallery) and is the same mechanism the wiki and
   portraits use. **New:** `OwnerTyp` value `'house'` (`store.ts:22`),
   `owner_id = group_houses.id` (that row already has a stable id —
-  `docs/concepts/houses.md`'s `haus`/`raum` strings on `Item` stay untouched,
+  the `haus`/`raum` strings on `Item` stay untouched,
   this hangs off the suggestion-list row instead). No `gm_only` restriction:
   everyone uploads/sees/deletes, matching the flat, no-GM-gatekeeping
   permission model houses already have. Delete: call `loescheAssetsFuer
@@ -88,15 +47,13 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   a full character sheet, how it's linked to its owner, whether it's a
   separate `characters` row or something lighter, is all still open.
    - topic is related to shapeshifting: a sheet that belongs to a specific character instead of being a standalone character
-- [onHold] **Shapeshifting characters** (design notes at
-  `docs/concepts/shapeshifting.md` — a build-then-revert pass surfaced real
-  data-model disagreement with the GM, written up there instead of lost):
-  a character that can shapeshift needs genuinely different values for
-  almost everything (attributes, base values, possibly talents/abilities)
-  per form — effectively a separate sheet per shape bundled under one
-  character, not multiple independent characters. Still needs a concept
-  pass with the GM (data model + how much duplicates vs. derives from a
-  base sheet) before building.
+- [ready] **Multiple sheets per character (shapeshifting)**: concept settled,
+  see `docs/concepts/shapeshifting.md` ("Revised direction" and "Build plan").
+  Phases 1 and 2 (separate sheets, active vs viewed, carry-over dialog, sync, detach
+  and re-link), the afterwork gaps, the export/import and backup check and the changelog
+  draft are done. Remaining:
+   - Open for later: worn-item bonuses and equipment presets across forms (items
+     are shared; bonuses apply to the active form for now).
 - [ready] **Weapon tab rework**: Nahkampf-/Fernkampfwaffen live in a bespoke
   card-based tab (`client/src/tabs/WaffenNeu.tsx`, key `WaffenNeu`, shown as
   „Waffen" — one collapsible card per weapon, computed AT/PA/BL or FK probe
@@ -105,8 +62,8 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
    - Weapon statuses (*Geschärft*, *Stumpf*, etc.) still need a concept — only
      the free-text `Besonderes`/Notiz fields capture them today.
      The actual statuses can be hardcoded, no need for settings.
-- [sketch] **Ability bonus list (deferred from the ability-editing-dialog
-  build)**: abilities now have their own `AbilityEditDialog`
+- [sketch] **Ability bonus list (deferred from the ability-editing-dialog build)**:
+  abilities now have their own `AbilityEditDialog`
   (`client/src/components/AbilityEditDialog.tsx`, opened from
   `AbilityManager.tsx`), mirroring `AddItemDialog`'s create/edit-in-one-
   component shape — but deliberately shipped WITHOUT an item-bonus-style
@@ -119,8 +76,8 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   "Player-set structured bonuses" entry below already plans for Vorteile/
   Nachteile — do that generalization once, shared by both, rather than two
   parallel bonus mechanisms.
-- [sketch] **Player-set structured bonuses for Vorteile/Nachteile/Titel/
-  Professionsboni** (user feedback): these currently live in plain free-text
+- [sketch] **Player-set structured bonuses for Vorteile/Nachteile/Titel/Professionsboni**
+  (user feedback): these currently live in plain free-text
   dynamic-table sections under the locked "Vorteile & Nachteile" tab
   (`professionBoni`/`vorteile`/`nachteile`/`titel` section IDs,
   `characterData.ts:250`), and — unlike the 20+ perks — have **no fixed
@@ -130,7 +87,7 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   from the same `attr | baseValue | resource | talent` union already planned
   for item bonuses, then type the amount), and the app applies it
   automatically from then on instead of the player doing the arithmetic by
-  hand. Item bonuses while worn (`docs/concepts/item-bonus-while-worn.md`)
+  hand. Item bonuses while worn
   are built now, so this is unblocked: generalize its aggregator (`wornBoni`
   etc. in `shared/src/items.ts`) to accept any bonus source, not just
   `Item[]`, rather than growing a second parallel plumbing path. Still open: which of the four
@@ -147,7 +104,7 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   Heldenkraft perks are a single pick granting one in-combat and one
   out-of-combat effect (not two picks). Half the perks target exactly the
   `attr | baseValue | resource | talent` union item bonuses while worn
-  (`docs/concepts/item-bonus-while-worn.md`, built now) already use — reuse
+  (built now) already use — reuse
   that plumbing (`StatBoni`/`wornBoni` in `shared/src/items.ts`, deliberately
   named apart from the item-only producer for exactly this reuse) rather than
   grow a second aggregator. Blocked
@@ -172,10 +129,26 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   suspiciously few rows in the owner tables relative to what's referenced in
   `helden-assets.db`, or a shared marker linking a DB pair together — exact
   approach still open.
-- [sketch] **CSS tidy-up**: check for components than can be combined
-   - less exclusive designs (e.g. section headers get rendered different, but are actually the same everywhere)
-   - splitting CSS into more fitting files
-   - good pre-work for the responsiveness-pass
+- [sketch] **CSS tidy-up (second round)**: popups, chips, badges, buttons,
+  search fields, tokens (colors, radii, z-index) are unified; what is left is
+  optional:
+   - possible split of `styles.css` (7.4k lines, fine for now, no runtime gain
+     since Vite bundles it into one file): move the dice chat/feed block
+     (~1,200 lines) to `dice.css` and the VTT block incl. the color picker
+     (~1,000 lines) to `vtt.css`, imported in `main.tsx` in their original
+     order so the cascade stays identical (verify with a computed-style diff);
+     fix the stale "4336 lines" comments in `main.tsx`/`wiki.css` at the same time
+   - the feed, dice dock and VTT blocks were read rule by rule (see git log);
+     the VTT context menu was only tested with injected markup, not on a real token
+   - checked and deliberately left alone: `gm-chip` vs `wpn-chip` (the weapon
+     tile carries the sheet's computed-value tint), `.rules-table`/`.inv-table`
+     (only the header typography is shared), the `*-empty` message classes
+     (only container margins differ), `hold-button`/`note-toggle`/`cat-toggle`/
+     `fav-pin` and the two segmented controls (distinct controls; only the
+     active look is shared), the duplicate-rule groups whose rules carry their
+     own comments (bio pairs, grips, resize cursors: merging would orphan the
+     comments), section headings (panel titles already share one ornament; the
+     serif sheet labels vs sans changelog labels are different hierarchy levels)
 - [sketch] **General tidy-up**: check code for unused elements and remove
 - [sketch] **Print / PDF follow-ups - PROBABLY OUTDATED**:
    - Tables break across pages mid-section — add break-inside handling / keep
@@ -185,10 +158,38 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
     wrapping (easier now that static text wraps where an input would not).
    - Sprachen has rendering issues (investigate).
    - Maybe clamp column widths to the minimum necessary in print for readability.
-- [sketch] **Mobile/tablet & general layout + responsiveness pass - PROBABLY OUTDATED FINDINGS** (most players are on PC — saved for
-  later): responsiveness and layout touch-up, testing across many resolutions,
-  and splitting `styles.css` into smaller files for maintenance. The below-700px
-  table scroller and the sidebar's narrow-screen reflow belong to this pass.
+- [sketch] **Responsiveness: remaining follow-ups** (most players are on PC, so
+  this is polish). Target range is about 960px (half of a 1080p screen) up to 4K;
+  `main` stays capped at 2200px and centred, no scaling on big screens (decided).
+  The clipping/overflow fixes and the burger top bar are in; what is left:
+  - Never tried on a real phone or with touch input (checked only in a desktop
+    browser at 386px to 3840px; the developer confirmed the half-screen notebook
+    view looks good). Touch-specific work to verify there: flyouts built on
+    `useHoverFlyout` open by tap (the browser emulates hover) and close on
+    `pointerdown`; the probe roll buttons get touch-size targets under `pointer:
+    coarse`; finger input on the VTT (pan, token drag, token editor, toolbar and
+    picker flyouts); the burger menu. The pending badge on "Kataloge & Nutzer" was
+    never seen in the burger panel (no open requests when tested).
+  - Sheet header still sticks between 701px and 1100px (about 100-140px pinned);
+    decide whether it should un-stick up to 1100px like the tab bar scrolls.
+  - Text and spacing in the stylesheets are now rem-based (rule: CLAUDE.md,
+    "CSS units & responsiveness"); what is deliberately still px: touch minimums,
+    the 16px coarse-pointer input size, the 3px tab drop marker, `main`'s 2200px
+    cap, measured-height fallbacks (`--topbar-h` 47px etc.), the `--sidebar-w`
+    fallback, the 34px collapsed rail, the dock's viewport bounds and
+    `kino.css`/`konamiParty.css` (animation geometry). Residue to look at when it
+    matters at larger text sizes: JS-driven px geometry (dice dock `dice:w`/`dice:h`
+    and `MIN_W`/`MAX_W` in `DicePanel.tsx`, so the dock does not grow with its
+    content; inline `minWidth: heads.length * 64` on tables; a few inline `gap:
+    '4px'` styles in TSX) and `CELL_CHROME_PX = 30` in `components/tableLayout.tsx`
+    (double-click "fit column to content" assumes px cell padding). Roll
+    entries, requests and the Schicksalspunkte control in the dock were never
+    compared on screen (no roll history), nor the login page and print view.
+  - Small visual nits seen at 386px, not fixed: the "Spielleiter" label in the
+    Verwaltung > Benutzer role column is cut off (the table scrolls, so it is
+    reachable), and the floating "Bemalen" tool chip slightly overlaps the right
+    edge of an open VTT picker.
+  - Splitting `styles.css` (about 7,700 lines) into smaller files.
 - [sketch] **Look-up lists** (needs GM data; none yet): e.g. which attributes can be raised
   per weapon level / per spell level. Separate from the catalogues — a different
   kind of list.

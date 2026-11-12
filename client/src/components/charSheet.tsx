@@ -9,7 +9,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Attributes, BaseValueInputs, CharLanguage, CharTalent, ExternalAttrPoint, Resources, SpecialResource } from '@shared/types';
 import type { DynTab } from '@shared/dynamicSections';
-import type { Item, StatBoni } from '@shared/items';
+import type { SheetDomain } from '@shared/sheetDomains';
+import type { Item, NaturalArmor, StatBoni } from '@shared/items';
 import { diffItems, wornBoni } from '@shared/items';
 import type { EquipmentPreset } from '@shared/equipmentPresets';
 import type { Ability } from '@shared/abilities';
@@ -38,6 +39,8 @@ export interface FullData {
   lists: Record<string, Row[]>;
   tabs: DynTab[];
   visibility: Record<string, boolean>;
+  // Natürlicher Rüstungsschutz je Körperzone, pro Bogen (Form). Speichert über /section/naturalArmor.
+  naturalArmor: NaturalArmor;
   // Spaltenbreiten der fest eingebauten Tabellen, je Tabellen-Schlüssel in
   // Prozent. Die selbst angelegten Tabellen führen ihre Breiten dagegen in der
   // Spaltendefinition mit (DynColumn.width).
@@ -50,7 +53,7 @@ export interface FullData {
   // verwalteten Kategorien. Speichert über eigene Routen, nicht /section/:s.
   items: Item[];
   itemCategories: string[];
-  // Ausrüstungs-Sets (docs/concepts/equipment-presets.md): Anwenden ist ein
+  // Ausrüstungs-Sets: Anwenden ist ein
   // reiner Client-Vorgang auf `items` (kein eigener Endpunkt, siehe dort) —
   // nur die gespeicherten Sets selbst laufen über ihre eigene Route.
   equipmentPresets: EquipmentPreset[];
@@ -140,6 +143,28 @@ export interface CharacterInfo {
   tempGroups: { id: number; name: string }[];
   // Farbwelt des Charakters ('' = keine → Betrachter behält seine Vorgabe).
   theme?: string;
+  // Mehrere Bögen pro Charakter (docs/concepts/shapeshifting.md). name bleibt der
+  // Name der Identität; displayName trägt den Zusatz der aktiven Form.
+  displayName?: string;
+  /** Der Bogen, den VTT, Gruppe und Würfe sehen. */
+  activeSheetId?: number;
+  /** Der gerade betrachtete Bogen (nur mit Bearbeitungs-/Einsichtsrecht). */
+  sheetId?: number;
+  sheets?: SheetInfo[];
+  /** Die selbst angelegten Reiter der Grundform (für den „Form anlegen“-Dialog). */
+  baseTabs?: { id: number; name: string; locked: boolean }[];
+}
+
+export interface SheetInfo {
+  /** characters-ID des Bogens (= Charakter-ID für die Grundform). */
+  id: number;
+  label: string;
+  isBase: boolean;
+  active: boolean;
+  /** Nur bei einer Form: Zustand der teilbaren Teile. */
+  domains?: Partial<Record<SheetDomain, { mode: 'linked' | 'own'; dormant: boolean; rows: number }>>;
+  /** Nur bei einer Form: ihre aus der Grundform stammenden Reiter. */
+  tabs?: { id: number; name: string; linked: boolean; hasDormant: boolean; ownSections: number }[];
 }
 
 // Der Kontext, den die Seitenleiste und die eingebauten Reiter tatsächlich
@@ -147,7 +172,9 @@ export interface CharacterInfo {
 // Tischplatte) ihn ohne die Lade-/„Ansehen als"-Feinheiten mitbringen kann.
 interface CharCtxValue {
   charId: number;
-  /** Shared inventories (docs/concepts/shared-inventories.md): null = keine
+  /** Der betrachtete Bogen (Grundform: dieselbe ID wie charId). Bogen-eigene Routen bekommen `?sheet=` dazu. */
+  sheetId: number;
+  /** Shared inventories: null = keine
    * Gruppe → der „Verschieben nach…"-Picker bietet nur noch den SL-Vorrat an. */
   groupId: number | null;
   data: FullData;
@@ -188,6 +215,8 @@ type Access = 'edit' | 'summary' | 'inspect' | null;
 // pages/Character.tsx.
 export interface CharSheetState {
   charId: number;
+  /** Der betrachtete Bogen; solange nichts geladen ist, die Charakter-ID. */
+  sheetId: number;
   info: CharacterInfo | null;
   setInfo: React.Dispatch<React.SetStateAction<CharacterInfo | null>>;
   access: Access;
@@ -200,6 +229,11 @@ export interface CharSheetState {
   error: string;
   update: (section: string, value: unknown) => void;
   flush: () => Promise<void>;
+  /**
+   * Lädt den betrachteten Bogen neu. Mit `quiet` ohne Lade-Anzeige: die Seite bleibt stehen (ein offener
+   * Dialog bleibt offen) und übernimmt die frischen Daten an Ort und Stelle.
+   */
+  reload: (quiet?: boolean) => Promise<void>;
   saveState: string;
   setSaveState: React.Dispatch<React.SetStateAction<string>>;
   rollCtx: CharCtxValue['rollCtx'];
@@ -216,7 +250,7 @@ export interface CharSheetState {
  * Kontexte, die Farbwelt-Übernahme. Reine Datenlogik, kein Layout — siehe
  * Kommentar am Dateianfang.
  */
-export function useCharSheet(charId: number, asUser?: number): CharSheetState {
+export function useCharSheet(charId: number, asUser?: number, sheet?: number): CharSheetState {
   const { user } = useAuth();
   const [info, setInfo] = useState<CharacterInfo | null>(null);
   const [access, setAccess] = useState<Access>(null);
@@ -231,6 +265,10 @@ export function useCharSheet(charId: number, asUser?: number): CharSheetState {
   // des aktiven Inhalts-Tabs ein — so übernimmt ContentTabView (hält Zeilen in
   // eigenem State) die frischen Serverdaten.
   const [reloadTick, setReloadTick] = useState(0);
+  // Der zuletzt geladene (betrachtete) Bogen: Schreibzugriffe auf Bogen-eigene
+  // Daten gehen ausdrücklich dorthin (?sheet=), nie an „den aktiven", der sich
+  // zwischenzeitlich geändert haben kann.
+  const sheetRef = useRef<number>(charId);
 
   // Lädt den Charakter. quiet=true: stille Hintergrund-Aktualisierung ohne
   // Lade-Spinner — die bisherige Anzeige bleibt stehen, bis neue Daten da sind.
@@ -242,10 +280,14 @@ export function useCharSheet(charId: number, asUser?: number): CharSheetState {
         setSummary(null);
       }
       setError('');
-      const q = asUser ? `?asUser=${asUser}` : '';
+      const params = new URLSearchParams();
+      if (asUser) params.set('asUser', String(asUser));
+      if (sheet) params.set('sheet', String(sheet));
+      const q = params.size ? `?${params}` : '';
       return apiGet<{ character: CharacterInfo; access: Access; data?: FullData; summary?: unknown }>(`/api/characters/${charId}${q}`)
         .then((res) => {
           setInfo(res.character);
+          sheetRef.current = res.character.sheetId ?? charId;
           setAccess(res.access);
           setData(res.data ?? null);
           setSummary(res.summary ?? null);
@@ -267,7 +309,7 @@ export function useCharSheet(charId: number, asUser?: number): CharSheetState {
           if (!quiet) setLoading(false);
         });
     },
-    [charId, asUser],
+    [charId, asUser, sheet],
   );
 
   useEffect(() => {
@@ -307,7 +349,8 @@ export function useCharSheet(charId: number, asUser?: number): CharSheetState {
     setSaveState('Speichere…');
     try {
       for (const s of sections) {
-        if (s === 'visibility') await apiPut(`/api/characters/${charId}/visibility`, d.visibility);
+        const sq = `?sheet=${sheetRef.current}`;
+        if (s === 'visibility') await apiPut(`/api/characters/${charId}/visibility${sq}`, d.visibility);
         else if (s === 'items') {
           // Incremental (Hidden/revealable Ausrüstung stats, TODO.md): ein
           // Ganze-Liste-PUT würde alles verlieren, was dieser Client nie zu
@@ -323,7 +366,7 @@ export function useCharSheet(charId: number, asUser?: number): CharSheetState {
           }
         } else if (s === 'itemCategories') await apiPut(`/api/characters/${charId}/item-categories`, d.itemCategories);
         else if (s === 'equipmentPresets') await apiPut(`/api/characters/${charId}/equipment-presets`, d.equipmentPresets);
-        else if (s === 'abilities') await apiPut(`/api/characters/${charId}/abilities`, d.abilities);
+        else if (s === 'abilities') await apiPut(`/api/characters/${charId}/abilities${sq}`, d.abilities);
         else if (s === 'pouches') await apiPut(`/api/characters/${charId}/pouches`, d.pouches);
         else {
           const value =
@@ -335,8 +378,9 @@ export function useCharSheet(charId: number, asUser?: number): CharSheetState {
             : s === 'special' ? d.special
             : s === 'talents' ? d.talents
             : s === 'languages' ? d.languages
+            : s === 'naturalArmor' ? d.naturalArmor
             : d.lists[s];
-          await apiPut(`/api/characters/${charId}/section/${s}`, value);
+          await apiPut(`/api/characters/${charId}/section/${s}${sq}`, value);
         }
       }
       setSaveState(`Gespeichert (${new Date().toLocaleTimeString()})`);
@@ -361,6 +405,7 @@ export function useCharSheet(charId: number, asUser?: number): CharSheetState {
         if (section === 'talents') return { ...prev, talents: value as CharTalent[] };
         if (section === 'languages') return { ...prev, languages: value as CharLanguage[] };
         if (section === 'visibility') return { ...prev, visibility: value as FullData['visibility'] };
+        if (section === 'naturalArmor') return { ...prev, naturalArmor: value as NaturalArmor };
         if (section === 'items') return { ...prev, items: value as Item[] };
         if (section === 'itemCategories') return { ...prev, itemCategories: value as string[] };
         if (section === 'equipmentPresets') return { ...prev, equipmentPresets: value as EquipmentPreset[] };
@@ -410,10 +455,12 @@ export function useCharSheet(charId: number, asUser?: number): CharSheetState {
   // Würfeln nur vom eigenen Bogen und nur mit Gruppe — ein Spielleiter, der
   // einen fremden Bogen offen hat, würfelt hier NICHT für den Spieler (dafür
   // ist der SL-Anfrage-Fluss da), und ohne Gruppe gibt es keinen Feed.
-  const rollCtx = info && rollGroupId != null && info.ownerUserId === user.id ? { groupId: rollGroupId, charId } : null;
+  // Rollen kommen immer vom AKTIVEN Bogen: auf einem nur betrachteten Bogen keine Würfel-Knöpfe.
+  const viewingActive = !info || info.sheetId === undefined || info.sheetId === info.activeSheetId;
+  const rollCtx = info && rollGroupId != null && info.ownerUserId === user.id && viewingActive ? { groupId: rollGroupId, charId } : null;
   // Spielleitung auf einem fremden Bogen: anfragen statt würfeln.
   const requestCtx =
-    info && rollGroupId != null && user.isGm && info.ownerUserId !== user.id
+    info && rollGroupId != null && user.isGm && info.ownerUserId !== user.id && viewingActive
       ? { groupId: rollGroupId, charId, targetUserId: info.ownerUserId }
       : null;
 
@@ -422,8 +469,8 @@ export function useCharSheet(charId: number, asUser?: number): CharSheetState {
   const stats = useMemo(() => wornBoni(data?.items ?? []), [data?.items]);
 
   return {
-    charId, info, setInfo, access, summary, data, setData, stats, catalogs, loading, error,
-    update, flush, saveState, setSaveState, rollCtx, requestCtx, reloadTick, dynDirty,
+    charId, sheetId: info?.sheetId ?? charId, info, setInfo, access, summary, data, setData, stats, catalogs, loading, error,
+    update, flush, reload: (quiet = false) => loadCharacter(quiet), saveState, setSaveState, rollCtx, requestCtx, reloadTick, dynDirty,
   };
 }
 
@@ -451,7 +498,7 @@ export function CharSheetProvider({ charId, children }: { charId: number; childr
     return <p className="muted">Lade…</p>;
   }
   const ctx: CharCtxValue = {
-    charId, groupId: sheet.info?.groupId ?? null, data: sheet.data, stats: sheet.stats, catalogs: sheet.catalogs, update: sheet.update,
+    charId, sheetId: sheet.sheetId, groupId: sheet.info?.groupId ?? null, data: sheet.data, stats: sheet.stats, catalogs: sheet.catalogs, update: sheet.update,
     rollCtx: sheet.rollCtx, requestCtx: sheet.requestCtx,
   };
   return <CharCtx.Provider value={ctx}>{children}</CharCtx.Provider>;

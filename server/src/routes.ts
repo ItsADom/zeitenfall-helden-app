@@ -31,8 +31,25 @@ import { chimeInfo, ladeChime, loescheChime, speichereChime } from './assets/chi
 import { db, initCharacterRows } from './db.js';
 import { EASTER_EGG_CATALOG } from './easterEggs.js';
 import { loadFeedPage } from './feed.js';
+import {
+  MAX_FORMS,
+  baseTabList,
+  createForm,
+  deleteAllForms,
+  deleteForm,
+  detachDomain,
+  detachTab,
+  linkDomain,
+  linkTab,
+  listSheets,
+  releaseTabFollowers,
+  renameSheet,
+  resolveSheet,
+  setActiveSheet,
+} from './sheets.js';
+import { isSheetDomain } from 'shared';
 import { canEditImages as canEditBoardImages } from './boardAccess.js';
-import { getBoard, getImageByAssetSlug, getOrCreateBoard, loadBoardSnapshot, loadRoundTrackers, redactSnapshotForViewer } from './board.js';
+import { getBoard, getImageByAssetSlug, getOrCreateBoard, listBoardsForGroup, loadBoardSnapshot, loadRoundTrackers, redactSnapshotForViewer } from './board.js';
 import { listFavoriteProbes, listRollableProbes } from './diceSource.js';
 import { broadcastWartung, pushSchicksalspunkte, pushWoundsBoardSync } from './ws.js';
 import { BOOT_ID, deployLaeuft, deployVerfuegbar, leseDeployStatus, stossDeployAn } from './deploy.js';
@@ -48,6 +65,10 @@ import {
   tagCatalogList,
   deletePortrait,
   savePortraitOriginal,
+  NOT_A_FORM,
+  activeSheetId,
+  displayName,
+  identityOf,
   importFullCharacter,
   instantiateStandardSections,
   loadAbilities,
@@ -99,6 +120,7 @@ import {
   CHAR_DYN,
   GROUP_DYN,
   createDynSection,
+  resolveTabTarget,
   createTab,
   deleteDynSection,
   deleteTab,
@@ -163,6 +185,8 @@ interface CharRow {
   // Freigabe oder eine abgelehnte Anfrage). requested_group_id trägt die vom
   // Spieler erbetene Gruppe, bis Spielleitung/Verwaltung entscheidet.
   group_id: number | null;
+  active_form_id: number | null;
+  base_form_label: string;
   requested_group_id: number | null;
   requested_at: number | null;
   theme: string;
@@ -253,7 +277,7 @@ function viewerFor(
   return { viewer: { id: req.user!.id, isGm: req.user!.isGm, isAdmin: req.user!.isAdmin }, viewAs: null };
 }
 
-const SECTION_IDS = new Set(['bio', 'meta', 'attributes', 'baseValues', 'resources', 'special', 'attrExtern', 'talents', 'languages', ...LIST_SECTION_IDS]);
+const SECTION_IDS = new Set(['bio', 'meta', 'attributes', 'baseValues', 'resources', 'special', 'attrExtern', 'talents', 'languages', 'naturalArmor', ...LIST_SECTION_IDS]);
 
 // --- Auth ---
 
@@ -529,8 +553,10 @@ api.get('/overview', requireAuth, (req, res) => {
   // anderer Spieler umkonfigurieren kann.
   const allScope = user.isGm && req.query.mine !== '1';
   const characters = allScope
-    ? db.prepare('SELECT * FROM characters ORDER BY name').all()
-    : db.prepare('SELECT * FROM characters WHERE owner_user_id = ? ORDER BY name').all(user.id);
+    ? (db.prepare(`SELECT * FROM characters WHERE ${NOT_A_FORM()} ORDER BY name`).all() as { id: number; name: string }[])
+    : (db
+        .prepare(`SELECT * FROM characters WHERE owner_user_id = ? AND ${NOT_A_FORM()} ORDER BY name`)
+        .all(user.id) as { id: number; name: string }[]);
   // is_temp = 0 für den GM-Rundumblick: diese Übersicht ist die feste
   // Gruppenverwaltung — Event-Gruppen haben ihre eigene Verwaltung
   // (/admin/temp-groups) und würden hier nur als scheinbar leere/verwaiste
@@ -552,7 +578,10 @@ api.get('/overview', requireAuth, (req, res) => {
           )
           .all(user.id, user.id)
   ) as { id: number; name: string; isTemp: number }[];
-  res.json({ characters, groups: groups.map((g) => ({ ...g, isTemp: !!g.isTemp })) });
+  res.json({
+    characters: characters.map((c) => ({ ...c, displayName: displayName(c.name, c.id) })),
+    groups: groups.map((g) => ({ ...g, isTemp: !!g.isTemp })),
+  });
 });
 
 // Alle Gruppennamen — damit ein Spieler bei der Selbst-Anlage eines Charakters
@@ -674,7 +703,7 @@ api.get('/groups/mine', requireAuth, (req, res) => {
       id: r.id,
       name: r.name,
       myCharacterId: r.charId,
-      myCharacterName: r.charId ? r.charChatName || r.charName : null,
+      myCharacterName: r.charId ? displayName(r.charChatName || r.charName || '', r.charId) : null,
       myDiceShortcuts: r.charShortcuts ?? '',
       schicksalspunkteAktuell: r.spAktuell ?? 0,
       schicksalspunkteMax: r.spMax ?? 0,
@@ -727,15 +756,15 @@ api.get('/groups/:id', requireAuth, (req, res) => {
     // additiv über die Event-Gruppe) — also mindestens „summary" füreinander,
     // auch wenn characterAccess (rein permanente Gruppe) allein null ergäbe.
     const access = characterAccess(user, getChar(c.id)!) ?? (user.isGm || isRoomMember(user.id, groupId) ? 'summary' : null);
-    return { ...c, access, portrait: hasPortrait(c.id) };
+    return { ...c, displayName: displayName(c.name, c.id), access, portrait: hasPortrait(activeSheetId(c.id)) };
   });
   let tabs: ReturnType<typeof loadDynTabs> = [];
-  // Gruppen-Inventar (Shared Inventories, docs/concepts/shared-inventories.md):
+  // Gruppen-Inventar (Shared Inventories):
   // dieselbe Beschränkung wie die Tabs oben — Event-Gruppen bekommen bewusst
   // kein gemeinsames Inventar.
   let itemPool: Item[] = [];
   let itemCategories: string[] = [];
-  // Houses (docs/concepts/houses.md): dieselbe Event-Gruppen-Beschränkung wie
+  // Houses: dieselbe Event-Gruppen-Beschränkung wie
   // der Gruppenpool oben — Event-Gruppen bekommen kein Haus.
   let houses: string[] = [];
   let roomsByHaus: Record<string, string[]> = {};
@@ -782,7 +811,7 @@ api.get('/groups/:id/overview', requireAuth, requireGm, (req, res) => {
     res.status(404).json({ error: 'Gruppe nicht gefunden' });
     return;
   }
-  // GM-Pool (Shared Inventories, docs/concepts/shared-inventories.md): EIN
+  // GM-Pool (Shared Inventories): EIN
   // globaler Bestand, hier trotzdem je Gruppen-Übersicht mitgeliefert — der SL
   // bereitet Gegenstände typischerweise für DIE Gruppe vor, die er sich gerade
   // ansieht, auch wenn die Ablage selbst nicht pro Gruppe getrennt ist.
@@ -870,8 +899,10 @@ api.put('/characters/:id/wounds', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Charakter nicht gefunden' });
     return;
   }
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const body = (req.body ?? {}) as { small?: unknown; big?: unknown };
-  const wounds = saveWounds(char.id, { small: Number(body.small) || 0, big: Number(body.big) || 0 });
+  const wounds = saveWounds(sheetId, { small: Number(body.small) || 0, big: Number(body.big) || 0 });
   if (char.group_id != null) pushWoundsBoardSync(char.group_id, char.id);
   res.json(wounds);
 });
@@ -906,6 +937,17 @@ api.post('/groups/:id/schicksalspunkte/reset', requireAuth, requireGm, (req, res
        SELECT character_id FROM temp_group_members WHERE temp_group_id = ?
      )`,
   ).run(groupId, groupId);
+  // Weitere Formen haben ihre eigene char_meta-Zeile (trainingLeseHeute ist Bogen-Sache).
+  db.prepare(
+    `UPDATE char_meta SET trainingLeseHeute = 0
+     WHERE character_id IN (
+       SELECT f.character_id FROM character_forms f WHERE f.base_character_id IN (
+         SELECT id FROM characters WHERE group_id = ?
+         UNION
+         SELECT character_id FROM temp_group_members WHERE temp_group_id = ?
+       )
+     )`,
+  ).run(groupId, groupId);
   // Reset passiert per REST in der GM-Session — die betroffenen Spieler
   // sitzen in ihrer eigenen Session und würden es sonst erst beim nächsten
   // Laden der Räume sehen (Dock-Buttons blieben bis dahin fälschlich aus).
@@ -927,6 +969,9 @@ api.post('/characters/:id/schicksalspunkte/reset', requireAuth, requireGm, (req,
   db.prepare('UPDATE char_meta SET schicksalspunkteAktuell = schicksalspunkteMax, trainingLeseHeute = 0 WHERE character_id = ?').run(
     charId,
   );
+  db.prepare(
+    'UPDATE char_meta SET trainingLeseHeute = 0 WHERE character_id IN (SELECT character_id FROM character_forms WHERE base_character_id = ?)',
+  ).run(charId);
   if (char.groupId !== null) {
     const max = (
       db.prepare('SELECT schicksalspunkteMax AS max FROM char_meta WHERE character_id = ?').get(charId) as { max: number }
@@ -970,7 +1015,7 @@ api.get('/groups/:id/feed', requireAuth, (req, res) => {
   res.json({ entries, hasMore });
 });
 
-// Virtual-table snapshot (docs/concepts/virtual-table.md). isRoomMember, same
+// Virtual-table snapshot. isRoomMember, same
 // reasoning as the feed above — an event group's additive members read the
 // board same as a permanent group's exclusive ones. Creates the board on
 // first access (getOrCreateBoard), same idempotent-nachziehen shape as
@@ -1229,16 +1274,41 @@ api.get('/characters/:id', requireAuth, (req, res) => {
     theme: char.theme ?? '',
     diceShortcuts: char.dice_shortcuts ?? '',
     chatName: char.chat_name ?? '',
+    // Mehrere Bögen: name bleibt der Name der Identität, displayName trägt den Form-Zusatz.
+    displayName: displayName(char.name, char.id),
+    activeSheetId: activeSheetId(char.id),
   };
   if (!access) {
     res.json({ character: info, access: null, viewAs });
     return;
   }
   if (access === 'summary') {
+    // Gruppenmitglieder sehen immer nur den aktiven Bogen.
+    if (req.query.sheet !== undefined && Number(req.query.sheet) !== info.activeSheetId) {
+      res.status(404).json({ error: 'Charakter nicht gefunden' });
+      return;
+    }
     res.json({ character: info, access, summary: buildSummary(char.id), viewAs });
     return;
   }
-  res.json({ character: info, access, data: loadFullCharacter(char.id, viewer.isGm), viewAs });
+  // Betrachteter Bogen (?sheet=…) ist vom aktiven unabhängig: Besitzer und GM dürfen jede Form ansehen und bearbeiten.
+  const viewedSheetId = resolveSheet(char.id, req.query.sheet);
+  if (viewedSheetId === null) {
+    res.status(400).json({ error: 'Unbekannter Bogen' });
+    return;
+  }
+  res.json({
+    character: {
+      ...info,
+      sheetId: viewedSheetId,
+      sheets: listSheets(char.id),
+      // Für den „Form anlegen"-Dialog: die selbst angelegten Reiter der Grundform.
+      baseTabs: baseTabList(char.id),
+    },
+    access,
+    data: loadFullCharacter(viewedSheetId, viewer.isGm),
+    viewAs,
+  });
 });
 
 api.put('/characters/:id/section/:section', requireAuth, (req, res) => {
@@ -1247,12 +1317,14 @@ api.put('/characters/:id/section/:section', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Charakter nicht gefunden' });
     return;
   }
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const section = String(req.params.section);
   if (!SECTION_IDS.has(section)) {
     res.status(400).json({ error: `Unbekannte Sektion: ${section}` });
     return;
   }
-  saveSection(char.id, section, req.body);
+  saveSection(sheetId, section, req.body);
   res.json({ ok: true });
 });
 
@@ -1262,7 +1334,9 @@ api.put('/characters/:id/visibility', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Charakter nicht gefunden' });
     return;
   }
-  saveVisibility(char.id, (req.body ?? {}) as Record<string, unknown>);
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  saveVisibility(sheetId, (req.body ?? {}) as Record<string, unknown>);
   res.json({ ok: true });
 });
 
@@ -1277,6 +1351,8 @@ api.put('/characters/:id/table-widths', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Charakter nicht gefunden' });
     return;
   }
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const { key, widths } = (req.body ?? {}) as { key?: unknown; widths?: unknown };
   const tableKey = String(key ?? '').trim();
   if (!tableKey || tableKey.length > MAX_TABLE_KEY) {
@@ -1288,7 +1364,7 @@ api.put('/characters/:id/table-widths', requireAuth, (req, res) => {
     return;
   }
   const clean = normalizeWidths(widths as (number | undefined)[]);
-  saveTableWidths(char.id, tableKey, clean);
+  saveTableWidths(sheetId, tableKey, clean);
   res.json({ widths: clean });
 });
 
@@ -1299,13 +1375,15 @@ api.put('/characters/:id/table-widths', requireAuth, (req, res) => {
 api.put('/characters/:id/tab-order', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const { order } = (req.body ?? {}) as { order?: unknown };
   if (!Array.isArray(order) || order.length > MAX_TAB_KEYS) {
     res.status(400).json({ error: 'Ungültige Reiter-Reihenfolge' });
     return;
   }
   const clean = normalizeTabOrder(order);
-  saveTabOrder(char.id, clean);
+  saveTabOrder(sheetId, clean);
   res.json({ order: clean });
 });
 
@@ -1423,7 +1501,7 @@ api.put('/characters/:id/pouches', requireAuth, (req, res) => {
   res.json({ pouches: loadPouches(char.id) });
 });
 
-// Ausrüstungs-Sets (docs/concepts/equipment-presets.md) — ganze Liste
+// Ausrüstungs-Sets — ganze Liste
 // ersetzen, wie /pouches; Anwenden selbst läuft NICHT hierüber, sondern über
 // den normalen Items-Op-Pfad (/items/ops), siehe Ausruestung.tsx.
 api.put('/characters/:id/equipment-presets', requireAuth, (req, res) => {
@@ -1448,7 +1526,7 @@ api.put('/characters/:id/item-categories/manage', requireAuth, (req, res) => {
   res.json({ categories: manageItemCategories(char.id, req.body) });
 });
 
-// --- Shared inventories (docs/concepts/shared-inventories.md): cross-owner move ---
+// --- Shared inventories: cross-owner move ---
 //
 // Body: { toOwnerType: 'character'|'group'|'gm', toOwnerId?: number }. The
 // SOURCE is whichever of the three routes below the request hits — a
@@ -1502,7 +1580,7 @@ api.post('/characters/:id/items/:uid/move', requireAuth, (req, res) => {
   res.json({ items: req.user!.isGm ? loadItems(char.id) : ohneVerborgeneItems(loadItems(char.id)) });
 });
 
-// --- Gruppen-Inventar (docs/concepts/shared-inventories.md) ---
+// --- Gruppen-Inventar ---
 // Dieselbe Beschränkung wie die übrigen „Gemeinsamen Gruppeninhalte" oben
 // (editableGroup, isGroupMember statt isRoomMember): Event-Gruppen bekommen
 // bewusst KEIN gemeinsames Inventar, aus demselben Grund wie keine Tabs.
@@ -1535,7 +1613,7 @@ api.put('/groups/:id/item-categories/manage', requireAuth, (req, res) => {
   res.json({ categories: manageItemCategoriesForOwner('group', groupId, req.body) });
 });
 
-// Houses (docs/concepts/houses.md): dieselbe Zugriffsprüfung wie die
+// Houses: dieselbe Zugriffsprüfung wie die
 // Kategorien-Verwaltung oben (editableGroup) — jedes Gruppenmitglied darf
 // Häuser/Räume anlegen und umbenennen, keine SL-Sonderrolle.
 api.put('/groups/:id/houses/manage', requireAuth, (req, res) => {
@@ -1589,7 +1667,7 @@ api.get('/groups/:id/item-move-log', requireAuth, requireGm, (req, res) => {
   res.json({ entries: loadItemMoveLog(groupId) });
 });
 
-// --- GM-Pool (docs/concepts/shared-inventories.md) ---
+// --- GM-Pool ---
 // EIN globaler Pool (ownerId immer 0 — es gibt nur ein SL-Konto, eine
 // Aufteilung je SL wäre tote Komplexität). Für Spieler write-only: sie dürfen
 // hierher verschieben (siehe der move-Zweig oben, resolveMoveTarget erlaubt
@@ -1634,8 +1712,10 @@ api.post('/gm/items/:uid/move', requireAuth, requireGm, (req, res) => {
 api.put('/characters/:id/abilities', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
-  saveAbilities(char.id, req.body);
-  res.json({ abilities: loadAbilities(char.id) });
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  saveAbilities(sheetId, req.body);
+  res.json({ abilities: loadAbilities(sheetId) });
 });
 
 // Nur lesen, nur für die Spielleitung: die Gruppenübersicht bietet damit einen
@@ -1645,7 +1725,9 @@ api.put('/characters/:id/abilities', requireAuth, (req, res) => {
 api.get('/characters/:id/abilities', requireAuth, requireGm, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
-  res.json({ abilities: loadAbilities(char.id) });
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  res.json({ abilities: loadAbilities(sheetId) });
 });
 
 // Element- oder Kategorie-Liste verwalten (mit Kaskade auf die Einträge).
@@ -1653,8 +1735,10 @@ api.get('/characters/:id/abilities', requireAuth, requireGm, (req, res) => {
 api.put('/characters/:id/ability-lists/manage', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const kind = String((req.body as { kind?: unknown })?.kind ?? 'kategorie');
-  res.json({ abilityLists: manageAbilityList(char.id, kind, req.body) });
+  res.json({ abilityLists: manageAbilityList(sheetId, kind, req.body) });
 });
 
 // Einmaliger Seed-Import aus dem alten dynamischen „Zauber/Fähigkeiten"-Reiter.
@@ -1663,14 +1747,18 @@ api.put('/characters/:id/ability-lists/manage', requireAuth, (req, res) => {
 api.post('/characters/:id/abilities/seed', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
-  const result = seedAbilitiesFromZauber(char.id);
-  res.json({ ...result, abilities: loadAbilities(char.id), abilityLists: loadAbilityLists(char.id) });
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  const result = seedAbilitiesFromZauber(sheetId);
+  res.json({ ...result, abilities: loadAbilities(sheetId), abilityLists: loadAbilityLists(sheetId) });
 });
 
 api.post('/characters/:id/abilities/retire-old-tab', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
-  res.json(retireOldZauberTab(char.id));
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  res.json(retireOldZauberTab(sheetId));
 });
 
 // Farbwelt des Charakters (per-Charakter-Theme). Server speichert die Id als
@@ -1729,6 +1817,25 @@ api.get('/characters/:id/dice-favorites', requireAuth, (req, res) => {
 
 // --- Datengesteuerte Sektionen (nur mit Bearbeitungsrecht) ---
 
+/**
+ * Der Bogen, auf den sich diese Anfrage bezieht: `?sheet=<id>` (Grundform oder
+ * eine ihrer Formen), sonst der aktive. Gruppenmitglieder (kein Bearbeitungs-/
+ * Einsichtsrecht) sehen nur den aktiven Bogen. Antwortet selbst, wenn nichts passt.
+ */
+function sheetOr400(req: import('express').Request, res: import('express').Response, char: CharRow): number | null {
+  const sheetId = resolveSheet(char.id, req.query.sheet);
+  if (sheetId === null) {
+    res.status(400).json({ error: 'Unbekannter Bogen' });
+    return null;
+  }
+  const access = characterAccess(req.user!, char);
+  if (sheetId !== activeSheetId(char.id) && access !== 'edit' && access !== 'inspect') {
+    res.status(404).json({ error: 'Charakter nicht gefunden' });
+    return null;
+  }
+  return sheetId;
+}
+
 function editableChar(req: import('express').Request, res: import('express').Response): CharRow | null {
   const char = getChar(Number(req.params.id));
   if (!char || characterAccess(req.user!, char) !== 'edit') {
@@ -1737,6 +1844,119 @@ function editableChar(req: import('express').Request, res: import('express').Res
   }
   return char;
 }
+
+// --- Mehrere Bögen pro Charakter (docs/concepts/shapeshifting.md) ---
+// Anlegen, Umbenennen, Löschen und der Wechsel des aktiven Bogens sind Sache des
+// BESITZERS (nicht der Spielleitung). Ansehen und Bearbeiten einer Form läuft
+// dagegen über die normalen Bogen-Routen mit ?sheet=<id> (Besitzer und GM).
+function ownerChar(req: import('express').Request, res: import('express').Response): CharRow | null {
+  const char = getChar(Number(req.params.id));
+  if (!char || characterAccess(req.user!, char) !== 'edit') {
+    res.status(404).json({ error: 'Charakter nicht gefunden' });
+    return null;
+  }
+  if (char.owner_user_id !== req.user!.id) {
+    res.status(403).json({ error: 'Nur die Besitzerin oder der Besitzer verwaltet die Bögen' });
+    return null;
+  }
+  return char;
+}
+
+function pushActiveSheetChange(char: CharRow): void {
+  // Die Marke zeigt Bild, Wunden und Name des aktiven Bogens: neu aufbauen.
+  if (char.group_id != null) pushWoundsBoardSync(char.group_id, char.id);
+}
+
+api.post('/characters/:id/forms', requireAuth, (req, res) => {
+  const char = ownerChar(req, res);
+  if (!char) return;
+  const { label, mode, plan } = (req.body ?? {}) as { label?: unknown; mode?: unknown; plan?: unknown };
+  const result = createForm(char.id, label, mode === 'blank' ? 'blank' : 'copy', plan);
+  if (!result.ok) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  res.json({ id: result.id, sheets: listSheets(char.id), maxForms: MAX_FORMS });
+});
+
+api.put('/characters/:id/active-sheet', requireAuth, (req, res) => {
+  const char = ownerChar(req, res);
+  if (!char) return;
+  const sheetId = Number((req.body ?? {}).sheetId);
+  if (!Number.isInteger(sheetId) || !setActiveSheet(char.id, sheetId)) {
+    res.status(400).json({ error: 'Unbekannter Bogen' });
+    return;
+  }
+  pushActiveSheetChange(char);
+  res.json({ sheets: listSheets(char.id), displayName: displayName(char.name, char.id) });
+});
+
+api.put('/characters/:id/sheets/:sheetId', requireAuth, (req, res) => {
+  const char = ownerChar(req, res);
+  if (!char) return;
+  if (!renameSheet(char.id, Number(req.params.sheetId), (req.body ?? {}).label)) {
+    res.status(400).json({ error: 'Formname ungültig' });
+    return;
+  }
+  pushActiveSheetChange(char);
+  res.json({ sheets: listSheets(char.id), displayName: displayName(char.name, char.id) });
+});
+
+// Entkoppeln und wieder Verknüpfen (Phase 2): geteilte Teile (Talente, Sprachen, Waffen-Listen,
+// Zauber & Fähigkeiten) und aus der Grundform stammende Reiter, jeweils einer Form.
+function sendChange(res: import('express').Response, char: CharRow, result: { ok: boolean; error?: string }) {
+  if (!result.ok) {
+    res.status(400).json({ error: result.error ?? 'Nicht möglich' });
+    return;
+  }
+  res.json({ sheets: listSheets(char.id) });
+}
+
+api.post('/characters/:id/sheets/:sheetId/domains/:domain/detach', requireAuth, (req, res) => {
+  const char = ownerChar(req, res);
+  if (!char) return;
+  const domain = String(req.params.domain);
+  if (!isSheetDomain(domain)) {
+    res.status(400).json({ error: 'Unbekannter Teil' });
+    return;
+  }
+  sendChange(res, char, detachDomain(char.id, Number(req.params.sheetId), domain, !!(req.body ?? {}).resume));
+});
+
+api.post('/characters/:id/sheets/:sheetId/domains/:domain/link', requireAuth, (req, res) => {
+  const char = ownerChar(req, res);
+  if (!char) return;
+  const domain = String(req.params.domain);
+  if (!isSheetDomain(domain)) {
+    res.status(400).json({ error: 'Unbekannter Teil' });
+    return;
+  }
+  sendChange(res, char, linkDomain(char.id, Number(req.params.sheetId), domain));
+});
+
+api.post('/characters/:id/sheets/:sheetId/tabs/:tabId/detach', requireAuth, (req, res) => {
+  const char = ownerChar(req, res);
+  if (!char) return;
+  sendChange(res, char, detachTab(char.id, Number(req.params.sheetId), Number(req.params.tabId), !!(req.body ?? {}).resume));
+});
+
+api.post('/characters/:id/sheets/:sheetId/tabs/:tabId/link', requireAuth, (req, res) => {
+  const char = ownerChar(req, res);
+  if (!char) return;
+  sendChange(res, char, linkTab(char.id, Number(req.params.sheetId), Number(req.params.tabId)));
+});
+
+api.delete('/characters/:id/forms/:formId', requireAuth, (req, res) => {
+  const char = ownerChar(req, res);
+  if (!char) return;
+  // Die Grundform ist die Quelle der Wahrheit und nie einzeln löschbar.
+  if (!deleteForm(char.id, Number(req.params.formId))) {
+    res.status(400).json({ error: 'Diese Form kann nicht gelöscht werden' });
+    return;
+  }
+  pushActiveSheetChange(char);
+  res.json({ sheets: listSheets(char.id), displayName: displayName(char.name, char.id) });
+});
 
 // --- Porträt (Bild-Blob) ---
 // Anschauen darf jeder mit Zugriff (auch Gruppenmitglieder in der Zusammenfassung),
@@ -1749,7 +1969,9 @@ api.get('/characters/:id/portrait/full', requireAuth, (req, res) => {
     res.status(404).end();
     return;
   }
-  const p = loadPortrait(char.id, true);
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  const p = loadPortrait(sheetId, true);
   if (!p) {
     res.status(404).end();
     return;
@@ -1772,7 +1994,9 @@ api.put(
       return;
     }
     const mime = String(req.headers['content-type'] ?? 'image/jpeg').split(';')[0].trim();
-    savePortrait(char.id, mime, buf, true);
+    const sheetId = sheetOr400(req, res, char);
+    if (sheetId === null) return;
+    savePortrait(sheetId, mime, buf, true);
     res.json({ ok: true });
   },
 );
@@ -1793,7 +2017,9 @@ api.put(
       return;
     }
     const mime = String(req.headers['content-type'] ?? 'image/jpeg').split(';')[0].trim();
-    savePortraitOriginal(char.id, mime, buf);
+    const sheetId = sheetOr400(req, res, char);
+    if (sheetId === null) return;
+    savePortraitOriginal(sheetId, mime, buf);
     res.json({ ok: true });
   },
 );
@@ -1804,7 +2030,9 @@ api.get('/characters/:id/portrait', requireAuth, (req, res) => {
     res.status(404).end();
     return;
   }
-  const p = loadPortrait(char.id);
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  const p = loadPortrait(sheetId);
   if (!p) {
     res.status(404).end();
     return;
@@ -1821,13 +2049,15 @@ api.put(
   (req, res) => {
     const char = editableChar(req, res);
     if (!char) return;
+    const sheetId = sheetOr400(req, res, char);
+    if (sheetId === null) return;
     const buf = req.body as Buffer;
     if (!Buffer.isBuffer(buf) || buf.length === 0) {
       res.status(400).json({ error: 'Kein Bild empfangen' });
       return;
     }
     const mime = String(req.headers['content-type'] ?? 'image/jpeg').split(';')[0].trim();
-    savePortrait(char.id, mime, buf);
+    savePortrait(sheetId, mime, buf);
     res.json({ ok: true });
   },
 );
@@ -1836,7 +2066,9 @@ api.put(
 api.delete('/characters/:id/portrait', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
-  deletePortrait(char.id);
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  deletePortrait(sheetId);
   res.json({ ok: true });
 });
 
@@ -1852,7 +2084,9 @@ api.get('/characters/:id/token-image', requireAuth, (req, res) => {
     res.status(404).end();
     return;
   }
-  const p = loadTokenImage(char.id);
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  const p = loadTokenImage(sheetId);
   if (!p) {
     res.status(404).end();
     return;
@@ -1869,13 +2103,15 @@ api.put(
   (req, res) => {
     const char = editableChar(req, res);
     if (!char) return;
+    const sheetId = sheetOr400(req, res, char);
+    if (sheetId === null) return;
     const buf = req.body as Buffer;
     if (!Buffer.isBuffer(buf) || buf.length === 0) {
       res.status(400).json({ error: 'Kein Bild empfangen' });
       return;
     }
     const mime = String(req.headers['content-type'] ?? 'image/jpeg').split(';')[0].trim();
-    saveTokenImage(char.id, mime, buf);
+    saveTokenImage(sheetId, mime, buf);
     res.json({ ok: true });
   },
 );
@@ -1883,7 +2119,9 @@ api.put(
 api.delete('/characters/:id/token-image', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
-  deleteTokenImage(char.id);
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  deleteTokenImage(sheetId);
   res.json({ ok: true });
 });
 
@@ -1992,24 +2230,30 @@ api.delete('/groups/:id/portrait', requireAuth, (req, res) => {
 api.post('/characters/:id/tabs', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const { name } = (req.body ?? {}) as { name?: string };
-  const id = createTab(char.id, String(name ?? 'Neuer Tab'), false);
+  const id = createTab(sheetId, String(name ?? 'Neuer Tab'), false);
   res.json({ id });
 });
 
 api.put('/characters/:id/tabs/reorder', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const order = Array.isArray(req.body?.order) ? (req.body.order as unknown[]).map(Number) : [];
-  reorderTabs(char.id, order);
+  reorderTabs(sheetId, order);
   res.json({ ok: true });
 });
 
 api.put('/characters/:id/tabs/:tid', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const tid = Number(req.params.tid);
-  if (!tabBelongsTo(tid, char.id)) {
+  if (!tabBelongsTo(tid, sheetId)) {
     res.status(404).json({ error: 'Tab nicht gefunden' });
     return;
   }
@@ -2021,8 +2265,10 @@ api.put('/characters/:id/tabs/:tid', requireAuth, (req, res) => {
 api.delete('/characters/:id/tabs/:tid', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const tid = Number(req.params.tid);
-  if (!tabBelongsTo(tid, char.id)) {
+  if (!tabBelongsTo(tid, sheetId)) {
     res.status(404).json({ error: 'Tab nicht gefunden' });
     return;
   }
@@ -2030,6 +2276,8 @@ api.delete('/characters/:id/tabs/:tid', requireAuth, (req, res) => {
     res.status(400).json({ error: 'Pflicht-Tab kann nicht gelöscht werden' });
     return;
   }
+  // Folgt eine Form diesem Reiter, behält sie vorher eine Kopie als eigenen Reiter.
+  releaseTabFollowers(tid);
   deleteTab(tid);
   res.json({ ok: true });
 });
@@ -2038,28 +2286,36 @@ api.delete('/characters/:id/tabs/:tid', requireAuth, (req, res) => {
 api.post('/characters/:id/sections', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const { tabId, name, type, columns } = (req.body ?? {}) as { tabId?: number; name?: string; type?: string; columns?: unknown };
-  if (!tabId || !tabBelongsTo(Number(tabId), char.id)) {
+  if (!tabId || !tabBelongsTo(Number(tabId), sheetId)) {
     res.status(400).json({ error: 'Tab nicht gefunden' });
     return;
   }
-  const id = createDynSection(char.id, Number(tabId), String(name ?? 'Neue Sektion'), type === 'notes' ? 'notes' : 'table', normalizeColumns(columns));
+  // Folgt dieser Reiter dem der Grundform, entsteht die Sektion dort (geteilt in beide Richtungen).
+  const target = resolveTabTarget(Number(tabId)) ?? { ownerId: sheetId, tabId: Number(tabId) };
+  const id = createDynSection(target.ownerId, target.tabId, String(name ?? 'Neue Sektion'), type === 'notes' ? 'notes' : 'table', normalizeColumns(columns));
   res.json({ id });
 });
 
 api.put('/characters/:id/sections/reorder', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const order = Array.isArray(req.body?.order) ? (req.body.order as unknown[]).map(Number) : [];
-  reorderDynSections(char.id, order);
+  reorderDynSections(sheetId, order);
   res.json({ ok: true });
 });
 
 api.put('/characters/:id/sections/:sid', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const sid = Number(req.params.sid);
-  if (!sectionBelongsTo(sid, char.id)) {
+  if (!sectionBelongsTo(sid, sheetId)) {
     res.status(404).json({ error: 'Sektion nicht gefunden' });
     return;
   }
@@ -2075,8 +2331,10 @@ api.put('/characters/:id/sections/:sid', requireAuth, (req, res) => {
 api.delete('/characters/:id/sections/:sid', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const sid = Number(req.params.sid);
-  if (!sectionBelongsTo(sid, char.id)) {
+  if (!sectionBelongsTo(sid, sheetId)) {
     res.status(404).json({ error: 'Sektion nicht gefunden' });
     return;
   }
@@ -2087,8 +2345,10 @@ api.delete('/characters/:id/sections/:sid', requireAuth, (req, res) => {
 api.put('/characters/:id/sections/:sid/rows', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
   const sid = Number(req.params.sid);
-  if (!sectionBelongsTo(sid, char.id)) {
+  if (!sectionBelongsTo(sid, sheetId)) {
     res.status(404).json({ error: 'Sektion nicht gefunden' });
     return;
   }
@@ -2118,14 +2378,16 @@ api.put('/characters/:id', requireAuth, requireGmOrAdmin, (req, res) => {
 
 api.delete('/characters/:id', requireAuth, requireGmOrAdmin, (req, res) => {
   const id = Number(req.params.id);
+  // Weitere Formen sind eigene characters-Zeilen und hängen nicht per Kaskade an
+  // der Grundform; sie müssen mit, bevor die Grundform fällt.
+  deleteAllForms(id);
   db.prepare('DELETE FROM characters WHERE id = ?').run(id);
   // Bilder liegen in einer ZWEITEN Datei (helden-assets.db), und SQLite kann
   // nicht über Dateigrenzen kaskadieren — der Haken muss von Hand gesetzt sein.
   // Betrifft inzwischen das Porträt; ein wöchentlicher Durchlauf fängt zusätzlich
   // ab, was hier durchrutscht.
   loescheAssetsFuer('character', id);
-  // Gegenstände hängen seit den Shared Inventories (docs/concepts/
-  // shared-inventories.md) nicht mehr per DB-Kaskade an character_id — dieselbe
+  // Gegenstände hängen seit den Shared Inventories nicht mehr per DB-Kaskade an character_id — dieselbe
   // manuelle Lücke wie bei den Assets oben, nur innerhalb derselben Datei.
   loescheItemsFuer('character', id);
   // Geldbeutel hängen seit der Gruppenkasse ebenfalls nicht mehr per
@@ -2242,7 +2504,7 @@ api.delete('/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
     res.status(400).json({ error: 'Der letzte Admin kann nicht gelöscht werden' });
     return;
   }
-  const owned = db.prepare('SELECT COUNT(*) AS n FROM characters WHERE owner_user_id = ?').get(id) as { n: number };
+  const owned = db.prepare(`SELECT COUNT(*) AS n FROM characters WHERE owner_user_id = ? AND ${NOT_A_FORM()}`).get(id) as { n: number };
   if (owned.n > 0) {
     res.status(400).json({ error: 'Benutzer besitzt noch Charaktere' });
     return;
@@ -2289,17 +2551,18 @@ api.delete('/admin/groups/:id', requireAuth, requireGmOrAdmin, (req, res) => {
     res.status(400).json({ error: 'Gruppe enthält noch Charaktere' });
     return;
   }
-  // Board-Id VOR dem Löschen holen: ON DELETE CASCADE räumt boards/
+  // Board-Ids VOR dem Löschen holen: ON DELETE CASCADE räumt boards/
   // board_images innerhalb von helden.db weg, aber deren Bild-Bytes liegen
   // in helden-assets.db — dieselbe Zweite-Datei-Lücke wie beim Gruppenporträt
   // gleich darunter, siehe die owner_type-Kommentare in assets/store.ts.
-  const board = getBoard(id);
+  // ALLE Szenen, nicht nur die aktive, sonst bleiben die Bilder der übrigen liegen.
+  const boardIds = listBoardsForGroup(id).map((b) => b.id);
   db.prepare('DELETE FROM groups WHERE id = ? AND is_temp = 0').run(id);
   // Gruppenporträt liegt in helden-assets.db — dieselbe Zweite-Datei-Lücke wie
   // beim Charakter (siehe dort), muss also von Hand geschlossen werden.
   loescheAssetsFuer('group', id);
-  if (board) loescheAssetsFuer('board', board.id);
-  // Gruppen-Inventar (Shared Inventories, docs/concepts/shared-inventories.md)
+  for (const boardId of boardIds) loescheAssetsFuer('board', boardId);
+  // Gruppen-Inventar (Shared Inventories)
   // hängt per owner_type/owner_id, nicht per DB-Kaskade — „enthält noch
   // Charaktere" oben schließt Items nicht mit ein, die Prüfung gilt nur
   // Charakteren, also muss dieser Aufruf hier stehen statt sich auf die
@@ -2370,10 +2633,10 @@ api.delete('/admin/temp-groups/:id', requireAuth, requireGm, (req, res) => {
   const id = Number(req.params.id);
   // Same cross-database gap as the permanent-group delete above — an event
   // group can have its own board too (boards.group_id has no room-kind
-  // filter, see the plan).
-  const board = getBoard(id);
+  // filter, see the plan). Every scene, not just the active one.
+  const boardIds = listBoardsForGroup(id).map((b) => b.id);
   db.prepare('DELETE FROM groups WHERE id = ? AND is_temp = 1').run(id);
-  if (board) loescheAssetsFuer('board', board.id);
+  for (const boardId of boardIds) loescheAssetsFuer('board', boardId);
   res.json({ ok: true });
 });
 
@@ -2715,7 +2978,7 @@ api.post('/admin/requests/:id/reject', requireAuth, requireGmOrAdmin, (req, res)
 // Bewusst getrennt von /overview (das die persönliche Charakter-Startseite
 // bedient), damit ein reiner Admin dort weiter nur seine eigenen sieht.
 api.get('/admin/characters', requireAuth, requireGmOrAdmin, (_req, res) => {
-  res.json(db.prepare('SELECT id, name, owner_user_id, group_id FROM characters ORDER BY name').all());
+  res.json(db.prepare(`SELECT id, name, owner_user_id, group_id FROM characters WHERE ${NOT_A_FORM()} ORDER BY name`).all());
 });
 
 api.post('/admin/characters', requireAuth, requireGmOrAdmin, (req, res) => {

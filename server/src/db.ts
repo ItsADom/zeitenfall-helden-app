@@ -333,8 +333,7 @@ db.exec(`
   -- character_id-FKs, dasselbe Paar wie char_items — ein Beutel gehört einem
   -- Charakter ODER einer Gruppe. Genau eine 'group'-Zeile je Gruppe, analog
   -- zur Bank (getOrCreateGroupPouch in characterData.ts erzeugt sie bei Bedarf),
-  -- kein GM-Vorrat (bislang kein Bedarf, siehe docs/concepts/shared-inventories.md
-  -- für die entsprechende Item-Diskussion, falls das mal nachgezogen wird).
+  -- kein GM-Vorrat (bislang kein Bedarf; falls das mal nachgezogen wird, analog zur Bank).
   CREATE TABLE IF NOT EXISTS char_pouches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     owner_type TEXT NOT NULL DEFAULT 'character',
@@ -352,7 +351,7 @@ db.exec(`
     PRIMARY KEY (pouch_id, denomination_id)
   );
 
-  -- Ausrüstungs-Sets (docs/concepts/equipment-presets.md): ein benannter
+  -- Ausrüstungs-Sets: ein benannter
   -- Schnappschuss, welche Items ein Charakter getragen hat (uid+Zone+
   -- beidseitig) — Anwenden ist ein reiner Client-Vorgang (Ausruestung.tsx
   -- berechnet die neue Item-Liste und speichert sie über den normalen
@@ -478,7 +477,7 @@ db.exec(`
   -- Einheitliches Gegenstands-Modell (Cluster 5): jeder Besitz ist EINE Zeile
   -- mit Gewicht (kg je Stück), Kategorie und Ort. Inventar, Kategorie-Summen,
   -- getragene Last und (5b) getragene Ausrüstung leiten sich hieraus ab.
-  -- Shared inventories (docs/concepts/shared-inventories.md): ein Item gehört
+  -- Shared inventories: ein Item gehört
   -- einem OWNER, nicht direkt einem Charakter — owner_type/owner_id statt
   -- eines harten character_id-FKs, genau das Paar, das assets/store.ts schon
   -- für Bilder benutzt. 'character'/'group'/'gm'; KEINE eigene FK mehr (SQLite
@@ -497,7 +496,7 @@ db.exec(`
     anzahl REAL NOT NULL DEFAULT 1,
     gewicht REAL NOT NULL DEFAULT 0,
     kategorie TEXT NOT NULL DEFAULT '',
-    -- Houses (docs/concepts/houses.md): freiwillige Orts-Angabe, nur bei
+    -- Houses: freiwillige Orts-Angabe, nur bei
     -- gruppen-eigenen Items sinnvoll — freier String mit eigener
     -- Vorschlagsliste (group_houses/group_rooms), kein Fremdschlüssel, genau
     -- wie kategorie. raum ist innerhalb von haus verschachtelt.
@@ -593,7 +592,7 @@ db.exec(`
   -- Selbst verwaltete Kategorienliste je Owner (Reihenfolge über pos) — dieselbe
   -- owner_type/owner_id-Verallgemeinerung wie char_items, siehe dort. Ein
   -- Charakter behält seine eigene Liste unverändert; Gruppenpool und GM-Pool
-  -- bekommen je ihre eigene (docs/concepts/shared-inventories.md, Abschnitt 2.6).
+  -- bekommen je ihre eigene .
   CREATE TABLE IF NOT EXISTS char_item_categories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     owner_type TEXT NOT NULL DEFAULT 'character',
@@ -604,10 +603,10 @@ db.exec(`
   -- Index folgt nach der Migration weiter unten, aus demselben Grund wie bei
   -- char_items oben.
 
-  -- Houses (docs/concepts/houses.md): kuratierte Vorschlags-/Umbenennen-Listen
+  -- Houses: kuratierte Vorschlags-/Umbenennen-Listen
   -- für char_items.haus/raum — dieselbe Rolle wie char_item_categories für
   -- kategorie, KEIN Fremdschlüssel (char_items.haus/raum bleiben freie Strings,
-  -- shared-inventories.md §3.1 zeigt, dass das gefahrlos ist). Direkte, echte
+  -- wie bei den Kategorien gefahrlos). Direkte, echte
   -- group_id-FK statt des generischen owner_type/owner_id-Paars — ein Haus
   -- gehört strukturell IMMER einer Gruppe, nie einem Charakter oder dem SL, es
   -- gibt also keine Owner-Art-Mehrdeutigkeit zu verallgemeinern, und eine echte
@@ -698,7 +697,7 @@ db.exec(`
     value TEXT NOT NULL DEFAULT ''
   );
 
-  -- Virtueller Tisch (siehe docs/concepts/virtual-table.md). Ein Brett pro
+  -- Virtueller Tisch. Ein Brett pro
   -- Raum — group_id reicht, ohne room_kind: eine Event-Gruppe ist seit
   -- be5a995 eine ganz normale Zeile in groups, im selben Id-Raum, also deckt
   -- ein einziges ON DELETE CASCADE beide Gruppenarten sauber ab.
@@ -728,7 +727,11 @@ db.exec(`
     rev INTEGER NOT NULL DEFAULT 0,        -- monoton; Clients erkennen Lücken und laden neu
     updated_at INTEGER NOT NULL DEFAULT 0
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_boards_group_id ON boards(group_id);
+  -- Kein UNIQUE mehr: eine Gruppe hat mehrere Szenen (Bretter), welche gerade
+  -- gilt steht in groups.active_board_id. Der frühere Unique-Index
+  -- idx_boards_group_id wird in der Migration unten entfernt — er darf hier
+  -- nicht mehr angelegt werden, sonst käme er bei jedem Start zurück.
+  CREATE INDEX IF NOT EXISTS idx_boards_group_scenes ON boards(group_id);
 
   CREATE TABLE IF NOT EXISTS board_tokens (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1055,6 +1058,64 @@ db.exec(`
   }
 }
 
+// Mehrere Bögen pro Charakter (docs/concepts/shapeshifting.md). Ein Charakter
+// ist die `characters`-Zeile (die „Grundform", Quelle der Wahrheit, nie einzeln
+// löschbar). Jede weitere Form ist eine EIGENE characters-Zeile, die hier als
+// „Form von X" markiert wird, damit jede Liste sie mit EINEM Filter ausblenden
+// kann (`id NOT IN (SELECT character_id FROM character_forms)`). Nach außen
+// (VTT, Gruppe, Feed, Würfe) bleibt die ID der Grundform die Identität;
+// `active_form_id` (NULL = die Grundform selbst) sagt, welcher Bogen gerade im
+// Spiel ist. Neue Tabelle + zwei neue Spalten mit korrektem Default (NULL / ''),
+// daher ist kein Nachziehen bestehender Zeilen nötig.
+// Muss NACH dem characters-Neuaufbau oben stehen, sonst würde er die Spalten
+// wieder abwerfen.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS character_forms (
+    character_id INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+    base_character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    label TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_character_forms_base ON character_forms(base_character_id, position);
+`);
+// Phase 2: welche Teile eines Bogens eine Form mit der Grundform teilt. Kein Eintrag
+// = eigene Zeilen (so verhalten sich alle Formen aus Phase 1 unverändert). Gibt es
+// einen Eintrag 'own', zeigt er nur, dass die Form dieses Teil ursprünglich verknüpft
+// war oder wieder entkoppelt wurde. Eigene Zeilen einer verknüpften Domäne bleiben
+// liegen (zurückgelegt) und werden nie gelesen, solange sie verknüpft ist.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS sheet_domain_mode (
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    domain TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('linked', 'own')),
+    PRIMARY KEY (character_id, domain)
+  );
+`);
+// Natürlicher Rüstungsschutz (Schuppen, Fell …): je Bogen und Körperzone ein Wert. Gehört
+// zum BOGEN, nicht zum Charakter (die Bärenform hat ihn, die Grundform nicht), und wird beim
+// Anlegen einer Form nie übernommen. Neue Tabelle, daher kein Nachziehen bestehender Zeilen.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS char_natural_armor (
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    zone TEXT NOT NULL,
+    rs REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (character_id, zone)
+  );
+`);
+{
+  // Selbst angelegte Reiter einer Form: source_tab_id = der Reiter der Grundform, aus dem er
+  // stammt (bleibt auch nach dem Entkoppeln stehen, damit man wieder verknüpfen kann);
+  // linked = 1: Titel und Sektionen kommen von dort, die eigenen Sektionen sind zurückgelegt.
+  const tabCols = new Set((db.prepare('PRAGMA table_info(char_tabs)').all() as { name: string }[]).map((c) => c.name));
+  if (!tabCols.has('source_tab_id')) db.exec('ALTER TABLE char_tabs ADD COLUMN source_tab_id INTEGER REFERENCES char_tabs(id) ON DELETE SET NULL');
+  if (!tabCols.has('linked')) db.exec('ALTER TABLE char_tabs ADD COLUMN linked INTEGER NOT NULL DEFAULT 0');
+}
+{
+  const cols = new Set((db.prepare('PRAGMA table_info(characters)').all() as { name: string }[]).map((c) => c.name));
+  if (!cols.has('active_form_id')) db.exec('ALTER TABLE characters ADD COLUMN active_form_id INTEGER REFERENCES characters(id) ON DELETE SET NULL');
+  if (!cols.has('base_form_label')) db.exec("ALTER TABLE characters ADD COLUMN base_form_label TEXT NOT NULL DEFAULT ''");
+}
+
 // Migration: 'is_admin'-Rolle an bestehende users ergänzen. Rollen wurden
 // aufgeteilt (Spielleitung = Spiel, Verwaltung = Konten). Bisher trug is_gm
 // BEIDES; damit nach dem Update niemand ausgesperrt ist, werden alle bisherigen
@@ -1235,7 +1296,7 @@ db.exec(`
   if (!cols.has('munition_proben_bonus')) db.exec('ALTER TABLE char_items ADD COLUMN munition_proben_bonus REAL NOT NULL DEFAULT 0');
 }
 
-// Migration (shared inventories, docs/concepts/shared-inventories.md):
+// Migration (shared inventories):
 // char_items/char_item_categories gain owner_type/owner_id instead of a hard
 // character_id FK, so an item or a curated category list can belong to a
 // group's pool or the GM's pool too, not only a character. SQLite cannot drop
@@ -1374,7 +1435,7 @@ db.exec(`
 }
 db.exec(`CREATE INDEX IF NOT EXISTS idx_pouches_owner ON char_pouches (owner_type, owner_id, pos);`);
 
-// Migration (Houses, docs/concepts/houses.md): haus/raum auf char_items —
+// Migration (Houses): haus/raum auf char_items —
 // plain additive ALTERs, kein Neuaufbau nötig (anders als die owner_type-
 // Migration oben: das hier sind zwei ganz neue, nullable-mit-Default-Spalten,
 // keine NOT-NULL-Umwandlung). Läuft bewusst NACH dem obigen Neuaufbau: der
@@ -1724,8 +1785,10 @@ if (hasTable('sec_techniken')) {
   if (firstSystem) {
     const missing = db
       .prepare(
+        // Weitere Formen (character_forms) haben keine eigenen Beutel: Geld gehört zum Charakter.
         `SELECT c.id FROM characters c
-         WHERE NOT EXISTS (SELECT 1 FROM char_pouches p WHERE p.owner_type = 'character' AND p.owner_id = c.id AND p.is_bank = 1)`,
+         WHERE c.id NOT IN (SELECT character_id FROM character_forms)
+           AND NOT EXISTS (SELECT 1 FROM char_pouches p WHERE p.owner_type = 'character' AND p.owner_id = c.id AND p.is_bank = 1)`,
       )
       .all() as { id: number }[];
     if (missing.length > 0) {
@@ -1902,6 +1965,26 @@ db.exec('DROP TABLE IF EXISTS group_members');
   if (!cols.has('highlights_json')) db.exec("ALTER TABLE boards ADD COLUMN highlights_json TEXT NOT NULL DEFAULT '{}'");
 }
 
+// Migration: mehrere Szenen pro Gruppe. Reihenfolge: Spalten anlegen -> Bestand befüllen -> Unique-Index
+// entfernen. Jede Gruppe hat bis hierher höchstens ein Brett (der alte
+// Unique-Index hat das garantiert), das also zur aktiven Szene wird. Die
+// Befüllung ist idempotent und repariert nebenbei eine active_board_id, die
+// nach einem Rollback oder einem Backup-Restore ins Leere zeigt (ON DELETE
+// SET NULL greift nur bei eingeschalteten Fremdschlüsseln).
+{
+  const boardCols = new Set((db.prepare('PRAGMA table_info(boards)').all() as { name: string }[]).map((c) => c.name));
+  if (!boardCols.has('name')) db.exec("ALTER TABLE boards ADD COLUMN name TEXT NOT NULL DEFAULT ''");
+  const groupCols = new Set((db.prepare('PRAGMA table_info(groups)').all() as { name: string }[]).map((c) => c.name));
+  if (!groupCols.has('active_board_id')) db.exec('ALTER TABLE groups ADD COLUMN active_board_id INTEGER REFERENCES boards(id) ON DELETE SET NULL');
+  db.exec(`
+    UPDATE boards SET name = 'Szene 1' WHERE name = '';
+    UPDATE groups SET active_board_id = (SELECT MIN(b.id) FROM boards b WHERE b.group_id = groups.id)
+      WHERE (active_board_id IS NULL OR active_board_id NOT IN (SELECT id FROM boards WHERE group_id = groups.id))
+        AND EXISTS (SELECT 1 FROM boards b WHERE b.group_id = groups.id);
+    DROP INDEX IF EXISTS idx_boards_group_id;
+  `);
+}
+
 // Migration: 'radius'-Spalte an bestehende board_tokens ergänzen (Reichweiten-
 // Ring, siehe Kommentar an der Spalte).
 {
@@ -1989,7 +2072,7 @@ db.exec('DROP TABLE IF EXISTS group_members');
 }
 
 // Legt die festen Zeilen (Attribute, Basiswerte, Energien, Bio, Meta) für einen Charakter an
-export function initCharacterRows(characterId: number): void {
+export function initCharacterRows(characterId: number, withPouches = true): void {
   const attr = db.prepare('INSERT OR IGNORE INTO char_attributes (character_id, attr) VALUES (?, ?)');
   for (const code of ATTR_ROW_CODES) attr.run(characterId, code);
   const bv = db.prepare('INSERT OR IGNORE INTO char_base_values (character_id, key) VALUES (?, ?)');
@@ -2003,9 +2086,11 @@ export function initCharacterRows(characterId: number): void {
   // ohne jeden Beutel und müsste erst „+ Beutel" klicken, um überhaupt Geld
   // eintragen zu können. Dazu immer der Bank-Beutel (siehe CoinPouch.bank) —
   // genau einer, von Anfang an, nicht erst über die Start-Reparatur oben.
-  const firstSystem = db.prepare('SELECT id FROM currency_systems ORDER BY sort, id LIMIT 1').get() as
-    | { id: number }
-    | undefined;
+  // Eine weitere Form (character_forms) bekommt KEINE eigenen Beutel: Geld
+  // gehört zum Charakter, nicht zum Bogen.
+  const firstSystem = withPouches
+    ? (db.prepare('SELECT id FROM currency_systems ORDER BY sort, id LIMIT 1').get() as { id: number } | undefined)
+    : undefined;
   if (firstSystem) {
     const insPouch = db.prepare(
       "INSERT INTO char_pouches (owner_type, owner_id, pos, name, system_id, kapazitaet, is_bank) VALUES ('character', ?, ?, ?, ?, 0, ?)",

@@ -11,7 +11,7 @@ import type {
   RollVisibility,
   ServerToClientMessage,
 } from '@shared/diceProtocol';
-import type { BoardImage, BoardInitiative, BoardOverlay, BoardRoundTracker, BoardSettings, BoardToken, ImageModus, LabelOverlayData, MeasureOverlayData } from '@shared/boardProtocol';
+import type { BoardImage, BoardInitiative, BoardOverlay, BoardRoundTracker, BoardSceneSummary, BoardSettings, BoardToken, ImageModus, LabelOverlayData, MeasureOverlayData } from '@shared/boardProtocol';
 import { CHIME_STANDARD, type TonWahl, alsTonWahl } from '@shared/chimes';
 import { parseRollFormula } from '@shared/dice';
 import { apiGet, apiPut } from '../../api';
@@ -67,6 +67,8 @@ function merkeAngekuendigt(ids: Set<string>): void {
     // Merken ist optional — schlimmstenfalls läutet es nach einem Neuladen einmal mehr.
   }
 }
+// Length of the old scene's fade-out before a scene switch swaps in; keep in sync with .vtt-map-wrap.scene-out in styles.css.
+const SCENE_FADE_MS = 250;
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 30_000;
 // Wie lange eine „wer ist da"-Notiz stehen bleibt, bevor sie von selbst
@@ -324,7 +326,7 @@ interface DicePanelCtxValue {
    */
   kinoBeenden: (entryId: number) => void;
 
-  // --- Virtueller Tisch (docs/concepts/virtual-table.md) ---
+  // --- Virtueller Tisch ---
   // Reitet denselben Socket wie Chat/Würfel statt eines zweiten (siehe
   // "Realtime design" im Plan). Anders als der Feed oben gibt es hierfür
   // keine REST-Historie über diesen Kontext — die Seite selbst holt den
@@ -358,6 +360,17 @@ interface DicePanelCtxValue {
     images: BoardImage[],
     roundTrackers: BoardRoundTracker[],
   ) => void;
+  /** GM's scene picker list, filled by listScenes() and refreshed after every create/rename/delete. Empty for everyone else. */
+  boardScenes: BoardSceneSummary[];
+  /** True while the old scene fades out ahead of a scene switch (see SCENE_FADE_MS); the page dims its canvas with it. */
+  boardSceneFading: boolean;
+  listScenes: () => void;
+  /** Creates a blank scene AND moves the room onto it. */
+  createScene: (name: string) => void;
+  renameScene: (boardId: number, name: string) => void;
+  deleteScene: (boardId: number) => void;
+  /** Moves the whole room (live, for everyone) to this scene. */
+  switchScene: (boardId: number) => void;
   createToken: (input: {
     kind: 'character' | 'marker';
     characterId?: number;
@@ -513,6 +526,13 @@ export function useDicePanel(): DicePanelCtxValue {
       boardInitiative: [],
       boardRoundTrackers: [],
       hydrateBoard: () => {},
+      boardScenes: [],
+      boardSceneFading: false,
+      listScenes: () => {},
+      createScene: () => {},
+      renameScene: () => {},
+      deleteScene: () => {},
+      switchScene: () => {},
       createToken: () => {},
       updateToken: () => {},
       moveToken: () => {},
@@ -594,6 +614,10 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
   const [boardFog, setBoardFog] = useState<Set<string>>(new Set());
   const [boardInitiative, setBoardInitiative] = useState<BoardInitiative[]>([]);
   const [boardRoundTrackers, setBoardRoundTrackers] = useState<BoardRoundTracker[]>([]);
+  const [boardScenes, setBoardScenes] = useState<BoardSceneSummary[]>([]);
+  const [boardSceneFading, setBoardSceneFading] = useState(false);
+  /** A scene switch waiting out its fade-out: the later board.* messages (they already belong to the NEW scene) are held back in `queue` and replayed after the swap. */
+  const sceneSwapRef = useRef<{ timer: ReturnType<typeof setTimeout>; queue: MessageEvent[] } | null>(null);
   /** "Center all on my view" (Phase 11) — ephemeral, never board state (see board.view.center in shared/src/boardProtocol.ts). A new object on every broadcast, `seq` included, so the page's effect fires even if the same view is centered twice in a row. */
   const [boardViewCenter, setBoardViewCenter] = useState<{ x: number; y: number; zoom: number; by: string; seq: number } | null>(null);
   const boardViewCenterSeqRef = useRef(0);
@@ -839,6 +863,13 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
       } catch {
         return;
       }
+      // Waiting out a scene fade-out: everything after the switch message
+      // describes the NEW scene, so it must not land on the old state still on
+      // screen. Hold it and replay it once the snapshot is applied.
+      if (sceneSwapRef.current && msg.type.startsWith('board.') && msg.type !== 'board.scene.switched' && msg.type !== 'board.scene.list.result') {
+        sceneSwapRef.current.queue.push(ev);
+        return;
+      }
       if (msg.type === 'roll.pending.created') {
         // Eine Anfrage will beantwortet werden — aber NICHT, indem der Dock
         // sich über den Bogen schiebt, in dem gerade jemand liest.
@@ -1032,6 +1063,51 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
         setBoardRoundTrackers(msg.trackers);
         return;
       }
+      if (msg.type === 'board.scene.list.result') {
+        setBoardScenes(msg.scenes);
+        return;
+      }
+      if (msg.type === 'board.scene.switched') {
+        const snap = msg.snapshot;
+        const applySnapshot = () => {
+          setBoardSettings(snap.board);
+          setBoardTokens(snap.tokens);
+          setBoardTiles(snap.tiles);
+          setBoardHighlights(snap.highlights);
+          setBoardOverlays(snap.overlays);
+          setBoardFog(new Set(snap.fog));
+          setBoardInitiative(snap.initiative);
+          setBoardImages(snap.images);
+          setBoardRoundTrackers(snap.roundTrackers);
+          // One-shot broadcasts (trail, center-view, ping) live here, not in the
+          // canvas: the remounted canvas would replay the last one as if it
+          // were new. Anything sent AFTER the switch is replayed from the queue.
+          setBoardTokenTrail(null);
+          setBoardViewCenter(null);
+          setBoardCellPing(null);
+          setBoardSceneFading(false);
+        };
+        // A second switch mid-fade supersedes the first: its snapshot is the
+        // newer state, so whatever the first one had queued is obsolete.
+        if (sceneSwapRef.current) clearTimeout(sceneSwapRef.current.timer);
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          sceneSwapRef.current = null;
+          applySnapshot();
+          return;
+        }
+        // Old scene fades out (the page reacts to boardSceneFading), THEN the
+        // snapshot swaps in; the page remounts its canvas on the board id and
+        // fades the new scene in.
+        const swap = { timer: 0 as unknown as ReturnType<typeof setTimeout>, queue: [] as MessageEvent[] };
+        swap.timer = setTimeout(() => {
+          sceneSwapRef.current = null;
+          applySnapshot();
+          for (const queued of swap.queue) ws.onmessage?.(queued);
+        }, SCENE_FADE_MS);
+        sceneSwapRef.current = swap;
+        setBoardSceneFading(true);
+        return;
+      }
       if (msg.type === 'board.view.centered') {
         boardViewCenterSeqRef.current += 1;
         setBoardViewCenter({ x: msg.x, y: msg.y, zoom: msg.zoom, by: msg.by, seq: boardViewCenterSeqRef.current });
@@ -1111,6 +1187,10 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
       setBoardHighlights({});
       setBoardOverlays([]);
       setBoardInitiative([]);
+      setBoardScenes([]);
+      if (sceneSwapRef.current) clearTimeout(sceneSwapRef.current.timer);
+      sceneSwapRef.current = null;
+      setBoardSceneFading(false);
       trimOverrideRef.current = false;
       reconnectDelayRef.current = RECONNECT_BASE_MS;
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
@@ -1524,6 +1604,15 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
     [sendMsg],
   );
 
+  const listScenesAction = useCallback(() => sendMsg({ type: 'board.scene.list', reqId: crypto.randomUUID() }), [sendMsg]);
+  const createSceneAction = useCallback((name: string) => sendMsg({ type: 'board.scene.create', reqId: crypto.randomUUID(), name }), [sendMsg]);
+  const renameSceneAction = useCallback(
+    (boardId: number, name: string) => sendMsg({ type: 'board.scene.rename', reqId: crypto.randomUUID(), boardId, name }),
+    [sendMsg],
+  );
+  const deleteSceneAction = useCallback((boardId: number) => sendMsg({ type: 'board.scene.delete', reqId: crypto.randomUUID(), boardId }), [sendMsg]);
+  const switchSceneAction = useCallback((boardId: number) => sendMsg({ type: 'board.scene.switch', reqId: crypto.randomUUID(), boardId }), [sendMsg]);
+
   const updateBoardSettingsAction = useCallback(
     (
       patch: Partial<Pick<BoardSettings, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'cols' | 'rows'>>,
@@ -1719,6 +1808,13 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
         boardRoundTrackers,
         boardImages,
         hydrateBoard,
+        boardScenes,
+        boardSceneFading,
+        listScenes: listScenesAction,
+        createScene: createSceneAction,
+        renameScene: renameSceneAction,
+        deleteScene: deleteSceneAction,
+        switchScene: switchSceneAction,
         createToken,
         updateToken: updateTokenAction,
         moveToken: moveTokenAction,
