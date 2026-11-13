@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Suspense, createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import type { UserInfo } from '@shared/types';
 import { apiGet, apiPost, setUnauthorizedHandler } from './api';
@@ -6,20 +6,12 @@ import LoginPage from './pages/Login';
 import CharaktereePage from './pages/Charaktere';
 import GruppenPage from './pages/Gruppen';
 import ProfilPage from './pages/Profil';
-import AdminPage from './pages/Admin';
-import GroupPage from './pages/Group';
-import GroupOverviewPage from './pages/GroupOverview';
 import CharacterPage from './pages/Character';
-import VirtualTablePage from './pages/VirtualTable';
-import ChangelogPage from './pages/Changelog';
 import HomePage from './pages/Home';
-import EinstellungenPage from './pages/Einstellungen';
-import AbilityManagerPage from './pages/AbilityManager';
 import ModeToggle from './components/ModeToggle';
 import NavMenu from './components/NavMenu';
 import ProfileMenu from './components/ProfileMenu';
 import WikiNavLink from './wiki/NavLink';
-import WikiRoutes from './wiki/Routes';
 import { WikiNewsProvider } from './wiki/news';
 import { OverviewProvider } from './components/overview';
 import { RequestsProvider, PendingBadge } from './components/requests';
@@ -34,6 +26,19 @@ import { useTopbarHeight } from './components/stickyChrome';
 import { isKnownTheme, useAnimations, useChatFontSize, useDiceIcons, useMode, useTheme } from './theme';
 import type { ChatFontSize, Mode } from './theme';
 import { reportEasterEggFound } from './easterEggs';
+import { lazyPage } from './lazyPage';
+
+// Rarely-first-visited, heavy pages load on demand (own chunks). Character stays
+// static on purpose: the dice dock and every sheet tab import from it anyway, so
+// splitting it would not shrink the first load.
+const AdminPage = lazyPage(() => import('./pages/Admin'));
+const GroupPage = lazyPage(() => import('./pages/Group'));
+const GroupOverviewPage = lazyPage(() => import('./pages/GroupOverview'));
+const VirtualTablePage = lazyPage(() => import('./pages/VirtualTable'));
+const ChangelogPage = lazyPage(() => import('./pages/Changelog'));
+const EinstellungenPage = lazyPage(() => import('./pages/Einstellungen'));
+const AbilityManagerPage = lazyPage(() => import('./pages/AbilityManager'));
+const WikiRoutes = lazyPage(() => import('./wiki/Routes'));
 
 // Geheimer "Chaos"-Modus (TODO.md „Secret chaos mode easter egg"): 5x schnell
 // auf den banner-fx-Streifen klicken löst kurzzeitig eine grelle, absichtlich
@@ -275,6 +280,7 @@ export default function App() {
         </button>
       </header>
       <main>
+        <Suspense fallback={<p className="muted">Lade…</p>}>
         <Routes>
           <Route path="/" element={<HomePage onCompassClick={handleCompassClick} />} />
           <Route path="/charaktere" element={<CharaktereePage />} />
@@ -306,6 +312,7 @@ export default function App() {
           <Route path="/changelog" element={<ChangelogPage />} />
           <Route path="*" element={<Navigate to="/charaktere" />} />
         </Routes>
+        </Suspense>
       </main>
       </div>
       <DicePanelDock />
