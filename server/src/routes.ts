@@ -8,6 +8,7 @@ import {
   destroySession,
   getSessionToken,
   hashPassword,
+  invalidateSessionCache,
   requireAdmin,
   requireAuth,
   requireGm,
@@ -448,6 +449,7 @@ api.put('/me/displayName', requireAuth, (req, res) => {
     return;
   }
   db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(displayName, req.user!.id);
+  invalidateSessionCache();
   res.json({ displayName });
 });
 
@@ -2468,6 +2470,7 @@ api.put('/admin/users/:id', requireAuth, requireGmOrAdmin, (req, res) => {
     }
     if (displayName !== undefined) db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(displayName, id);
     if (password) db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), id);
+    invalidateSessionCache();
     res.json({ ok: true });
     return;
   }
@@ -2481,6 +2484,7 @@ api.put('/admin/users/:id', requireAuth, requireGmOrAdmin, (req, res) => {
   if (isGm !== undefined) db.prepare('UPDATE users SET is_gm = ? WHERE id = ?').run(isGm ? 1 : 0, id);
   if (isAdmin !== undefined) db.prepare('UPDATE users SET is_admin = ? WHERE id = ?').run(isAdmin ? 1 : 0, id);
   if (password) db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), id);
+  invalidateSessionCache();
   res.json({ ok: true });
 });
 
@@ -2510,6 +2514,7 @@ api.delete('/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
     return;
   }
   db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  invalidateSessionCache(); // cascades to sessions
   // SQLite kennt kein CASCADE über Datenbankgrenzen: der eigene
   // Benachrichtigungston liegt in helden-assets.db und muss hier von Hand
   // mitgelöscht werden. Der wöchentliche Kehrbesen (assets/sweep.ts) ist das
