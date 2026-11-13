@@ -119,9 +119,23 @@ try {
 // Produktionsmodus: gebauten Client ausliefern (client/dist), SPA-Fallback auf index.html
 const clientDist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'client', 'dist');
 if (fs.existsSync(clientDist)) {
-  app.use(express.static(clientDist));
+  // Vite content-hashes everything it emits under /assets (a changed file gets a
+  // new name), so those can be cached for good. Everything else (index.html,
+  // favicons, tiles) keeps a revalidating cache. A missing /assets file falls
+  // through to the SPA fallback below, which is NOT static and so never gets the
+  // immutable header (a stale tab after a redeploy must not cache an HTML 200 as a script).
+  app.use(
+    express.static(clientDist, {
+      setHeaders(res, filePath) {
+        const rel = path.relative(clientDist, filePath).split(path.sep);
+        if (rel[0] === 'assets') res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        else if (rel[0] === 'index.html') res.setHeader('Cache-Control', 'no-cache');
+      },
+    }),
+  );
   app.use((req, res, next) => {
     if (req.method === 'GET' && !req.path.startsWith('/api')) {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(clientDist, 'index.html'));
     } else {
       next();
