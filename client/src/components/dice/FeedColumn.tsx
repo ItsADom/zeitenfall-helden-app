@@ -29,7 +29,7 @@ import VisibilityPicker from './VisibilityPicker';
 // duplizieren. Der Dock bleibt das schwebende Chrome (Kopfzeile, Ziehgriff,
 // Ein-/Ausklappen) und rendert dies hier unverändert als seinen Körper — alle
 // Klassen sind bewusst class-only (keine `.dice-dock …`-Verschachtelung in
-// styles.css), also sieht das hier in beiden Hüllen identisch aus.
+// styles/*), also sieht das hier in beiden Hüllen identisch aus.
 
 const MIN_SEARCH_LEN = 2;
 const MAX_SUGGESTIONS = 30;
@@ -192,7 +192,7 @@ const FeedColumn = forwardRef<FeedColumnHandle>(function FeedColumn(_props, ref)
   const [caret, setCaret] = useState(0);
   const pendingCaretRef = useRef<number | null>(null);
   // Unterhalb einer bestimmten Eingabezeilen-Breite (siehe die @container-
-  // Regel bei .dice-dock-tools in styles.css) passen Kurzbefehle/Sichtbarkeit/
+  // Regel bei .dice-dock-tools in styles/*) passen Kurzbefehle/Sichtbarkeit/
   // Modifikator/Schicksalspunkte nicht mehr bequem neben das Eingabefeld —
   // besonders mit dem zusätzlichen Klee-Knopf eines Spielers. Ab dann klappt
   // dieselbe Werkzeuggruppe hinter EINEM Knopf auf, zweiachsig als Raster

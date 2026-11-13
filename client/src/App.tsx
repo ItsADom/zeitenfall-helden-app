@@ -58,7 +58,7 @@ const CHAOS_DURATION_MS = 12000;
 // die Kompassrose der Startseite klicken dreht die ganze Oberfläche für die
 // Session auf den Kopf — bewusst OHNE Timeout, bleibt bis zum nächsten Klick
 // oder Reload so (kein localStorage: muss weder Reload noch Gerät überleben).
-// Ausgenommen der virtuelle Tisch (data-flip-suspended in App/styles.css) —
+// Ausgenommen der virtuelle Tisch (data-flip-suspended in App/styles/*) —
 // eine gespiegelte Kartenansicht würde dort tatsächlich stören, nicht nur
 // albern sein. Gleiche Abschalt-Begründung wie beim Chaos-Modus oben.
 const UPSIDE_DOWN_ENABLED = true;
@@ -220,7 +220,7 @@ export default function App() {
           Ansage direkt weiterreichen kann. */}
       <WartungProvider>
       <DicePanelProvider>
-      {/* Chaos-Hue-Animation (styles.css) hängt an dieser Hülle, NICHT an body:
+      {/* Chaos-Hue-Animation (styles/*) hängt an dieser Hülle, NICHT an body:
           filter macht sein Element zum containing block für position:fixed-
           Nachkommen, und der Würfel-Dock/die Overlays unten sind bewusst
           außerhalb dieser Hülle, damit sie beim Scrollen während des Chaos-
@@ -237,7 +237,7 @@ export default function App() {
         <Link to="/" className="wordmark">Zeitenkompass</Link>
         {/* Auf dem Desktop ist .topbar-panel `display: contents` — die Einträge
             liegen dann wie früher direkt in der Leiste (Reihenfolge über `order`
-            in styles.css, weil der Hell/Dunkel-Schalter außerhalb sitzt). Schmal
+            in styles/*, weil der Hell/Dunkel-Schalter außerhalb sitzt). Schmal
             wird es das Aufklappfeld unter der Leiste. */}
         <div className={`topbar-panel${menuOpen ? ' open' : ''}`} id="topbar-panel">
           <NavMenu kind="charaktere" />

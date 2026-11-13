@@ -1,0 +1,371 @@
+/* ---------- Zauber-&-Fähigkeiten-Werkstatt (Cluster 6) ---------- */
+/* Kopfbereich der Verwaltungs- und Einstellungsseite: Titel, Speichern-Knopf
+   (mit Hinweis) und ggf. Zurück-Link in einer Zeile — und beim Scrollen oben
+   klebend, damit „Speichern" immer erreichbar bleibt. Bis zum Beschnittrand
+   ziehen wie .char-header, sonst lugte breiter Inhalt rechts darunter hervor. */
+.werk-head,
+.einst-head {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  flex-wrap: wrap;
+  position: sticky;
+  top: var(--topbar-h, 47px);
+  z-index: 12;
+  background: var(--bg);
+  margin-inline: calc(-1 * var(--pad-x));
+  padding: 0.5rem var(--pad-x);
+}
+.werk-head h1,
+.einst-head h1 {
+  margin: 0;
+}
+/* Speichern-Gruppe im Kopf: Knopf + „Ungespeicherte Änderungen" + Statustext. */
+.head-save {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.werk-seed {
+  border: 1px solid var(--accent, var(--border));
+}
+.abil-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.abil-row {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+.abil-compact {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3125rem 0.5rem;
+  flex-wrap: wrap;
+}
+.abil-compact .abil-name {
+  flex: 2 1 12em;
+  min-width: 10em;
+}
+/* Werkstatt-Zeile ist seit dem Bearbeiten-Dialog (AbilityEditDialog) nur noch
+   eine Anzeige, kein Formular mehr — der ganze Zeilenkörper öffnet ihn per
+   Klick, daher der Zeiger. Der Zieh-Griff meldet seinen eigenen Klick separat
+   ab (siehe onClick stopPropagation in AbilityManager.tsx), damit Ziehen zum
+   Umsortieren nicht versehentlich den Dialog aufreißt. */
+.abil-compact-ro {
+  cursor: pointer;
+}
+.abil-compact-ro:hover {
+  background: var(--surface-head);
+}
+.werk-lists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+/* ---------- Reiter „Zauber" / „Fähigkeiten" (Cluster 6) ---------- */
+.abil-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  flex-wrap: wrap;
+}
+/* Die globale Regel macht Eingaben 100 % breit — in der Werkzeugleiste sollen
+   Suche und Auswahlfelder aber nebeneinander stehen (und nur bei echter Enge
+   umbrechen). */
+.abil-toolbar input,
+.abil-toolbar select {
+  width: auto;
+}
+.abil-toolbar select {
+  max-width: 13em;
+}
+
+/* ---------- Beschriftetes Steuerfeld mit Kerbe (fieldset/legend) ----------
+   App-weit für Such-, Filter- und Sortierfelder: der Rahmen fasst zusammen,
+   die Beschriftung sitzt in einer Lücke der oberen Rahmenlinie. Das fieldset
+   bleibt ein Block (display NICHT ändern — sonst rutscht die Kerbe); angeordnet
+   wird über die umgebende Reihe (Flexbox). */
+.notch {
+  min-width: 0;
+  margin: 0;
+  padding: 1px 0.5625rem 0.1875rem;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--radius-md);
+  background: transparent;
+}
+.notch > legend {
+  padding: 0 0.3125rem;
+  margin-left: 0.125rem;
+  font-size: 0.6875rem;
+  line-height: 1;
+  color: var(--muted);
+}
+.notch > input,
+.notch > select {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0.1875rem 0;
+  font: inherit;
+  color: inherit;
+  outline: none;
+  max-width: none;
+}
+/* Der aufgeklappte Auswahl-Zettel erbt den transparenten Grund nicht — ohne
+   ausdrückliche Farben rendert er (je nach Browser) hell, im Dunkelmodus mit
+   kaum lesbarem Text. color-scheme oben deckt die meisten Fälle ab, das hier
+   ist der Gurt zum Hosenträger. */
+.notch > select option {
+  background: var(--panel);
+  color: var(--text);
+}
+.notch:focus-within {
+  border-color: var(--accent, var(--border-strong));
+}
+/* Aktiver Filter: deutlich sichtbar in HELL wie DUNKEL — kräftigerer Rahmen,
+   zarte Akzentfüllung und die Beschriftung in Akzentfarbe. Ein bloßer
+   Rahmenfarbwechsel war im Hellen kaum vom neutralen Rahmen zu unterscheiden. */
+.notch--active {
+  border-color: var(--accent, var(--border-strong));
+  /* Ring AUSSEN um den Rahmen (kein inset) — ein innerer Schatten liefe quer
+     durch die Beschriftung in der Rahmenkerbe und machte sie unlesbar. */
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.notch--active > legend {
+  color: var(--accent);
+}
+/* In der Werkzeugleiste: Suche darf wachsen, der Rest bleibt bei Inhaltsbreite. */
+.abil-toolbar .notch {
+  flex: 0 0 auto;
+}
+.abil-toolbar .notch.notch-search {
+  flex: 0 1 18em;
+}
+.abil-toolbar .notch > select {
+  max-width: 13em;
+}
+.abil-toolbar .notch.notch-sort > select {
+  max-width: 15em;
+}
+/* Werkzeugleiste + Gruppierung kleben oben (unter Kopf- und Reiterleiste),
+   damit Suche und Filter beim Scrollen greifbar bleiben. Nur im Reiter (dort
+   sitzt sie in einem .panel); der Hintergrund verdeckt die Tabelle darunter. */
+.abil-controls {
+  position: sticky;
+  top: calc(var(--topbar-h, 47px) + var(--charhead-h, 0px) + var(--tabs-h, 0px));
+  z-index: 11;
+  background: var(--panel);
+  /* Bis an die Panel-Ränder ziehen (Panel-Polster 16px): der Hintergrund deckt
+     dann die volle Breite der Tabelle darunter, statt 16px früher aufzuhören. */
+  margin-inline: -16px;
+  padding: 0.375rem 1rem 0.5rem;
+}
+/* Verwaltungsseite: Such-/Filterzeile klebt oben (nur die Kopfleiste steht
+   darüber — dort gibt es keine Reiter). Bis an die Panel-Ränder ziehen, damit
+   der Hintergrund die Liste darunter voll verdeckt. */
+.werk-controls {
+  position: sticky;
+  top: var(--topbar-h, 47px);
+  z-index: 6;
+  background: var(--panel);
+  margin-inline: -1rem;
+  padding: 0.5rem 1rem;
+}
+/* Angehefteter Signatur-Zauber: immer die erste Zeile, dezent hervorgehoben. */
+.abil-tab tr.abil-pinned td {
+  background: var(--surface-sunken, rgba(255, 255, 255, 0.05));
+  border-top: 2px solid var(--accent, gold);
+  border-bottom: 1px solid var(--accent, gold);
+}
+/* Gruppierungs-Auswahl in eigener Zeile unter der Werkzeugleiste */
+.abil-grouprow {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+/* Signatur-Zauber: Stern auf der Verwaltungsseite und im Reiter */
+.abil-sig {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 1.05em;
+  color: var(--muted);
+  padding: 0 0.125rem;
+}
+.abil-sig.on {
+  color: var(--accent, gold);
+}
+.abil-sig-star {
+  color: var(--accent, gold);
+  margin-right: 0.25rem;
+}
+/* Würfel-Favorit: 📌-Umschalter auf Talent-/Ability-Zeilen (Talente.tsx,
+   AbilityTable.tsx, AbilityManager.tsx) — grau/blass bis gesetzt, wie die
+   übrigen Zeilen-Marker (Meisterschaft, Signatur). */
+.fav-pin {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 0.95em;
+  padding: 0 0.1875rem 0 0;
+  opacity: 0.3;
+  filter: grayscale(1);
+}
+.fav-pin:hover {
+  opacity: 0.7;
+}
+.fav-pin.on {
+  opacity: 1;
+  filter: none;
+}
+.abil-werk-link {
+  margin-left: auto;
+  font-size: 0.88em;
+  white-space: nowrap;
+}
+.abil-count {
+  margin-top: 0.375rem;
+  font-size: 0.84em;
+}
+/* Umsortieren auf der Verwaltungsseite: Ziehen am Griff */
+.abil-grip {
+  cursor: grab;
+  color: var(--muted);
+  padding: 0 0.125rem;
+  user-select: none;
+  font-size: 1.05em;
+}
+.abil-row.drop-before {
+  box-shadow: inset 0 2px 0 0 var(--accent, var(--border-strong));
+}
+.abil-row.dragging {
+  opacity: 0.5;
+}
+.abil-tab .abil-name {
+  font-weight: 600;
+}
+.abil-badge {
+  display: inline-block;
+  margin-left: 0.375rem;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  vertical-align: middle;
+}
+.abil-tab .abil-probe {
+  white-space: nowrap;
+}
+.abil-tab .abil-effekt {
+  font-size: 0.92em;
+}
+.abil-note {
+  font-size: 0.86em;
+  white-space: pre-wrap;
+  margin-top: 0.125rem;
+}
+
+/* Ein-/Ausklapp-Schalter für lange Notizen: „…" bzw. „weniger", inline im Text.
+   Sieht aus wie ein kleiner Link im Akzent, damit klar ist, dass er klickbar ist. */
+.note-toggle {
+  border: none;
+  background: none;
+  padding: 0 0 0 0.125rem;
+  margin: 0;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.note-toggle:hover {
+  text-decoration: underline;
+}
+/* Magier-Panel (6a) */
+.magier-top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.magier-stufe {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 600;
+}
+.magier-stufe :is(input) {
+  width: 4em;
+}
+.magier-override {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  font-size: 0.86em;
+  color: var(--muted);
+}
+.magier-reichweite {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.9em;
+}
+.magier-reichweite :is(input) {
+  width: 3.5em;
+}
+.attr-points-note {
+  margin-top: 0.5rem;
+  color: var(--text);
+  font-size: 0.9em;
+}
+.magier-warn {
+  margin-top: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--error-text);
+  border-radius: var(--radius-sm);
+  color: var(--error-text);
+  font-size: 0.9em;
+}
+.magier-mp strong {
+  color: var(--accent, var(--text));
+  font-size: 1.1em;
+}
+.magier-ref {
+  margin-top: 0.5rem;
+  font-size: 0.88em;
+}
+.magier-elig {
+  margin-top: 0.625rem;
+}
+.magier-elig-head {
+  font-weight: 600;
+  margin-bottom: 0.375rem;
+}
+.magier-ok {
+  color: var(--good);
+}
+.magier-conds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+}
+.magier-cond {
+  padding: 1px 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 0.84em;
+  color: var(--muted);
+}
+.magier-cond.ok {
+  border-color: var(--good);
+  color: var(--good);
+}
+

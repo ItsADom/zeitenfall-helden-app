@@ -1,0 +1,256 @@
+/* ---------- Spielleiter-Gruppenübersicht (chip-basierte Karten) ---------- */
+
+.gm-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 0.875rem;
+}
+.gm-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.875rem 1rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.gm-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.gm-card-portrait {
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  object-fit: cover;
+  background: var(--input-bg);
+}
+.gm-card-portrait--empty {
+  border-style: dashed;
+}
+.gm-card-ident {
+  flex: 1;
+  min-width: 0;
+}
+.gm-card-ident h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.gm-card-ident h3 a {
+  text-decoration: none;
+}
+.gm-card-ident .muted {
+  font-size: 0.8125rem;
+}
+.gm-stufe {
+  flex: none;
+  align-self: flex-start;
+  font-size: 0.75rem;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.125rem 0.5rem;
+  white-space: nowrap;
+}
+.gm-card-sp-reset {
+  flex: none;
+  align-self: flex-start;
+  padding: 0.125rem 0.375rem;
+}
+
+.gm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+/* Attribute bilden denselben 4×2-Block wie .side-attrs in der Seitenleiste
+   (feste vier Spalten statt breitenabhängig unsymmetrisch umzubrechen, z. B.
+   6+2 statt 4+4) — UND übernehmen deren Kachel-Look (1fr-Spalten, Kürzel über
+   Wert, zentriert): die Karte ist oft breiter als acht schmale Pillen
+   brauchen, das ließ viel Leerraum neben kleiner Schrift stehen. */
+.gm-chips--attr {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.375rem;
+}
+.gm-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3125rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  padding: 0.125rem 0.5625rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--input-bg);
+  white-space: nowrap;
+}
+.gm-chip-label {
+  color: var(--muted);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.gm-chip-val {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.gm-chip--vital {
+  font-size: 0.875rem;
+  /* Spezialenergien tragen frei vergebene Namen bis 100 Zeichen (siehe
+     MAX_SPECIAL_RESOURCE_NAME) — .gm-chip erbt sonst white-space: nowrap und
+     ein langer Name sprengt die Karte seitlich, statt im Chip umzubrechen. */
+  white-space: normal;
+  max-width: 100%;
+  /* .gm-chip richtet Label/Wert sonst an der Baseline aus (passt bei einer
+     Zeile) — bei einem umgebrochenen, mehrzeiligen Namen zieht das den Wert
+     an den oberen Rand statt ihn mittig neben dem Namen zu zeigen. */
+  align-items: center;
+}
+.gm-chip--vital .gm-chip-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gm-chip--attr {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0.25rem 0.125rem 0.3125rem;
+  border-radius: 7px;
+  background: var(--surface-sunken);
+}
+.gm-chip--attr .gm-chip-label {
+  font-size: 0.625rem;
+}
+.gm-chip--attr .gm-chip-val {
+  font-size: 1.125rem;
+}
+/* Zustandsfärbung der Vital-Chips — dieselben Tokens wie Heldenbrief/Seitenleiste,
+   damit „niedrig/kritisch/überladen" überall gleich aussieht. Der linke Streifen
+   trägt den Zustand auch ohne Farbwahrnehmung. */
+.gm-chip.res-low {
+  background: var(--warn-soft);
+  border-color: var(--warn-line);
+  box-shadow: inset 3px 0 0 var(--warn-line);
+}
+.gm-chip.res-crit {
+  background: var(--crit-soft);
+  border-color: var(--crit-line);
+  box-shadow: inset 3px 0 0 var(--crit-line);
+}
+.gm-chip.res-over {
+  background: var(--over-soft);
+  border-color: var(--over-line);
+  box-shadow: inset 3px 0 0 var(--over-line);
+}
+
+/* GM-Talentabfrage: Suchleiste + angepinnte Talente. Die Talent-Chips auf den
+   Karten heben sich per Akzentrand von den vitalen/Attribut-Chips ab; wer das
+   Talent nicht kann, bekommt einen matten „–"-Chip (Antwort „nichts", nicht
+   „übersehen"). */
+.gm-overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.gm-poll {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.625rem 1rem;
+  margin-bottom: 1rem;
+}
+.gm-poll-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.gm-poll-search .notch-search {
+  min-width: 13.75rem;
+}
+.gm-poll-results {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  min-width: 15rem;
+  max-height: 20rem;
+  overflow-y: auto;
+}
+.gm-poll-results li {
+  margin: 0;
+}
+.gm-poll-results button {
+  display: block;
+}
+.gm-poll-pinned {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+.gm-poll-tag {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.gm-chip--talent {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.gm-chip--talent.gm-chip--empty {
+  border-style: dashed;
+  background: var(--input-bg);
+  opacity: 0.65;
+}
+
+/* GM-Merkmale (Kataloge → Merkmale): eigener Akzent, damit sie sich von den
+   ausgewerteten Talent-Chips unterscheiden lassen — freiwillig vom SL vergeben,
+   nicht aus dem Charakter abgeleitet. Entfernen-Button wie .gm-poll-tag. */
+.gm-chips--tags {
+  align-items: center;
+}
+.gm-chip.gm-chip--tag {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+}
+.gm-tag-add {
+  font-size: 0.75rem;
+  padding: 0.125rem 0.375rem;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  background: var(--input-bg);
+  color: var(--muted);
+}
+.gm-tag-add-hint {
+  font-size: 0.75rem;
+  padding: 0.125rem 0.375rem;
+}
+
+/* Freitext-GM-Notiz je Karte — bewusst dezent (kein sheet-input-Rahmen), damit
+   sie sich von den bearbeitbaren Charakterwerten abhebt. */
+.gm-note {
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  resize: vertical;
+}
+.gm-note::placeholder {
+  color: var(--muted);
+}
+

@@ -1,0 +1,112 @@
+/* ---------- Startseite (Hub) ---------- */
+
+.home {
+  max-width: 68.75rem;
+  margin-inline: auto;
+}
+
+/* Held-Band: nimmt den Kopfleisten-Verlauf auf, damit die Startseite zur App
+   gehört. Kein animierter Effekt hier — die Kompassrose ist das ruhige Signet. */
+.hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  padding: clamp(1.75rem, 5vw, 3.5rem) clamp(1.25rem, 4vw, 3rem);
+  margin-bottom: 1.75rem;
+  color: var(--on-accent);
+  background: linear-gradient(135deg, var(--header-grad-a) 0%, var(--header-grad-mid) 50%, var(--header-grad-b) 100%);
+  box-shadow: var(--shadow-soft);
+}
+
+/* Kompassrose hinter der Wortmarke — groß, stark zurückgenommen, rechts
+   angeschnitten. Färbt sich über currentColor in --on-accent.
+   pointer-events: auto trotz aria-hidden (wie .banner-fx unten): das
+   geheime Kopfüber-Easter-Egg (App.tsx) hört hier auf Klicks. z-index: 2
+   hebt sie über .hero-body (z-index: 1) an — sonst fängt die Übertitel-
+   Zeile (ein Block über die volle Breite, auch dort wo kein Text steht)
+   die Klicks ab, statt sie durchzulassen. Bei opacity 0.1 unsichtbar,
+   ob sie über oder unter dem Text liegt. */
+.hero-compass {
+  position: absolute;
+  z-index: 2;
+  right: clamp(-40px, -2vw, -8px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: clamp(11.25rem, 34vw, 22.5rem);
+  height: clamp(11.25rem, 34vw, 22.5rem);
+  color: var(--on-accent);
+  opacity: 0.1;
+  pointer-events: auto;
+}
+
+.hero-body {
+  position: relative;
+  z-index: 1;
+  /* Breite folgt der Wortmarke; die Zeilenumbrüche der Unterzeile setzt der
+     Text selbst (<br>). Kein ch-Deckel — der misst an der Grundschrift (14px)
+     und würde die 20px-Unterzeile zu früh umbrechen (schnitt „sind" ab). */
+}
+
+.hero-wordmark {
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  font-size: clamp(2.125rem, 7vw, 3.75rem);
+  line-height: 1.02;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin: 0;
+  color: var(--on-accent);
+}
+
+.hero-tagline {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: clamp(0.9375rem, 2.2vw, 1.25rem);
+  margin: 0.75rem 0 0;
+  opacity: 0.92;
+}
+
+.hero-welcome {
+  margin: 1.125rem 0 0;
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+  opacity: 0.75;
+}
+
+.home-section {
+  margin-bottom: 2rem;
+}
+.home-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.home-section-head h2 {
+  margin: 0;
+  font-size: 1.1875rem;
+}
+.home-section-head a {
+  flex: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  /* Der Pfeil steht sonst bündig an der Beschnittkante (main: overflow-x: clip)
+     und seine Spitze wird angeschnitten — ein Hauch Luft rechts hält ihn frei. */
+  padding-right: 2px;
+}
+
+/* Karten, die ganz als Link klickbar sind (Name + Meta gestapelt). */
+a.card.home-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: inherit;
+  text-decoration: none;
+}
+a.card.home-tile h3 {
+  margin: 0;
+  color: var(--accent);
+}
+

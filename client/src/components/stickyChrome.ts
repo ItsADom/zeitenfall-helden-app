@@ -80,7 +80,7 @@ export const useCharHeadHeight = () => useMeasuredHeight(CHARHEAD_VAR);
  * Referenz für die Reiterleiste — setzt `--tabs-h`.
  *
  * Schmal läuft die Leiste einzeilig und scrollt seitwärts (siehe `.tabs` in
- * styles.css). Dann muss der aktive Reiter sichtbar sein, auch wenn er per Link
+ * styles/*). Dann muss der aktive Reiter sichtbar sein, auch wenn er per Link
  * (?tab=…) oder Programm gewechselt wurde. Das macht dieselbe Referenz mit, damit
  * Character, Group und Admin nichts einzeln verdrahten müssen: ein
  * MutationObserver sieht den Wechsel der Klasse `active` und zentriert den

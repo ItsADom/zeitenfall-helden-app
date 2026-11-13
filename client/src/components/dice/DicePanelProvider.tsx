@@ -67,7 +67,7 @@ function merkeAngekuendigt(ids: Set<string>): void {
     // Merken ist optional — schlimmstenfalls läutet es nach einem Neuladen einmal mehr.
   }
 }
-// Length of the old scene's fade-out before a scene switch swaps in; keep in sync with .vtt-map-wrap.scene-out in styles.css.
+// Length of the old scene's fade-out before a scene switch swaps in; keep in sync with .vtt-map-wrap.scene-out in styles/*.
 const SCENE_FADE_MS = 250;
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 30_000;

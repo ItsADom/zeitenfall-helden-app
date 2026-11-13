@@ -14,7 +14,7 @@ const fmtDate = (iso: string) => {
 // „Zeitenkompass", der die aus ihrer Zeit gefallenen Helden orientiert. Rein
 // dekorativ (aria-hidden), färbt sich über currentColor in --on-accent ein.
 // onClick trägt zusätzlich das geheime Kopfüber-Easter-Egg (App.tsx) — daher
-// pointer-events: auto trotz aria-hidden, siehe styles.css.
+// pointer-events: auto trotz aria-hidden, siehe styles/*.
 function CompassRose({ onClick }: { onClick?: () => void }) {
   return (
     <svg className="hero-compass" viewBox="0 0 100 100" aria-hidden="true" onClick={onClick}>

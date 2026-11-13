@@ -100,7 +100,7 @@ function AbilityLookupDialog({ charId, charName, onClose }: { charId: number; ch
       {abilities && abilities.length === 0 && <p className="muted">Noch keine Zauber oder Fähigkeiten eingetragen.</p>}
       {abilities && abilities.length > 0 && (
         // `scroll-box` alone only picks the right sticky-thead `top` offset
-        // (styles.css) — it does NOT make the box scroll by itself. Without
+        // (styles/*) — it does NOT make the box scroll by itself. Without
         // an actual maxHeight+overflowY here, `.table-wrap` stays
         // `overflow: visible` and `.dialog-body` ends up doing the real
         // scrolling instead, while the thead still sticks relative to

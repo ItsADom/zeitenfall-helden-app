@@ -1,0 +1,371 @@
+/* ---------- Kopfleiste ---------- */
+
+header.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 0.625rem 1.25rem;
+  background:
+    var(--banner-motif) 0 100% / 240px 100% repeat-x,
+    linear-gradient(135deg, var(--header-grad-a) 0%, var(--header-grad-mid) 50%, var(--header-grad-b) 100%) no-repeat;
+  color: var(--on-accent);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--accent) 35%, transparent);
+  /* Motiv langsam seitwärts ziehen lassen (eine Kachel = 240px = nahtlose Schleife) */
+  animation: bannerDrift var(--banner-drift, 40s) linear infinite;
+}
+@keyframes bannerDrift {
+  from { background-position: 0 100%, 0 0; }
+  to { background-position: -240px 100%, 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  header.topbar { animation: none; }
+}
+/* Nutzer hat Animationen abgeschaltet: Kopfleiste steht still. Das Standbild
+   des Canvas-Effekts übernimmt BannerFx selbst. */
+:root[data-anim='off'] header.topbar { animation: none; }
+
+/* Dekorative Effekt-Ebene in der Kopfleiste (hinter den Inhalten). Standard
+   unsichtbar; einzelne Themes können darin bewegte Formen zeigen.
+   pointer-events bleibt auto (nicht 'none'): das geheime Chaos-Easter-Egg
+   (App.tsx) hört hier auf Klicks. Die Kopfleisten-Inhalte liegen per z-index
+   ohnehin darüber (siehe Regel unten), also fängt ein Klick auf Wortmarke/
+   Menüs weiterhin dort ab — nur die freie Fläche der Leiste geht an banner-fx. */
+.banner-fx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+}
+/* Inhalte über die Effekt-Ebene heben */
+header.topbar > *:not(.banner-fx) {
+  position: relative;
+  z-index: 1;
+}
+
+
+/* Thorwal: die Wellen werden auf einem Canvas gezeichnet (BannerWaves) — kein
+   statisches Drift-Band nötig. */
+:root[data-theme='koenigsblau'] header.topbar {
+  animation: none;
+}
+.banner-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+header.topbar a {
+  color: var(--on-accent);
+  text-decoration: none;
+  font-weight: 600;
+  opacity: 0.92;
+}
+/* Direktes Kind: greift NICHT auf die (verschachtelten) Links in den
+   Schnellzugriff-Menüs zu. Die Wortmarke ist ohnehin ein <span> mit eigener
+   Regel — diese Regel bleibt nur als Absicherung stehen. */
+header.topbar > a:first-child {
+  font-family: Georgia, serif;
+  font-size: 1.0625rem;
+  letter-spacing: 0.02em;
+  opacity: 1;
+}
+header.topbar a:hover {
+  opacity: 1;
+}
+/* Zahl-Abzeichen an einem Kopfleisten-Eintrag (offene Charakter-Anfragen).
+   Helle Pille auf dem Akzent-Verlauf, Text in der Akzentfarbe → hebt sich vom
+   weißen Leisten-Text ab und nimmt die aktuelle Farbwelt auf. */
+header.topbar .nav-badge-host {
+  display: inline-flex;
+  align-items: center;
+}
+header.topbar .nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  margin-left: 0.375rem;
+  padding: 0 0.3125rem;
+  border-radius: 999px;
+  background: var(--on-accent);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  /* Ziffern haben keine Unterlänge; das Zentrieren der reinen Line-Box
+     schiebt sie optisch nach unten. Manuell ausgleichen. */
+  position: relative;
+  top: -1px;
+}
+/* Wortmarke → Startseite. Klassische Versal-Serife (echt in Kapitälchen), etwas
+   weiter gesperrt als die übrigen Einträge, damit der Markenname trägt. */
+header.topbar .wordmark {
+  color: var(--on-accent);
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  font-size: 1.125rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 600;
+  opacity: 1;
+}
+header.topbar .spacer {
+  flex: 1;
+}
+
+/* ---------- Schnellzugriff-Menüs (Charaktere / Gruppen) ---------- */
+
+.nav-menu {
+  position: relative;
+  display: inline-flex;
+}
+/* Jeder Kopfleisten-Eintrag liegt auf z-index 1 (siehe `header.topbar > *`), also
+   übermalen spätere Geschwister (z. B. das umgebrochene „Kataloge & Nutzer") die
+   Klappliste eines früheren. Bei offenem Menü das ganze Element anheben, damit
+   seine Liste über den Nachbarn liegt. Spezifität > die z-index-1-Regel. */
+header.topbar .nav-menu.open {
+  z-index: 40;
+}
+/* Die Beschriftung sieht aus wie die übrigen Kopfleisten-Links; das kleine
+   Caret deutet das aufklappbare Menü an. */
+.nav-menu .nav-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.nav-menu .nav-menu-label::after {
+  content: '▾';
+  font-size: 0.625rem;
+  opacity: 0.8;
+}
+
+/* Aufklappende Liste — Optik wie das Farbmenü (auf --panel, dunkle Schrift). */
+.nav-flyout {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 100;
+}
+/* Das Profil-Flyout sitzt rechts außen in der Leiste — nach rechts ausrichten,
+   damit es nicht über den rechten Rand hinausläuft. */
+.profile-menu .nav-flyout {
+  left: auto;
+  right: 0;
+  min-width: 10rem;
+}
+.nav-flyout {
+  min-width: 13.75rem;
+  max-width: 20rem;
+  padding: 0.25rem;
+}
+/* Nur die Trefferliste scrollt; „Alle anzeigen" bleibt sichtbar darunter. */
+.nav-flyout-list {
+  max-height: 21.25rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.nav-flyout-group + .nav-flyout-group {
+  margin-top: 0.125rem;
+}
+.nav-flyout-head {
+  padding: 0.375rem 0.5625rem 0.125rem;
+}
+.nav-flyout-head.active {
+  color: var(--accent);
+}
+/* Untereintrag einer Gruppe (Spieltisch/Gruppenseite/Übersicht) — exakt wie
+   .nav-flyout-item, nur eingerückt, damit die Zugehörigkeit zum Kopf darüber
+   sichtbar bleibt. */
+.nav-flyout-subitem {
+  padding-left: 1.125rem;
+}
+/* Höhere Spezifität als `header.topbar a` (sonst erbte der Eintrag den weißen
+   Kopfleisten-Text und wäre auf dem Panel unlesbar). */
+header.topbar .nav-flyout-item,
+header.topbar .nav-flyout-all {
+  color: var(--text);
+  opacity: 1;
+  font-weight: 500;
+}
+.nav-flyout-item {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nav-flyout-empty {
+  padding: 0.5rem 0.5625rem;
+  font-size: 0.8125rem;
+}
+.nav-flyout-all {
+  display: block;
+  margin-top: 0.125rem;
+  padding: 0.375rem 0.5625rem;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+  font-size: 0.75rem;
+}
+header.topbar .nav-flyout-all {
+  color: var(--muted);
+}
+header.topbar .nav-flyout-all:hover {
+  color: var(--accent);
+  background: var(--surface-hover);
+}
+header.topbar button {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--on-accent);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  padding: 0.3125rem 0.875rem;
+  cursor: pointer;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+header.topbar button:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+/* Hell/Dunkel-Schalter: kompakter Icon-Knopf (Sonne/Mond) im übrigen
+   Kopfleisten-Stil. */
+header.topbar button.mode-toggle {
+  padding: 0.3125rem 0.6875rem;
+  font-size: 0.9375rem;
+  line-height: 1;
+}
+header.topbar button.mode-toggle:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+header.topbar button.mode-toggle:disabled:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ---------- Kopfleiste: Aufklappfeld auf schmalen Fenstern ----------
+   Desktop: .topbar-panel verschwindet als Box (display: contents), seine Kinder
+   sind wieder Kinder der Leiste. Der Hell/Dunkel-Schalter steht im DOM außerhalb
+   des Feldes (er soll schmal auf der Leiste bleiben), gehört auf dem Desktop
+   aber zwischen Changelog und Profil — daher die `order`-Werte. */
+.topbar-panel {
+  display: contents;
+}
+header.topbar .topbar-panel > * {
+  position: relative;
+  z-index: 1;
+}
+header.topbar .topbar-changelog {
+  order: 1;
+}
+header.topbar > .mode-toggle {
+  order: 2;
+}
+header.topbar .topbar-panel > .profile-menu {
+  order: 3;
+}
+header.topbar .topbar-logout {
+  order: 4;
+}
+header.topbar .topbar-mobile-only,
+header.topbar button.topbar-burger {
+  display: none;
+}
+/* 1100px statt 700px: die volle Leiste braucht ~840px (Spielleiter mit
+   „Kataloge & Nutzer" und langem Namen mehr) und lief darunter über den Rand. */
+@media (max-width: 1100px) {
+  header.topbar {
+    gap: 0.75rem;
+    padding: 0.625rem 0.75rem;
+  }
+  header.topbar .wordmark {
+    font-size: 1rem;
+    letter-spacing: 0.08em;
+  }
+  header.topbar > .mode-toggle {
+    order: 0;
+    margin-left: auto;
+  }
+  header.topbar button.topbar-burger {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.3125rem 0.75rem;
+    font-size: 1rem;
+    line-height: 1;
+  }
+  header.topbar .topbar-panel {
+    display: none;
+  }
+  header.topbar .topbar-panel.open {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    max-height: calc(100dvh - var(--topbar-h, 47px));
+    overflow-y: auto;
+    padding: 0.25rem 0.75rem 0.75rem;
+    background: var(--header-grad-mid);
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.25);
+  }
+  header.topbar .topbar-panel > * {
+    order: 0;
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 0 0.25rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  }
+  /* Gleiche Spezifität wie die Desktop-`order`-Regeln oben, sonst gewinnen
+     die (Profil landete hinter „Abmelden"). Im Feld gilt die DOM-Reihenfolge. */
+  header.topbar .topbar-panel > .topbar-changelog,
+  header.topbar .topbar-panel > .profile-menu,
+  header.topbar .topbar-panel > .topbar-logout {
+    order: 0;
+  }
+  header.topbar .topbar-panel > .spacer {
+    display: none;
+  }
+  header.topbar .topbar-panel > .topbar-mobile-only {
+    display: flex;
+  }
+  header.topbar .topbar-panel > button.topbar-logout {
+    width: auto;
+    min-height: 40px;
+    margin-top: 0.625rem;
+    padding: 0 1.25rem;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    align-self: flex-start;
+  }
+  /* Hover-Flyouts taugen nicht für Touch: das Feld listet stattdessen ganze
+     Zeilen, Charaktere/Gruppen führen zur vollen Liste. */
+  header.topbar .topbar-panel .nav-flyout {
+    display: none;
+  }
+  header.topbar .topbar-panel .nav-menu-label {
+    flex: 1;
+    min-height: 44px;
+  }
+}
+
+/* Die Seite nutzt die vorhandene Fensterbreite. Die Obergrenze verhindert nur,
+   dass Fließtext auf sehr breiten Bildschirmen unlesbar lang wird; die Tabellen
+   darin rechnen ihre Spalten in Prozent und wachsen einfach mit. Der
+   Innenabstand schrumpft auf schmalen Geräten mit. */
+main {
+  /* seitliches Polster als Variable, damit klebende Leisten es per negativem
+     Rand überbrücken und ihren Hintergrund bis zum Beschnittrand ziehen können. */
+  --pad-x: clamp(10px, 1.8vw, 28px);
+  width: 100%;
+  max-width: 2200px;
+  margin: 0 auto;
+  padding: 1.25rem var(--pad-x) 3.75rem;
+}
+

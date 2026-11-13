@@ -167,6 +167,16 @@ and a table basis that all assumed one width), so:
   px ÷ 16, so the look at the default 16px root is identical; check that with a
   computed-style comparison before and after, and that it scales at a larger
   root size. Leave measured values (below) and `px` in JS alone.
+- **The stylesheet is split into `client/src/styles/*`, and import order is the
+  cascade.** `styles/index.css` holds only `@import` lines; `main.tsx` imports it
+  (then `wiki.css`, `kino.css`, `konamiParty.css`, `easterEggTracker.css`). Where an
+  equal-specificity rule must override another (the `pointer: coarse` blocks, dark
+  mode, print), it has to live in a file imported after the rule it overrides. New
+  CSS goes into the matching file; a new file gets inserted at the position its
+  rules need, not appended by default. Never import CSS from a lazy-loaded page or
+  component (it would become an async chunk outside the cascade). To check a CSS
+  restructure, build before and after and compare the built `index-*.css`: a pure
+  move of whole sections is byte-identical.
 - **Layout changes by structure, not by guessing widths.** Add a breakpoint only
   where the layout really changes (sidebar stacks, top bar collapses into the
   menu); between breakpoints let content shrink and wrap (`flex-wrap`,

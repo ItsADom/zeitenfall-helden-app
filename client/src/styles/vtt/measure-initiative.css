@@ -1,0 +1,245 @@
+/* ---------- VTT Phase 8 (slice 3/3): Messformen — Kachelraster im Flyout ---------- */
+.vtt-measure-kind-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+}
+.vtt-measure-kind-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.625rem 0.375rem;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  color: var(--text);
+  cursor: pointer;
+}
+.vtt-measure-kind-tile.active {
+  color: var(--accent-dark);
+}
+.vtt-measure-kind-tile span {
+  font-size: 0.75rem;
+}
+
+/* ---------- VTT Phase 10: Initiative und Runden ---------- */
+/* Fester Streifen im normalen Fluss zwischen .vtt-toolbar und .vtt-map-wrap
+   (kein position: absolute mehr — immer sichtbar, kein Auf-/Zuklappen). */
+.vtt-initiative-strip,
+.vtt-roundtracker-strip {
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.375rem 0.625rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border-strong);
+  font-size: 0.75rem;
+}
+.vtt-initiative-strip {
+  align-items: stretch;
+}
+/* Runde/Kampf starten/beenden gestapelt in einem eigenen kleinen Block, statt
+   inline in der Kartenreihe — eigene Steuerungsgruppe, kein Kämpfender. */
+.vtt-initiative-strip-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  padding-right: 0.625rem;
+  border-right: 1px solid var(--border-soft);
+}
+.vtt-initiative-strip-controls strong {
+  text-align: center;
+}
+.vtt-initiative-cards {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  overflow-x: auto;
+}
+.vtt-initiative-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+  padding: 0.25rem 0.5rem;
+  border: 2px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  white-space: nowrap;
+}
+/* Aktuell Handelnde: immer die erste Karte ganz links, siehe InitiativeStrip. */
+.vtt-initiative-card-current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.vtt-initiative-card-current .vtt-initiative-name {
+  font-weight: 700;
+  color: var(--accent-dark);
+}
+.vtt-initiative-portrait {
+  flex: none;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  object-fit: cover;
+  background: var(--input-bg);
+}
+.vtt-initiative-portrait--empty {
+  border-style: dashed;
+}
+.vtt-initiative-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.vtt-initiative-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+}
+.vtt-initiative-remove {
+  flex-shrink: 0;
+}
+/* Markiert das Rundenende in der rotierten Anzeige — rechts davon steht, wer
+   diese Runde schon dran war (siehe InitiativeStrip's alreadyWent). Als
+   Akzent-Plakette statt einer dünnen Linie, damit sie im Kartenfluss nicht
+   mit einer bloßen Trennlinie verwechselt wird. */
+.vtt-initiative-break {
+  flex-shrink: 0;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent-dark);
+  font-size: 0.8125rem;
+  line-height: 1;
+}
+.vtt-initiative-waiting-label {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  padding-left: 0.25rem;
+  border-left: 1px solid var(--border-soft);
+}
+.vtt-initiative-name {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+  white-space: nowrap;
+  text-align: left;
+}
+.vtt-initiative-name:hover {
+  text-decoration: underline;
+}
+.vtt-initiative-value {
+  /* Nur das (bearbeitbare) Eingabefeld unten bekommt eine feste, zentrierte
+     Breite — als reiner <span> (der Regelfall: gewürfelter Wert oder „—")
+     zwänge width+center-Ausrichtung eine kurze Zahl wie „20" sichtbar nach
+     rechts, versetzt gegen den Namen darüber, der linksbündig beginnt. */
+  min-width: 32px;
+  text-align: left;
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+}
+input.vtt-initiative-value {
+  width: 2rem;
+  text-align: center;
+  padding: 1px 0.125rem;
+}
+.vtt-initiative-death {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  color: var(--warn-line);
+  white-space: nowrap;
+}
+.vtt-initiative-death-tot {
+  color: var(--crit-line);
+  font-weight: 700;
+}
+/* Personal round-duration countdowns (TODO.md "Round tracker for spell
+   duration") — own strip below InitiativeStrip, same "row of small cards"
+   idiom but always just the viewer's own (fully private, no isGm case). */
+.vtt-roundtracker-strip {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.vtt-roundtracker-cards {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+.vtt-roundtracker-card {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  padding: 0.25rem 0.375rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  white-space: nowrap;
+}
+.vtt-roundtracker-label {
+  max-width: 8.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vtt-roundtracker-value {
+  min-width: 1.25rem;
+  text-align: center;
+  font-weight: 700;
+}
+.vtt-roundtracker-add {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+.vtt-roundtracker-add input[type='text'] {
+  width: 11.25rem;
+}
+.vtt-roundtracker-start {
+  width: 3rem;
+  text-align: center;
+}
+/* Schwebender Knopf ÜBER der Karte statt im Streifen (developer's Layout-
+   Entscheidung) — position: absolute in der (position: relative)
+   .vtt-map-wrap, gleiche Technik wie .vtt-tool-badge daneben. */
+.vtt-turn-action {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  /* Below the flyouts (.vtt-tile-picker, z-index: 6) on purpose — this
+     button renders LAST in the JSX (right before the <svg>), so at an equal
+     z-index it painted over every open picker regardless of where they sit
+     on screen. It's a permanent fixture during combat; a flyout is
+     transient and should always win. */
+  z-index: 4;
+  padding: 0.5rem 1.125rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent-fill);
+  font-weight: 700;
+  font-size: 0.8125rem;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}

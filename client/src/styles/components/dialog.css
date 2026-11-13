@@ -1,0 +1,227 @@
+/* ---------- Dialog (generischer modaler Rahmen, siehe components/Dialog.tsx) ---------- */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 16, 10, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8vh 1rem 2.5rem;
+  z-index: var(--z-dialog);
+}
+/* The panel never outgrows the backdrop: head and foot stay put, only the body
+   scrolls (see .dialog-body). Without this a long dialog — the /commands list is
+   the worst case — ran off the bottom of a short window with no way to reach it.
+   `box-sizing` is spelled out because this stylesheet has no global reset, so
+   `max-height: 100%` would otherwise not account for the 1px border. */
+.dialog-panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.16);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 26.25rem;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* Opt-in via Dialog's `wide` prop — a multi-column table (e.g. the GM's
+   Zauber & Fähigkeiten lookup) doesn't fit the default 420px without its own
+   horizontal scrollbar; this gives it room instead. Still capped, and still
+   `width: 100%` below that cap, so it shrinks on a narrow viewport same as
+   the default panel. */
+.dialog-panel--wide {
+  max-width: 47.5rem;
+}
+/* GM's Zauber & Fähigkeiten lookup (GroupOverview.tsx) — Name/Probe/Kosten
+   stay compact (their content is always short), Effekt/Notiz gets whatever
+   width is left over. Reuses .abil-note from the sheet's own ability tab for
+   the notiz line (font-size, pre-wrap); .ability-lookup-effekt only sets the
+   column's own sizing, not effekt's font — that stayed the table's default,
+   unlike .abil-tab .abil-effekt which this table intentionally doesn't share
+   a container class with. */
+.ability-lookup-table .ability-lookup-effekt {
+  width: 45%;
+  white-space: pre-wrap;
+}
+.dialog-head {
+  padding: 0.875rem 1.125rem;
+  border-bottom: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+}
+.dialog-head h4 {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.0625rem;
+  color: var(--accent-dark);
+}
+.dialog-close {
+  background: none;
+  border: none;
+  font-size: 1rem;
+  color: var(--muted);
+  cursor: pointer;
+  line-height: 1;
+  padding: 0.25rem;
+}
+.dialog-close:hover {
+  color: var(--accent);
+}
+.dialog-body {
+  padding: 1rem 1.125rem;
+  /* min-height: 0 lifts the automatic flex minimum — without it a flex child
+     refuses to shrink below its content and never scrolls, whatever overflow says. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dialog-foot {
+  padding: 0.75rem 1.125rem;
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+}
+/* Destruktive/Sekundär-Aktionen (Duplizieren, Löschen) linksbündig im selben
+   Fuß, getrennt von Abbrechen/Speichern rechts. */
+.dlg-foot-left {
+  display: flex;
+  gap: 8px;
+  margin-right: auto;
+  /* Ohne Umbruch quetscht der globale `select { width: 100% }` (oben) das
+     Verschieben-Ziel-Dropdown flex-shrink-bedingt auf fast nichts zusammen,
+     sobald der Fuß eng wird (Duplizieren/Löschen daneben) — siehe .dlg-move-select. */
+  flex-wrap: wrap;
+}
+/* „Verschieben nach…"-Auswahl im Dialog-Fuß (siehe MoveTarget in
+   itemDialogs.tsx): braucht eine Mindestbreite, sonst gilt für sie derselbe
+   globale `select { width: 100% }`, der in einer Flex-Reihe ohne eigene Breite
+   frei auf fast nichts zusammenschrumpft. */
+.dlg-move-select {
+  width: auto;
+  min-width: 12em;
+}
+
+/* Chat-Befehlsübersicht (siehe dice/CommandsDialog.tsx). */
+.cmd-list {
+  margin: 0;
+}
+.cmd-list-item {
+  margin-bottom: 0.75rem;
+}
+.cmd-list-item:last-child {
+  margin-bottom: 0;
+}
+.cmd-list-item dt code {
+  font-size: 0.8125rem;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.125rem 0.375rem;
+}
+.cmd-list-item dd {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* Umschalter Allgemein/Ausrüstung im Gegenstand-Dialog. */
+.dlg-seg {
+  display: flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  margin-bottom: 1rem;
+}
+.dlg-seg button {
+  flex: 1;
+  background: var(--panel);
+  border: none;
+  padding: 0.5rem 0.625rem;
+  font-size: 0.8125rem;
+  color: var(--text);
+  cursor: pointer;
+  border-right: 1px solid var(--border-strong);
+}
+.dlg-seg button:last-child {
+  border-right: none;
+}
+.dlg-seg button.active {
+  background: var(--accent);
+  color: var(--on-accent-fill);
+  font-weight: 600;
+}
+.dlg-seg button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.dlg-seg button.active:disabled {
+  opacity: 1;
+}
+
+.dlg-field {
+  display: block;
+  margin-bottom: 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.dlg-field input,
+.dlg-field select {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--text);
+}
+.dlg-row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.625rem;
+}
+.dlg-locked {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--surface-head);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.4375rem 0.5625rem;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.dlg-badge {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+.dlg-fade-group {
+  border-top: 1px dashed var(--border-soft);
+  padding-top: 0.75rem;
+  margin-top: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+.dlg-group-label {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 0.5rem;
+}
+.dlg-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--text);
+  cursor: pointer;
+}
+

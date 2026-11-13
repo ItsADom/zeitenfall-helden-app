@@ -1,0 +1,590 @@
+/* ---------- Stufe & Punkte ---------- */
+.level-banner {
+  display: flex;
+  align-items: center;
+  gap: 1.125rem;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.625rem 1rem;
+  margin-bottom: 1rem;
+}
+.level-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.75rem;
+  min-height: 3.75rem;
+  padding: 0.375rem 0.875rem;
+  background: var(--accent);
+  color: var(--on-accent-fill);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.level-num {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  /* Lining-Ziffern sitzen einheitlich 2px zu tief → optisch mittig ausgleichen */
+  transform: translateY(-2px);
+}
+.level-next {
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.points-grid {
+  display: grid;
+  grid-template-columns: 150px 120px 1fr;
+  align-items: center;
+  row-gap: 0.625rem;
+  column-gap: 0.875rem;
+}
+.points-grid > label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.points-grid .pctrl {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.points-grid .pnum {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* Klar erkennbarer Aktions-Button (auch ohne Hover) */
+button.btn-action {
+  min-width: 7.75rem;
+  background: var(--panel);
+  color: var(--accent);
+  border: 1.5px solid var(--accent);
+  border-radius: 7px;
+  padding: 0.3125rem 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.13s, color 0.13s;
+}
+button.btn-action:hover {
+  background: var(--accent);
+  color: var(--on-accent-fill);
+}
+
+input.section-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  border-color: transparent;
+  background: transparent;
+  max-width: 26.25rem;
+  padding-left: 0;
+}
+input.section-title:hover {
+  border-color: var(--border-strong);
+  background: var(--input-bg);
+}
+input.section-title:focus {
+  border-color: var(--accent);
+  background: var(--input-bg);
+}
+
+/* Charaktername in der Kopfzeile — sieht aus wie das <h1>, das es ersetzt */
+input.char-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.625rem;
+  border-color: var(--border-strong);
+  background: var(--input-bg);
+  max-width: 26.25rem;
+  padding-left: 0.375rem;
+}
+input.char-title:focus {
+  border-color: var(--accent);
+}
+
+/* ---------- Layout-Hilfen ---------- */
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1.25rem;
+}
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 1.5rem;
+}
+/* Breite Tabellen scrollen im Panel statt die Seite zu verbreitern */
+.grid2 > *,
+.grid3 > * {
+  min-width: 0;
+}
+/* clip (statt hidden) verhindert seitliches Verbreitern, ohne main zu einem
+   Scroll-Container zu machen — sonst würde die klebende Tab-Leiste brechen */
+main {
+  overflow-x: clip;
+}
+@media (max-width: 950px) {
+  .grid2, .grid3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0.3125rem 0;
+}
+.field label {
+  width: 10rem;
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+/* Schmal: Beschriftung über dem Feld statt 160px davon abzuziehen. */
+@media (max-width: 540px) {
+  .field {
+    flex-wrap: wrap;
+    gap: 0.125rem 0.625rem;
+  }
+  .field label {
+    width: 100%;
+  }
+}
+
+/* ---------- Charakterseite: Inhalt + Seitenleiste ---------- */
+
+/* Zwei Spalten unter der klebenden Kopfzeile/Reiterleiste. Der Inhalt darf
+   schrumpfen (min-width:0), damit breite Tabellen in ihrer Spalte scrollen und
+   nicht die Seite verbreitern. */
+.char-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+.char-main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Klebt unter Kopfzeile + Reiterleiste. Zwei Kinder nebeneinander: links der
+   Zieh-Griff für die Breite, rechts die (bei Bedarf innen scrollende) Spalte.
+   Die Breite steckt in --sidebar-w (inline gesetzt) — so kann die Schmalschirm-
+   Regel weiter unten mit width:100% gewinnen, ohne dass Inline-Stil im Weg steht. */
+.char-sidebar {
+  flex: 0 0 var(--sidebar-w, 300px);
+  width: var(--sidebar-w, 300px);
+  position: sticky;
+  top: calc(var(--topbar-h, 47px) + var(--charhead-h, 0px) + var(--tabs-h, 0px) + 8px);
+  display: flex;
+  flex-direction: row;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+/* Zieh-Griff am linken Rand — dünn und unauffällig, färbt sich beim Überfahren
+   und während des Ziehens im Akzent. */
+.side-resize {
+  flex: 0 0 7px;
+  cursor: col-resize;
+  border-radius: 12px 0 0 12px;
+  background: transparent;
+}
+.side-resize:hover,
+body.resizing-col .side-resize {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+/* Am virtuellen Tisch sitzt dieselbe Leiste links vom Inhalt statt rechts
+   (VirtualTable.tsx) — Zieh-Griff und Innenabstand spiegeln sich, damit der
+   Griff wieder an der Kante zur Karte liegt statt am Bildschirmrand. */
+.char-sidebar.side-left .side-resize {
+  order: 2;
+  border-radius: 0 12px 12px 0;
+}
+.char-sidebar.side-left .side-scroll {
+  order: 1;
+  padding: 0.75rem 0.5rem 0.75rem 0.875rem;
+}
+/* Während des Ziehens nichts markieren und überall den Resize-Zeiger zeigen. */
+body.resizing-col {
+  cursor: col-resize;
+  user-select: none;
+}
+.side-scroll {
+  flex: 1;
+  min-width: 0;
+  max-height: calc(100dvh - (var(--topbar-h, 47px) + var(--charhead-h, 0px) + var(--tabs-h, 0px)) - 1.25rem);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 0.75rem 0.875rem 0.75rem 0.5rem;
+}
+/* Eingeklappt: schmale Leiste, die ganz zum Aufklapp-Knopf wird. */
+.char-sidebar.collapsed {
+  flex-basis: 34px;
+  width: 34px;
+  padding: 0;
+}
+/* Voller Rail-Knopf: Chevron oben, darunter „Überblick" als aufrecht
+   gestapelte Schrift (writing-mode + upright). So ist der schmale Streifen
+   selbsterklärend statt nur ein einzelnes Zeichen. */
+.side-expand {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.side-expand:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.side-expand-chev {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.side-expand-label {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  letter-spacing: 1px;
+  font-family: Georgia, serif;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.side-title {
+  font-family: Georgia, serif;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+.side-toggle {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 0.5rem;
+  line-height: 1.6;
+  font-weight: 700;
+}
+
+/* Blocküberschrift wie ein Panel-Titel: heraldisches Sigel im Akzent + auslaufende
+   Haarlinie — bringt die Themenfarbe in die Leiste. */
+.side-block h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.side-block h4::before {
+  content: '';
+  flex: none;
+  width: 0.6875rem;
+  height: 0.6875rem;
+  background-color: var(--accent);
+  -webkit-mask: var(--sigil) center / contain no-repeat;
+  mask: var(--sigil) center / contain no-repeat;
+}
+
+/* Laufende Pools als 2×2-Raster (LP/AUS · ASP/Psyche): eine zentrierte Kopfzeile
+   „KÜRZEL · X %" über dem zentrierten Aktuell-Stepper. */
+.side-pools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.side-pool {
+  padding: 0.375rem 0.375rem 0.4375rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+.side-pool-head {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.125rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+}
+.side-pool-key {
+  color: var(--accent);
+  font-weight: 700;
+}
+.side-pool-pct {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+/* Stepper mittig; das Aktuell-Feld nimmt die ganze Zellbreite. */
+.side-pool .akt-stepper {
+  align-items: center;
+  width: 100%;
+}
+.side-pool .akt-stepper > input[type='number'] {
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+}
+/* Native Spinner-Pfeile weg — sie schnitten die zentrierte Zahl an; verstellt
+   wird ohnehin über die −/+-Knöpfe darunter. */
+.side-pool input[type='number']::-webkit-inner-spin-button,
+.side-pool input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.side-pool input[type='number'] {
+  -moz-appearance: textfield;
+}
+/* In den schmalen Rasterzellen darf das Betragsfeld kleiner sein. */
+.side-pool .akt-amount {
+  width: 2.6em;
+}
+.side-pool .akt-delta {
+  gap: 0.125rem;
+}
+.side-pool .akt-delta button {
+  padding: 0 0.3125rem;
+}
+
+/* Attribute — kleine Wert-Kacheln: Kürzel oben, großer Endwert darunter, beides
+   zentriert. Als eigene Kästchen heben sie sich ab und lassen (anders als
+   Kürzel-links/Wert-rechts) keinen leeren Raum dazwischen. Fest vier Spalten:
+   die acht Attribute stehen so als ordentlicher 4×2-Block; die Kacheln wachsen
+   mit der Leistenbreite mit, statt einen einzelnen Rest in eine neue Zeile zu
+   drängen. */
+.side-attrs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.375rem;
+}
+.side-attr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 0.25rem 0.125rem 0.3125rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-sunken);
+}
+/* Als Knopf ist die Kachel zugleich die Eigenschaftsprobe (siehe
+   SidebarAttribute) — Button-Eigenheiten zurücksetzen, damit sie aussieht
+   wie die Nur-Lese-Variante daneben. */
+button.side-attr {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: center;
+}
+button.side-attr:hover,
+button.side-attr:focus-visible {
+  border-color: var(--accent);
+  background: var(--surface-hover-strong);
+}
+button.side-attr:active {
+  transform: translateY(1px);
+}
+.side-attr-code {
+  font-size: 0.625rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+.side-attr-val {
+  font-size: 1.125rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.side-status-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+}
+.side-status-line {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-hover);
+  border-radius: 7px;
+  padding: 0.375rem 0.5rem;
+  line-height: 1.35;
+}
+
+.side-geld {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.125rem;
+}
+.side-geld strong {
+  color: var(--accent);
+}
+
+/* Wunden (SidebarWounds, CharacterSidebar.tsx) — dieselben zwei Zähler wie
+   die VTT-Marke (.vtt-wound-row), hier zweispaltig nebeneinander statt
+   gestapelt, damit sie neben Training/Lesen keine eigene Zeile Höhe kostet. */
+.side-wounds {
+  display: flex;
+  gap: 0.625rem;
+}
+.side-wound-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+}
+.side-wound-value {
+  min-width: 1rem;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Notizfeld der Seitenleiste: volle Breite, wächst mit dem Inhalt. Außerhalb
+   einer Tabelle bekommt das auto-wachsende Textfeld hier seinen eigenen Rahmen. */
+.side-note .text-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 4.2em;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-sm);
+  padding: 0.375rem 0.5rem;
+  font: inherit;
+  color: inherit;
+}
+.side-note .text-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.side-note .static-text {
+  white-space: pre-wrap;
+  min-height: 1.35em;
+}
+
+/* Schmale Schirme: die Leiste rutscht unter den Inhalt und klebt dort nicht;
+   der Zieh-Griff entfällt (gestapelt gibt es nichts zu verbreitern). */
+@media (max-width: 1100px) {
+  .char-body {
+    flex-direction: column;
+    /* In a column, flex-start would size .char-main to its widest table (the
+       desktop rule's align-items), so min-width: 0 never applied and the
+       table scrollers never engaged. Stretch pins it to the viewport. */
+    align-items: stretch;
+  }
+  .char-body .char-sidebar,
+  .char-body .char-sidebar.collapsed {
+    flex-basis: auto;
+    width: 100%;
+    position: static;
+  }
+  .char-body .side-scroll {
+    max-height: none;
+  }
+  .char-body .side-resize {
+    display: none;
+  }
+  /* Gestapelt ist die Leiste voll breit — der eingeklappte Knopf liegt dann
+     waagerecht, die Schrift wieder normal in einer Zeile. */
+  .char-body .char-sidebar.collapsed {
+    flex-basis: auto;
+    width: 100%;
+  }
+  .char-body .side-expand {
+    flex-direction: row;
+    justify-content: center;
+    gap: 0.625rem;
+    border-radius: 11px;
+  }
+  .char-body .side-expand-label {
+    writing-mode: horizontal-tb;
+    text-orientation: mixed;
+  }
+}
+
+/* Dieselbe Klasse (.char-sidebar) trägt auch die Rosterleisten des Virtuellen
+   Tischs. Die stapeln erst unter 900px (.vtt-cols); gälte die 1100px-Regel oben
+   für sie, nähmen die Leisten zwischen 901 und 1100px je die volle Breite und
+   die Karte schrumpfte auf 2px. */
+@media (max-width: 900px) {
+  .vtt-cols .char-sidebar,
+  .vtt-cols .char-sidebar.collapsed {
+    flex-basis: auto;
+    width: 100%;
+    position: static;
+  }
+  /* Nicht `none`: aufgeklappt wurde die Gruppen-Leiste 2000px hoch, die Karte
+     schrumpfte auf 2px und rutschte aus dem Bildschirm. Gedeckelt scrollt sie
+     in sich. */
+  .vtt-cols .side-scroll {
+    max-height: 40dvh;
+  }
+  .vtt-cols .side-resize {
+    display: none;
+  }
+  /* Gestapelt ist die Leiste voll breit — der eingeklappte Knopf liegt dann
+     waagerecht, die Schrift wieder normal in einer Zeile. */
+  .vtt-cols .char-sidebar.collapsed {
+    flex-basis: auto;
+    width: 100%;
+  }
+  .vtt-cols .side-expand {
+    flex-direction: row;
+    justify-content: center;
+    gap: 0.625rem;
+    border-radius: 11px;
+  }
+  .vtt-cols .side-expand-label {
+    writing-mode: horizontal-tb;
+    text-orientation: mixed;
+  }
+}
+
+/* ---------- Energie: Aktuell mit Schnell-Schaden/-Heilung ---------- */
+.akt-stepper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  align-items: flex-start;
+}
+.akt-delta {
+  display: flex;
+  align-items: center;
+  gap: 0.1875rem;
+}
+.akt-delta button {
+  padding: 0 0.4375rem;
+  line-height: 1.5;
+  font-weight: 700;
+}
+.akt-amount {
+  width: 3.2em;
+  text-align: center;
+}
+

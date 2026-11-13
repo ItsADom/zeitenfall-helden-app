@@ -1,6 +1,6 @@
 /* „Der große Wurf" (/i) — the full-screen announcement overlay.
  *
- * Its own stylesheet rather than more lines in styles.css (5837), following the
+ * Its own stylesheet rather than more lines in styles/* (5837), following the
  * precedent set by wiki.css: every rule is prefixed `.dice-kino` and uses only
  * the existing colour tokens, so nothing here can leak into the rest of the app.
  */

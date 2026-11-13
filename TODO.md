@@ -132,12 +132,6 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
 - [sketch] **CSS tidy-up (second round)**: popups, chips, badges, buttons,
   search fields, tokens (colors, radii, z-index) are unified; what is left is
   optional:
-   - possible split of `styles.css` (7.4k lines, fine for now, no runtime gain
-     since Vite bundles it into one file): move the dice chat/feed block
-     (~1,200 lines) to `dice.css` and the VTT block incl. the color picker
-     (~1,000 lines) to `vtt.css`, imported in `main.tsx` in their original
-     order so the cascade stays identical (verify with a computed-style diff);
-     fix the stale "4336 lines" comments in `main.tsx`/`wiki.css` at the same time
    - the feed, dice dock and VTT blocks were read rule by rule (see git log);
      the VTT context menu was only tested with injected markup, not on a real token
    - checked and deliberately left alone: `gm-chip` vs `wpn-chip` (the weapon
@@ -189,7 +183,6 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
     Verwaltung > Benutzer role column is cut off (the table scrolls, so it is
     reachable), and the floating "Bemalen" tool chip slightly overlaps the right
     edge of an open VTT picker.
-  - Splitting `styles.css` (about 7,700 lines) into smaller files.
 - [sketch] **Look-up lists** (needs GM data; none yet): e.g. which attributes can be raised
   per weapon level / per spell level. Separate from the catalogues — a different
   kind of list.

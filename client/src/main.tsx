@@ -2,12 +2,12 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 import App from './App';
-import './styles.css';
-// Eigene Datei statt weiterer Zeilen in styles.css (4336) — alle Regeln sind
+import './styles/index.css';
+// Eigene Datei statt weiterer Zeilen in styles/* (4336) — alle Regeln sind
 // mit .wiki- benannt und nutzen ausschließlich die vorhandenen Farb-Token.
 import './wiki.css';
 // Same reasoning as wiki.css: a self-contained feature gets its own file
-// rather than more lines in styles.css. Every rule is named .dice-kino-.
+// rather than more lines in styles/*. Every rule is named .dice-kino-.
 import './kino.css';
 // Same reasoning again — the Konami-code Easter Egg's own rules, .konami-.
 import './konamiParty.css';
