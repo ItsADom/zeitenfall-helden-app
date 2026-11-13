@@ -1678,6 +1678,22 @@ export function loadPouches(charId: number): CoinPouch[] {
   return loadPouchesForOwner('character', charId);
 }
 
+// Ids that exist in the currency catalogs RIGHT NOW. Deliberately re-read on every
+// call and never cached: a GM can delete a currency at any moment, and a pouch
+// save must be checked against the live catalog (see the foreign-key note in
+// savePouches). Only the prepared statements are reused.
+type IdStatement = ReturnType<typeof db.prepare<[], { id: number }>>;
+let currencySystemIdsStmt: IdStatement | undefined;
+let currencyDenomIdsStmt: IdStatement | undefined;
+function currentCurrencyIds(): { validSystemIds: Set<number>; validDenomIds: Set<number> } {
+  currencySystemIdsStmt ??= db.prepare<[], { id: number }>('SELECT id FROM currency_systems');
+  currencyDenomIdsStmt ??= db.prepare<[], { id: number }>('SELECT id FROM currency_denominations');
+  return {
+    validSystemIds: new Set(currencySystemIdsStmt.all().map((r) => r.id)),
+    validDenomIds: new Set(currencyDenomIdsStmt.all().map((r) => r.id)),
+  };
+}
+
 // Ganze Liste ersetzen (wie saveItems): Delete+Insert, serverseitig gedeckelt.
 // Der Bank-Beutel (CoinPouch.bank) ist eine erzwungene Ausnahme: genau einer,
 // Name fest „Bank", Kapazität immer unbegrenzt — unabhängig davon, was der
@@ -1689,8 +1705,7 @@ export function savePouches(charId: number, raw: unknown): void {
   // Spielleiter gelöschte Währung/Münzsorte darf nicht als Fremdschlüssel-
   // Verletzung den ganzen Speichervorgang zum Absturz bringen — solche
   // Verweise werden hier still ausgelassen (das Feld erscheint dann leer/„—").
-  const validSystemIds = new Set((db.prepare('SELECT id FROM currency_systems').all() as { id: number }[]).map((r) => r.id));
-  const validDenomIds = new Set((db.prepare('SELECT id FROM currency_denominations').all() as { id: number }[]).map((r) => r.id));
+  const { validSystemIds, validDenomIds } = currentCurrencyIds();
   const tx = db.transaction(() => {
     db.prepare("DELETE FROM char_pouches WHERE owner_type = 'character' AND owner_id = ?").run(charId);
     const insPouch = db.prepare(
@@ -1820,8 +1835,7 @@ export function loadGroupPouch(groupId: number): CoinPouch {
 export function saveGroupPouch(groupId: number, raw: unknown): CoinPouch {
   ensureGroupPouch(groupId);
   const o = (raw ?? {}) as Record<string, unknown>;
-  const validSystemIds = new Set((db.prepare('SELECT id FROM currency_systems').all() as { id: number }[]).map((r) => r.id));
-  const validDenomIds = new Set((db.prepare('SELECT id FROM currency_denominations').all() as { id: number }[]).map((r) => r.id));
+  const { validSystemIds, validDenomIds } = currentCurrencyIds();
   const systemIdRaw = o.systemId == null || o.systemId === '' ? null : Math.trunc(Number(o.systemId));
   const systemId = systemIdRaw != null && validSystemIds.has(systemIdRaw) ? systemIdRaw : null;
   const name = String(o.name ?? '').slice(0, MAX_POUCH_NAME) || 'Gruppenkasse';
