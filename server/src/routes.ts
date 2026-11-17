@@ -19,7 +19,7 @@ import {
 import type { SessionUser } from './auth.js';
 import { createAttemptLimiter, clientIp } from './rateLimit.js';
 import { wikiApi } from './wiki/router.js';
-import { assetsFuer, ladeAsset, legeAssetAn, loescheAsset, loescheAssetsFuer } from './assets/store.js';
+import { assetsFuer, ladeAsset, legeAssetAn, loescheAsset, loescheAssetsFuer, setzeAssetTitel } from './assets/store.js';
 import { bildMasse } from './assets/masse.js';
 import {
   hatGruppenPortrait,
@@ -1704,6 +1704,25 @@ api.get('/groups/:id/houses/:hid/images/:slug', requireAuth, (req, res) => {
   // Ein Bild ändert sich nie unter derselben Adresse — der Slug ist einmalig.
   res.setHeader('Cache-Control', 'private, max-age=86400');
   res.send(asset.data);
+});
+
+// Umbenennen: nur die Beschriftung, der Slug (die Adresse) bleibt.
+api.put('/groups/:id/houses/:hid/images/:slug', requireAuth, (req, res) => {
+  const h = hausDerGruppe(req, res);
+  if (!h) return;
+  const slug = String(req.params.slug);
+  const asset = ladeAsset(slug);
+  if (!asset || asset.ownerType !== 'house' || asset.ownerId !== h.houseId) {
+    res.status(404).json({ error: 'Bild nicht gefunden' });
+    return;
+  }
+  const titel = String((req.body ?? {}).titel ?? '').trim().slice(0, 120);
+  if (!titel) {
+    res.status(400).json({ error: 'Der Name darf nicht leer sein' });
+    return;
+  }
+  setzeAssetTitel(slug, titel);
+  res.json({ ok: true, titel });
 });
 
 api.delete('/groups/:id/houses/:hid/images/:slug', requireAuth, (req, res) => {

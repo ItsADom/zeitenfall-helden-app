@@ -222,7 +222,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         title: 'Bildergalerie für Häuser',
         added: [
-          'Jedes Haus im Gruppeninventar hat eine eigene Bildergalerie (Knopf „Bilder“ neben der Hausauswahl), etwa für Grundrisse und Referenzfotos. Hochladen, ansehen und löschen können alle Gruppenmitglieder. Die Galerie gibt es für Häuser, die unter „Häuser verwalten“ angelegt sind.',
+          'Jedes Haus im Gruppeninventar hat eine eigene Bildergalerie (Knopf „Bilder“ neben der Hausauswahl), etwa für Grundrisse und Referenzfotos. Hochladen, ansehen, umbenennen und löschen können alle Gruppenmitglieder. Die Galerie gibt es für Häuser, die unter „Häuser verwalten“ angelegt sind.',
           'Ein Klick auf ein Bild öffnet die Großansicht mit Vor- und Zurück-Wechsel (Pfeiltasten oder Knöpfe), Zoom (Mausrad, Fingergeste oder Knöpfe) und Verschieben. Kleine Bilder werden dabei nicht über ihre Originalgröße hinaus gestreckt.',
         ],
         changed: [

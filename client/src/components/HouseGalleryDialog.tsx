@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiDelete, apiGet } from '../api';
+import { apiDelete, apiGet, apiPut } from '../api';
 import { skaliereBild } from '../wiki/bildUpload';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
@@ -51,6 +51,8 @@ export function HouseGalleryDialog({
   const [busy, setBusy] = useState(false);
   const [fehler, setFehler] = useState('');
   const [gross, setGross] = useState<number | null>(null);
+  // Welches Bild gerade umbenannt wird (Slug) und der Entwurf des neuen Namens.
+  const [benenne, setBenenne] = useState<{ slug: string; text: string } | null>(null);
   const dateiRef = useRef<HTMLInputElement>(null);
   const basis = `/api/groups/${groupId}/houses/${houseId}/images`;
 
@@ -70,6 +72,7 @@ export function HouseGalleryDialog({
     setBilder([]);
     setFehler('');
     setGross(null);
+    setBenenne(null);
     apiGet<{ bilder: HausBild[] }>(basis)
       .then((d) => aktuell && setBilder(d.bilder))
       .catch(() => aktuell && setBilder([]))
@@ -104,6 +107,21 @@ export function HouseGalleryDialog({
       await laden();
     } catch {
       setFehler('Das Bild konnte nicht entfernt werden.');
+    }
+  };
+
+  const umbenennen = async () => {
+    if (!benenne) return;
+    const titel = benenne.text.trim();
+    const alt = bilder.find((b) => b.slug === benenne.slug);
+    setBenenne(null);
+    if (!alt || !titel || titel === alt.titel) return;
+    setFehler('');
+    try {
+      await apiPut(`${basis}/${encodeURIComponent(benenne.slug)}`, { titel });
+      await laden();
+    } catch {
+      setFehler('Das Bild konnte nicht umbenannt werden.');
     }
   };
 
@@ -148,9 +166,38 @@ export function HouseGalleryDialog({
             {bilder.map((b, i) => (
               <li key={b.slug} className="house-gallery-tile">
                 <div className="house-gallery-head">
-                  <span className="house-gallery-name" title={b.titel}>
-                    {b.titel}
-                  </span>
+                  {benenne?.slug === b.slug ? (
+                    <input
+                      className="house-gallery-rename"
+                      autoFocus
+                      value={benenne.text}
+                      maxLength={120}
+                      onChange={(e) => setBenenne({ slug: b.slug, text: e.target.value })}
+                      onBlur={() => void umbenennen()}
+                      onKeyDown={(e) => {
+                        // Escape/Enter betreffen nur das Feld, nicht den Dialog darunter.
+                        if (e.key === 'Enter') e.currentTarget.blur();
+                        else if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          setBenenne(null);
+                        }
+                      }}
+                    />
+                  ) : (
+                    <span className="house-gallery-name" title={b.titel}>
+                      {b.titel}
+                    </span>
+                  )}
+                  {!ro && benenne?.slug !== b.slug && (
+                    <button
+                      type="button"
+                      className="small house-gallery-edit"
+                      title="Umbenennen"
+                      onClick={() => setBenenne({ slug: b.slug, text: b.titel })}
+                    >
+                      ✎
+                    </button>
+                  )}
                   {!ro && <ConfirmDeleteButton title="Bild löschen" onConfirm={() => void entfernen(b)} />}
                 </div>
                 <button type="button" className="house-gallery-thumb" onClick={() => setGross(i)} title="Vergrößern">

@@ -212,6 +212,13 @@ export function setzeAssetGmOnly(slug: string, gmOnly: boolean): boolean {
   return db.prepare('UPDATE assets SET gm_only = ? WHERE slug = ?').run(gmOnly ? 1 : 0, slug).changes > 0;
 }
 
+/** Changes the label only: the slug (the image's address) stays, so no link breaks. */
+export function setzeAssetTitel(slug: string, titel: string): boolean {
+  const db = assetsDb();
+  if (!db) return false;
+  return db.prepare('UPDATE assets SET titel = ? WHERE slug = ?').run(titel, slug).changes > 0;
+}
+
 export function loescheAsset(slug: string): boolean {
   const db = assetsDb();
   if (!db) return false;
