@@ -81,6 +81,7 @@ import {
   loadItems,
   loadItemsForOwner,
   loadHouses,
+  loadHouseIds,
   loadRoomsForGroup,
   loadPouches,
   loadGroupPouch,
@@ -769,6 +770,7 @@ api.get('/groups/:id', requireAuth, (req, res) => {
   // Houses: dieselbe Event-Gruppen-Beschränkung wie
   // der Gruppenpool oben — Event-Gruppen bekommen kein Haus.
   let houses: string[] = [];
+  let houseIds: Record<string, number> = {};
   let roomsByHaus: Record<string, string[]> = {};
   // Gruppenkasse: derselbe Event-Gruppen-Ausschluss wie Gruppenpool/Häuser
   // oben — Event-Gruppen bekommen keinen gemeinsamen Topf.
@@ -783,6 +785,7 @@ api.get('/groups/:id', requireAuth, (req, res) => {
     itemPool = user.isGm ? items : ohneVerborgeneItems(items);
     itemCategories = loadItemCategoriesForOwner('group', groupId);
     houses = loadHouses(groupId);
+    houseIds = loadHouseIds(groupId);
     roomsByHaus = loadRoomsForGroup(groupId);
     pouch = loadGroupPouch(groupId);
   }
@@ -794,6 +797,7 @@ api.get('/groups/:id', requireAuth, (req, res) => {
     itemPool,
     itemCategories,
     houses,
+    houseIds,
     roomsByHaus,
     pouch,
   });
@@ -2562,7 +2566,11 @@ api.delete('/admin/groups/:id', requireAuth, requireGmOrAdmin, (req, res) => {
   // gleich darunter, siehe die owner_type-Kommentare in assets/store.ts.
   // ALLE Szenen, nicht nur die aktive, sonst bleiben die Bilder der übrigen liegen.
   const boardIds = listBoardsForGroup(id).map((b) => b.id);
+  // Haus-Galerien: group_houses fällt per Kaskade, die Bilder liegen aber in
+  // helden-assets.db — Ids VOR dem Löschen holen.
+  const houseIds = Object.values(loadHouseIds(id));
   db.prepare('DELETE FROM groups WHERE id = ? AND is_temp = 0').run(id);
+  for (const houseId of houseIds) loescheAssetsFuer('house', houseId);
   // Gruppenporträt liegt in helden-assets.db — dieselbe Zweite-Datei-Lücke wie
   // beim Charakter (siehe dort), muss also von Hand geschlossen werden.
   loescheAssetsFuer('group', id);

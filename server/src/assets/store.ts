@@ -19,7 +19,11 @@ import { bildMasse } from './masse.js';
 // 'board' (Phase 12, Virtueller Tisch): owner_id ist boards.id, nicht
 // group_id — mehrere Bilder pro Brett, adressiert wie beim Wiki über den
 // eigenen Slug (legeAssetAn/ladeAsset), nicht über setzeEinzelAsset.
-export type OwnerTyp = 'wiki' | 'character' | 'group' | 'user' | 'board';
+// 'house' (Haus-Galerie): owner_id ist group_houses.id. Das ist nur stabil,
+// weil manageHouses die Zeilen an Ort und Stelle aktualisiert, statt sie
+// zu löschen und neu einzufügen — mehrere Bilder pro Haus, wie beim Wiki über
+// den eigenen Slug (legeAssetAn/ladeAsset).
+export type OwnerTyp = 'wiki' | 'character' | 'group' | 'user' | 'board' | 'house';
 
 export interface AssetInfo {
   slug: string;

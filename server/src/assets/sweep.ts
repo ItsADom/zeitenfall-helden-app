@@ -28,6 +28,9 @@ export function fegeVerwaisteBilder(): void {
     // Sicherheitsnetz hinter den Lösch-Hooks in board.ts/routes.ts, siehe die
     // owner_type-Kommentar in assets/store.ts.
     fegeVerwaisteAssets('board', ids('SELECT id FROM boards'));
+    // Häuser behalten ihre id (manageHouses aktualisiert in place), sonst wäre
+    // das hier ein Löschauftrag für jede Galerie nach jedem Speichern.
+    fegeVerwaisteAssets('house', ids('SELECT id FROM group_houses'));
   } catch (err) {
     console.error('[assets] Aufräumen verwaister Bilder fehlgeschlagen:', err);
   }
