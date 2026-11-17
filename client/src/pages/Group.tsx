@@ -111,6 +111,8 @@ interface GroupData {
   itemPool: Item[];
   itemCategories: string[];
   houses: string[];
+  /** name -> group_houses.id (stable), what a house's image gallery hangs off. */
+  houseIds: Record<string, number>;
   roomsByHaus: Record<string, string[]>;
   pouch: CoinPouch | null;
 }
@@ -390,8 +392,8 @@ export default function GroupPage() {
                 groupId={groupId}
                 houses={data.houses}
                 roomsByHaus={data.roomsByHaus}
-                onSaved={(houses, roomsByHaus, cascade) => {
-                  setData((d) => (d ? { ...d, houses, roomsByHaus } : d));
+                onSaved={(houses, roomsByHaus, cascade, houseIds) => {
+                  setData((d) => (d ? { ...d, houses, houseIds, roomsByHaus } : d));
                   setItemPool(applyHouseCascade(itemPool, cascade));
                 }}
               />
@@ -402,6 +404,8 @@ export default function GroupPage() {
                   items={itemPool}
                   categories={poolCatOptions}
                   houses={data.houses}
+                  houseIds={data.houseIds}
+                  groupId={groupId}
                   roomsByHaus={data.roomsByHaus}
                   talents={catalogs.talents}
                   specialEnergies={catalogs.specialEnergies}

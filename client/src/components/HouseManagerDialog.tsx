@@ -53,7 +53,7 @@ export function HouseManagerDialog({
   groupId: number;
   houses: string[];
   roomsByHaus: Record<string, string[]>;
-  onSaved: (houses: string[], roomsByHaus: Record<string, string[]>, cascade: HouseCascade) => void;
+  onSaved: (houses: string[], roomsByHaus: Record<string, string[]>, cascade: HouseCascade, houseIds: Record<string, number>) => void;
 }) {
   const [rows, setRows] = useState<HouseRow[]>([]);
   const [saving, setSaving] = useState(false);
@@ -80,7 +80,7 @@ export function HouseManagerDialog({
         .map((r) => ({ from: r.orig as string, to: r.name.trim() }));
       const houseRemoves = houses.filter((o) => !rows.some((r) => r.orig === o));
 
-      const res = await apiPut<{ houses: string[]; roomsByHaus: Record<string, string[]> }>(
+      const res = await apiPut<{ houses: string[]; houseIds: Record<string, number>; roomsByHaus: Record<string, string[]> }>(
         `/api/groups/${groupId}/houses/manage`,
         { order: cleanHouses, renames: houseRenames, removes: houseRemoves },
       );
@@ -115,7 +115,7 @@ export function HouseManagerDialog({
         roomsByHausNext = { ...roomsByHausNext, [hausName]: roomRes.rooms };
       }
 
-      onSaved(res.houses, roomsByHausNext, { houseRenames, houseRemoves, roomRenames, roomRemoves });
+      onSaved(res.houses, roomsByHausNext, { houseRenames, houseRemoves, roomRenames, roomRemoves }, res.houseIds);
       onClose();
     } finally {
       setSaving(false);

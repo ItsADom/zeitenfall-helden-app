@@ -16,6 +16,7 @@
 @import './sheet/portrait.css';
 @import './sheet/inventory.css';
 @import './components/dialog.css';
+@import './components/gallery.css';
 @import './pages/settings.css';
 @import './sheet/abilities.css';
 @import './pages/group-members.css';

@@ -19,7 +19,7 @@ import {
 import type { SessionUser } from './auth.js';
 import { createAttemptLimiter, clientIp } from './rateLimit.js';
 import { wikiApi } from './wiki/router.js';
-import { ladeAsset, legeAssetAn, loescheAssetsFuer } from './assets/store.js';
+import { assetsFuer, ladeAsset, legeAssetAn, loescheAsset, loescheAssetsFuer } from './assets/store.js';
 import { bildMasse } from './assets/masse.js';
 import {
   hatGruppenPortrait,
@@ -989,6 +989,9 @@ api.post('/characters/:id/schicksalspunkte/reset', requireAuth, requireGm, (req,
 
 // --- Gemeinsame Gruppeninhalte (jedes Gruppenmitglied darf bearbeiten) ---
 
+// Obergrenze pro Haus, damit eine Galerie nicht unbemerkt die Bilddatenbank füllt.
+const MAX_HAUS_BILDER = 30;
+
 function editableGroup(req: import('express').Request, res: import('express').Response): number | null {
   const groupId = Number(req.params.id);
   const user = req.user!;
@@ -1626,6 +1629,94 @@ api.put('/groups/:id/houses/manage', requireAuth, (req, res) => {
   const groupId = editableGroup(req, res);
   if (!groupId) return;
   res.json(manageHouses(groupId, req.body));
+});
+
+// Haus-Galerie: mehrere Bilder pro Haus (Grundrisse, Referenzfotos), im
+// Bild-Store als owner_type 'house', owner_id = group_houses.id. Dieselbe
+// flache Rechteverteilung wie die Häuser selbst (editableGroup): jedes
+// Gruppenmitglied lädt hoch, sieht und löscht, keine SL-Sonderrolle.
+// Bytes-Routen prüfen immer BEIDES: das Haus gehört zur Gruppe, und das Bild
+// gehört zum Haus — ein Slug allein liefert nie ein fremdes Bild.
+function hausDerGruppe(req: import('express').Request, res: import('express').Response): { groupId: number; houseId: number } | null {
+  const groupId = editableGroup(req, res);
+  if (!groupId) return null;
+  const houseId = Number(req.params.hid);
+  const row = db.prepare('SELECT 1 FROM group_houses WHERE id = ? AND group_id = ?').get(houseId, groupId);
+  if (!row) {
+    res.status(404).json({ error: 'Haus nicht gefunden' });
+    return null;
+  }
+  return { groupId, houseId };
+}
+
+api.get('/groups/:id/houses/:hid/images', requireAuth, (req, res) => {
+  const h = hausDerGruppe(req, res);
+  if (!h) return;
+  res.json({ bilder: assetsFuer('house', h.houseId) });
+});
+
+api.post(
+  '/groups/:id/houses/:hid/images',
+  requireAuth,
+  // Eigener Body-Parser wie beim Wiki/Tisch: express.json lässt Nicht-JSON durch,
+  // das Bild kommt roh (clientseitig auf 1600 px skaliert, siehe skaliereBild).
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '3mb' }),
+  (req, res) => {
+    const h = hausDerGruppe(req, res);
+    if (!h) return;
+    const buf = req.body as Buffer;
+    if (!Buffer.isBuffer(buf) || buf.length === 0) {
+      res.status(400).json({ error: 'Kein Bild empfangen' });
+      return;
+    }
+    if (assetsFuer('house', h.houseId).length >= MAX_HAUS_BILDER) {
+      res.status(400).json({ error: `Höchstens ${MAX_HAUS_BILDER} Bilder pro Haus` });
+      return;
+    }
+    const user = req.user!;
+    const mime = String(req.headers['content-type'] ?? 'image/jpeg').split(';')[0].trim();
+    const slug = legeAssetAn({
+      ownerType: 'house',
+      ownerId: h.houseId,
+      titel: String(req.query.titel ?? 'Bild').slice(0, 120),
+      mime,
+      data: buf,
+      uploaderUserId: user.id,
+      uploaderName: user.displayName,
+    });
+    if (!slug) {
+      res.status(503).json({ error: 'Die Bilddatenbank ist nicht verfügbar' });
+      return;
+    }
+    res.json({ slug });
+  },
+);
+
+api.get('/groups/:id/houses/:hid/images/:slug', requireAuth, (req, res) => {
+  const h = hausDerGruppe(req, res);
+  if (!h) return;
+  const asset = ladeAsset(String(req.params.slug));
+  if (!asset || asset.ownerType !== 'house' || asset.ownerId !== h.houseId) {
+    res.status(404).end();
+    return;
+  }
+  res.type(asset.mime);
+  // Ein Bild ändert sich nie unter derselben Adresse — der Slug ist einmalig.
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.send(asset.data);
+});
+
+api.delete('/groups/:id/houses/:hid/images/:slug', requireAuth, (req, res) => {
+  const h = hausDerGruppe(req, res);
+  if (!h) return;
+  const slug = String(req.params.slug);
+  const asset = ladeAsset(slug);
+  if (!asset || asset.ownerType !== 'house' || asset.ownerId !== h.houseId) {
+    res.status(404).json({ error: 'Bild nicht gefunden' });
+    return;
+  }
+  loescheAsset(slug);
+  res.json({ ok: true });
 });
 
 api.put('/groups/:id/houses/:haus/rooms/manage', requireAuth, (req, res) => {

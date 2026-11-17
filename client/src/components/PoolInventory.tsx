@@ -5,6 +5,7 @@ import type { MoveTarget } from './itemDialogs';
 import { AddContainerDialog, AddItemDialog } from './itemDialogs';
 import type { SpecialEnergyCatalogRow, TalentCatalogRow } from './charSheet';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
+import { HouseGalleryDialog } from './HouseGalleryDialog';
 import { useReadOnly } from './displayMode';
 import { Field, NumInput } from './inputs';
 import { CollapsedText } from './notes';
@@ -64,6 +65,8 @@ export default function PoolInventory({
   items,
   categories,
   houses,
+  houseIds,
+  groupId,
   roomsByHaus,
   talents,
   specialEnergies,
@@ -87,6 +90,9 @@ export default function PoolInventory({
    * den Raum-Filter ein. Der SL-Vorrat lässt beide weg, keine Häuser dort
    * (siehe AddItemDialog.houses). */
   houses?: string[];
+  /** Haus-Name -> group_houses.id: nur Häuser mit id haben eine Bilder-Galerie. */
+  houseIds?: Record<string, number>;
+  groupId?: number;
   roomsByHaus?: Record<string, string[]>;
   talents: TalentCatalogRow[];
   specialEnergies: SpecialEnergyCatalogRow[];
@@ -109,6 +115,7 @@ export default function PoolInventory({
 }) {
   const ro = useReadOnly();
   const byUid = new Map(items.map((it) => [it.uid, it]));
+  const [galerieOffen, setGalerieOffen] = useState(false);
   const [addContainerOpen, setAddContainerOpen] = useState(false);
   const [addLooseOpen, setAddLooseOpen] = useState(false);
   const [addItemFor, setAddItemFor] = useState<string | null>(null);
@@ -227,6 +234,9 @@ export default function PoolInventory({
   // Wie availableHouses: verwaltete Räume (roomsByHaus) VEREINIGT mit
   // tatsächlich benutzten (raeumeVon) — ein frisch angelegter, noch leerer
   // Raum soll sofort anwählbar sein, nicht erst, wenn ein Item darin liegt.
+  // Galerie nur für ein verwaltetes Haus (eines mit id), nie für „Ohne Haus" oder
+  // ein nur an Gegenständen getipptes.
+  const galerieHausId = availableHouses && activeHaus !== OHNE_HAUS ? houseIds?.[activeHaus] : undefined;
   const raumHausKey = activeHaus === OHNE_HAUS ? '' : activeHaus;
   const raumInUse = availableHouses ? raeumeVon([...allLoose, ...allStorageConts], raumHausKey) : [];
   const raumNamed = [...new Set([...(activeHaus === OHNE_HAUS ? [] : (roomsByHaus?.[activeHaus] ?? [])), ...raumInUse.filter(Boolean)])].sort(
@@ -365,7 +375,7 @@ export default function PoolInventory({
           </button>
         )}
       </div>
-      {availableHouses && (availableHouses.length > 1 || raumOptions.length > 0) && (
+      {availableHouses && (availableHouses.length > 1 || raumOptions.length > 0 || galerieHausId !== undefined) && (
         <div className="panel inv-toolbar">
           {activeHaus && availableHouses.length > 1 && (
             <select value={activeHaus} onChange={(e) => setActiveHaus(e.target.value)}>
@@ -375,6 +385,20 @@ export default function PoolInventory({
                 </option>
               ))}
             </select>
+          )}
+          {galerieHausId !== undefined && groupId !== undefined && (
+            <>
+              <button type="button" className="small" onClick={() => setGalerieOffen(true)} title={`Bilder zu „${activeHaus}“ (Grundrisse, Fotos)`}>
+                Bilder
+              </button>
+              <HouseGalleryDialog
+                open={galerieOffen}
+                onClose={() => setGalerieOffen(false)}
+                groupId={groupId}
+                houseId={galerieHausId}
+                houseName={activeHaus}
+              />
+            </>
           )}
           {raumOptions.length > 0 && (
             <select value={activeRaum} onChange={(e) => setActiveRaum(e.target.value)} title="Auf einen Raum eingrenzen">
