@@ -2049,6 +2049,24 @@ export function manageHouses(
   return { houses: loadHouses(groupId), houseIds: loadHouseIds(groupId), roomsByHaus: loadRoomsForGroup(groupId) };
 }
 
+// Legt für einen Hausnamen, der bisher nur als Text an Gegenständen steht, die
+// Zeile in group_houses an (und liefert die vorhandene, wenn es sie schon gibt).
+// Nötig, weil die Galerie an der Zeilen-id hängt: ein nur getipptes Haus hat
+// keine. Idempotent und rein additiv, an den Gegenständen ändert sich nichts.
+export function ensureHouse(groupId: number, rawName: unknown): number | null {
+  const name = String(rawName ?? '').trim().slice(0, MAX_HOUSE_LEN);
+  if (!name) return null;
+  const tx = db.transaction(() => {
+    const row = db.prepare('SELECT id FROM group_houses WHERE group_id = ? AND name = ? ORDER BY id LIMIT 1').get(groupId, name) as
+      | { id: number }
+      | undefined;
+    if (row) return row.id;
+    const pos = (db.prepare('SELECT COALESCE(MAX(pos), -1) + 1 AS n FROM group_houses WHERE group_id = ?').get(groupId) as { n: number }).n;
+    return Number(db.prepare('INSERT INTO group_houses (group_id, pos, name) VALUES (?, ?, ?)').run(groupId, pos, name).lastInsertRowid);
+  });
+  return tx();
+}
+
 // Räume EINES Hauses verwalten — exakt wie manageItemCategoriesForOwner, nur
 // zusätzlich auf `haus` gefiltert (sowohl bei group_rooms als auch beim
 // char_items-Kaskade-UPDATE).

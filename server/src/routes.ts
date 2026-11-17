@@ -101,6 +101,7 @@ import {
   manageItemCategories,
   manageItemCategoriesForOwner,
   manageHouses,
+  ensureHouse,
   manageRoomsForHouse,
   saveAbilities,
   saveEquipmentPresets,
@@ -1736,6 +1737,19 @@ api.delete('/groups/:id/houses/:hid/images/:slug', requireAuth, (req, res) => {
   }
   loescheAsset(slug);
   res.json({ ok: true });
+});
+
+// Haus-Galerie für ein Haus, das bisher nur als Text an Gegenständen steht:
+// legt die group_houses-Zeile bei Bedarf an (siehe ensureHouse).
+api.post('/groups/:id/houses/ensure', requireAuth, (req, res) => {
+  const groupId = editableGroup(req, res);
+  if (!groupId) return;
+  const id = ensureHouse(groupId, (req.body ?? {}).name);
+  if (id === null) {
+    res.status(400).json({ error: 'Hausname fehlt' });
+    return;
+  }
+  res.json({ id, houses: loadHouses(groupId), houseIds: loadHouseIds(groupId) });
 });
 
 api.put('/groups/:id/houses/:haus/rooms/manage', requireAuth, (req, res) => {

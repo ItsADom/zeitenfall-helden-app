@@ -66,6 +66,7 @@ export default function PoolInventory({
   categories,
   houses,
   houseIds,
+  onEnsureHouse,
   groupId,
   roomsByHaus,
   talents,
@@ -92,6 +93,8 @@ export default function PoolInventory({
   houses?: string[];
   /** Haus-Name -> group_houses.id: nur Häuser mit id haben eine Bilder-Galerie. */
   houseIds?: Record<string, number>;
+  /** Legt für ein nur an Gegenständen getipptes Haus die Zeile an und gibt die id zurück (Galerie braucht sie). */
+  onEnsureHouse?: (name: string) => Promise<number>;
   groupId?: number;
   roomsByHaus?: Record<string, string[]>;
   talents: TalentCatalogRow[];
@@ -115,7 +118,8 @@ export default function PoolInventory({
 }) {
   const ro = useReadOnly();
   const byUid = new Map(items.map((it) => [it.uid, it]));
-  const [galerieOffen, setGalerieOffen] = useState(false);
+  const [galerie, setGalerie] = useState<{ id: number; name: string } | null>(null);
+  const [galerieBusy, setGalerieBusy] = useState(false);
   const [addContainerOpen, setAddContainerOpen] = useState(false);
   const [addLooseOpen, setAddLooseOpen] = useState(false);
   const [addItemFor, setAddItemFor] = useState<string | null>(null);
@@ -236,7 +240,22 @@ export default function PoolInventory({
   // Raum soll sofort anwählbar sein, nicht erst, wenn ein Item darin liegt.
   // Galerie nur für ein verwaltetes Haus (eines mit id), nie für „Ohne Haus" oder
   // ein nur an Gegenständen getipptes.
-  const galerieHausId = availableHouses && activeHaus !== OHNE_HAUS ? houseIds?.[activeHaus] : undefined;
+  const galerieMoeglich = !!availableHouses && activeHaus !== OHNE_HAUS && groupId !== undefined;
+  const oeffneGalerie = async () => {
+    let id = houseIds?.[activeHaus];
+    if (id === undefined) {
+      if (!onEnsureHouse) return;
+      setGalerieBusy(true);
+      try {
+        id = await onEnsureHouse(activeHaus);
+      } catch {
+        return;
+      } finally {
+        setGalerieBusy(false);
+      }
+    }
+    setGalerie({ id, name: activeHaus });
+  };
   const raumHausKey = activeHaus === OHNE_HAUS ? '' : activeHaus;
   const raumInUse = availableHouses ? raeumeVon([...allLoose, ...allStorageConts], raumHausKey) : [];
   const raumNamed = [...new Set([...(activeHaus === OHNE_HAUS ? [] : (roomsByHaus?.[activeHaus] ?? [])), ...raumInUse.filter(Boolean)])].sort(
@@ -375,7 +394,7 @@ export default function PoolInventory({
           </button>
         )}
       </div>
-      {availableHouses && (availableHouses.length > 1 || raumOptions.length > 0 || galerieHausId !== undefined) && (
+      {availableHouses && (availableHouses.length > 1 || raumOptions.length > 0 || galerieMoeglich) && (
         <div className="panel inv-toolbar">
           {activeHaus && availableHouses.length > 1 && (
             <select value={activeHaus} onChange={(e) => setActiveHaus(e.target.value)}>
@@ -386,18 +405,26 @@ export default function PoolInventory({
               ))}
             </select>
           )}
-          {galerieHausId !== undefined && groupId !== undefined && (
+          {galerieMoeglich && groupId !== undefined && (
             <>
-              <button type="button" className="small" onClick={() => setGalerieOffen(true)} title={`Bilder zu „${activeHaus}“ (Grundrisse, Fotos)`}>
+              <button
+                type="button"
+                className="small"
+                disabled={galerieBusy}
+                onClick={() => void oeffneGalerie()}
+                title={`Bilder zu „${activeHaus}“ (Grundrisse, Fotos)`}
+              >
                 Bilder
               </button>
-              <HouseGalleryDialog
-                open={galerieOffen}
-                onClose={() => setGalerieOffen(false)}
-                groupId={groupId}
-                houseId={galerieHausId}
-                houseName={activeHaus}
-              />
+              {galerie && (
+                <HouseGalleryDialog
+                  open
+                  onClose={() => setGalerie(null)}
+                  groupId={groupId}
+                  houseId={galerie.id}
+                  houseName={galerie.name}
+                />
+              )}
             </>
           )}
           {raumOptions.length > 0 && (
