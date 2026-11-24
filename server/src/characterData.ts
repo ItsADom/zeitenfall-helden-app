@@ -2056,7 +2056,7 @@ export function manageHouses(
 // Zeile in group_houses an (und liefert die vorhandene, wenn es sie schon gibt).
 // Nötig, weil die Galerie an der Zeilen-id hängt: ein nur getipptes Haus hat
 // keine. Idempotent und rein additiv, an den Gegenständen ändert sich nichts.
-export function ensureHouse(groupId: number, rawName: unknown): number | null {
+function ensureHouse(groupId: number, rawName: unknown): number | null {
   const name = String(rawName ?? '').trim().slice(0, MAX_HOUSE_LEN);
   if (!name) return null;
   const tx = db.transaction(() => {
@@ -2074,7 +2074,7 @@ export function ensureHouse(groupId: number, rawName: unknown): number | null {
 // die vorhandene id). Räume hängen am Haus-NAMEN, nicht an einer Haus-id; das
 // Haus selbst legt der Aufrufer bei Bedarf über ensureHouse an. Additiv und
 // idempotent, an den Gegenständen ändert sich nichts.
-export function ensureRoom(groupId: number, rawHaus: unknown, rawName: unknown): number | null {
+function ensureRoom(groupId: number, rawHaus: unknown, rawName: unknown): number | null {
   const haus = String(rawHaus ?? '').trim().slice(0, MAX_HOUSE_LEN);
   const name = String(rawName ?? '').trim().slice(0, MAX_HOUSE_LEN);
   if (!haus || !name) return null;

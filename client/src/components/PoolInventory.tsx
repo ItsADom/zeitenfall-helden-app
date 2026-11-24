@@ -66,7 +66,6 @@ export default function PoolInventory({
   categories,
   houses,
   houseIds,
-  onEnsureHouse,
   groupId,
   roomsByHaus,
   talents,
@@ -93,8 +92,6 @@ export default function PoolInventory({
   houses?: string[];
   /** Haus-Name -> group_houses.id: nur Häuser mit id haben eine Bilder-Galerie. */
   houseIds?: Record<string, number>;
-  /** Legt für ein nur an Gegenständen getipptes Haus die Zeile an und gibt die id zurück (Galerie braucht sie). */
-  onEnsureHouse?: (name: string) => Promise<number>;
   groupId?: number;
   roomsByHaus?: Record<string, string[]>;
   talents: TalentCatalogRow[];
@@ -119,7 +116,6 @@ export default function PoolInventory({
   const ro = useReadOnly();
   const byUid = new Map(items.map((it) => [it.uid, it]));
   const [galerie, setGalerie] = useState<{ id: number; name: string } | null>(null);
-  const [galerieBusy, setGalerieBusy] = useState(false);
   const [addContainerOpen, setAddContainerOpen] = useState(false);
   const [addLooseOpen, setAddLooseOpen] = useState(false);
   const [addItemFor, setAddItemFor] = useState<string | null>(null);
@@ -216,10 +212,11 @@ export default function PoolInventory({
   const OHNE_HAUS = ' ohne-haus';
   const [activeHausRaw, setActiveHaus] = usePersistedState<string>(`${storageKey}:activeHaus`, '');
   // Wählbare Häuser sind die verwaltete Liste VEREINIGT mit jedem Haus-Wert,
-  // der schon auf einem Item steht — dieselbe Regel wie catOptions für
-  // Kategorien: ein frisch auf ein Item
-  // getipptes, noch nicht verwaltetes Haus soll sofort umschaltbar sein,
-  // nicht erst nach einem Abstecher in „Häuser verwalten".
+  // der schon auf einem Item steht. Der Server legt zu jedem Haus an einem Item
+  // eine Zeile an, die Liste ist also im Ruhezustand vollständig. Die Vereinigung
+  // fängt das Fenster zwischen „Haus im Dialog neu benannt" und der Antwort des
+  // gedrosselten Speicherns ab (usePoolItems, ca. 1,2 s): ohne sie fiele das neue
+  // Item in dieser Zeit aus jeder Haus-Ansicht heraus.
   const namedHouses = houses
     ? [...new Set([...houses, ...items.map((it) => it.haus).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'de'))
     : undefined;
@@ -238,24 +235,9 @@ export default function PoolInventory({
   // Wie availableHouses: verwaltete Räume (roomsByHaus) VEREINIGT mit
   // tatsächlich benutzten (raeumeVon) — ein frisch angelegter, noch leerer
   // Raum soll sofort anwählbar sein, nicht erst, wenn ein Item darin liegt.
-  // Galerie nur für ein verwaltetes Haus (eines mit id), nie für „Ohne Haus" oder
-  // ein nur an Gegenständen getipptes.
-  const galerieMoeglich = !!availableHouses && activeHaus !== OHNE_HAUS && groupId !== undefined;
-  const oeffneGalerie = async () => {
-    let id = houseIds?.[activeHaus];
-    if (id === undefined) {
-      if (!onEnsureHouse) return;
-      setGalerieBusy(true);
-      try {
-        id = await onEnsureHouse(activeHaus);
-      } catch {
-        return;
-      } finally {
-        setGalerieBusy(false);
-      }
-    }
-    setGalerie({ id, name: activeHaus });
-  };
+  // Die Galerie hängt an der Zeilen-id des Hauses; „Ohne Haus" hat keine, und ein
+  // eben erst benanntes Haus bekommt sie mit der Antwort des Speicherns.
+  const galerieHausId = availableHouses && activeHaus !== OHNE_HAUS ? houseIds?.[activeHaus] : undefined;
   const raumHausKey = activeHaus === OHNE_HAUS ? '' : activeHaus;
   const raumInUse = availableHouses ? raeumeVon([...allLoose, ...allStorageConts], raumHausKey) : [];
   const raumNamed = [...new Set([...(activeHaus === OHNE_HAUS ? [] : (roomsByHaus?.[activeHaus] ?? [])), ...raumInUse.filter(Boolean)])].sort(
@@ -394,7 +376,7 @@ export default function PoolInventory({
           </button>
         )}
       </div>
-      {availableHouses && (availableHouses.length > 1 || raumOptions.length > 0 || galerieMoeglich) && (
+      {availableHouses && (availableHouses.length > 1 || raumOptions.length > 0 || galerieHausId !== undefined) && (
         <div className="panel inv-toolbar">
           {activeHaus && availableHouses.length > 1 && (
             <select value={activeHaus} onChange={(e) => setActiveHaus(e.target.value)}>
@@ -405,13 +387,12 @@ export default function PoolInventory({
               ))}
             </select>
           )}
-          {galerieMoeglich && groupId !== undefined && (
+          {galerieHausId !== undefined && groupId !== undefined && (
             <>
               <button
                 type="button"
                 className="small"
-                disabled={galerieBusy}
-                onClick={() => void oeffneGalerie()}
+                onClick={() => setGalerie({ id: galerieHausId, name: activeHaus })}
                 title={`Bilder zu „${activeHaus}“ (Grundrisse, Fotos)`}
               >
                 Bilder

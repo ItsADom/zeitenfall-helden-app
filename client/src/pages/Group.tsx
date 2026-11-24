@@ -412,14 +412,6 @@ export default function GroupPage() {
                   categories={poolCatOptions}
                   houses={data.houses}
                   houseIds={data.houseIds}
-                  onEnsureHouse={async (name) => {
-                    const r = await apiPost<{ id: number; houses: string[]; houseIds: Record<string, number> }>(
-                      `/api/groups/${groupId}/houses/ensure`,
-                      { name },
-                    );
-                    setData((d) => (d ? { ...d, houses: r.houses, houseIds: r.houseIds } : d));
-                    return r.id;
-                  }}
                   groupId={groupId}
                   roomsByHaus={data.roomsByHaus}
                   talents={catalogs.talents}
