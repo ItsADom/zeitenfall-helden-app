@@ -1607,7 +1607,14 @@ api.post('/groups/:id/items/ops', requireAuth, (req, res) => {
   if (!groupId) return;
   applyItemOpsForOwner('group', groupId, req.body, req.user!.isGm);
   const items = loadItemsForOwner('group', groupId);
-  res.json({ items: req.user!.isGm ? items : ohneVerborgeneItems(items) });
+  // Houses/Räume gleich mitliefern: ein beim Speichern neu angelegtes Haus oder
+  // Raum soll in den Listen des Clients stehen, ohne dass er neu laden muss.
+  res.json({
+    items: req.user!.isGm ? items : ohneVerborgeneItems(items),
+    houses: loadHouses(groupId),
+    houseIds: loadHouseIds(groupId),
+    roomsByHaus: loadRoomsForGroup(groupId),
+  });
 });
 
 api.put('/groups/:id/item-categories', requireAuth, (req, res) => {

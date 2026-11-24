@@ -1618,6 +1618,9 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
     }
   });
   tx();
+  // Ein im Dialog neu genanntes Haus/Raum bekommt hier seine Zeile (siehe
+  // registriereHaeuserUndRaeume), nachdem die Items gespeichert sind.
+  if (ownerType === 'group') registriereFuerGruppe(ownerId);
 }
 
 export function saveItemCategories(charId: number, raw: unknown): void {
@@ -2102,40 +2105,56 @@ export function ensureRoom(groupId: number, rawHaus: unknown, rawName: unknown):
  * verwalten".
  */
 export function haeuserNachziehen(): void {
+  const n = registriereHaeuserUndRaeume(null);
+  if (n.haeuser || n.raeume) console.log(`[haeuser] ${n.haeuser} Haus/Häuser und ${n.raeume} Raum/Räume aus Gegenständen registriert`);
+}
+
+/**
+ * Der gemeinsame Kern: registriert alle Häuser/Räume, die an Items der Gruppe
+ * (oder aller Gruppen bei `groupId === null`) stehen, aber noch keine Zeile
+ * haben. Beim Speichern von Gruppen-Items läuft er nur für DIESE Gruppe
+ * (applyItemOpsForOwner): so entsteht ein im Dialog neu benanntes Haus/Raum
+ * serverseitig, und kein Speichern verliert je ein Etikett. Bekannter Preis: ein
+ * veralteter Client, der ein soeben entferntes Haus noch nennt, legt es neu an.
+ */
+function registriereHaeuserUndRaeume(groupId: number | null): { haeuser: number; raeume: number } {
+  const nurGruppe = groupId === null ? '' : ' AND i.owner_id = ?';
+  const args = groupId === null ? [] : [groupId];
   const haeuser = db
     .prepare(
       `SELECT DISTINCT i.owner_id AS groupId, i.haus AS haus FROM char_items i
          JOIN groups g ON g.id = i.owner_id
-        WHERE i.owner_type = 'group' AND i.haus <> ''
+        WHERE i.owner_type = 'group' AND i.haus <> ''${nurGruppe}
         ORDER BY i.owner_id, i.haus`,
     )
-    .all() as { groupId: number; haus: string }[];
+    .all(...args) as { groupId: number; haus: string }[];
   const raeume = db
     .prepare(
       `SELECT DISTINCT i.owner_id AS groupId, i.haus AS haus, i.raum AS raum FROM char_items i
          JOIN groups g ON g.id = i.owner_id
-        WHERE i.owner_type = 'group' AND i.haus <> '' AND i.raum <> ''
+        WHERE i.owner_type = 'group' AND i.haus <> '' AND i.raum <> ''${nurGruppe}
         ORDER BY i.owner_id, i.haus, i.raum`,
     )
-    .all() as { groupId: number; haus: string; raum: string }[];
+    .all(...args) as { groupId: number; haus: string; raum: string }[];
   const hatHaus = db.prepare('SELECT 1 FROM group_houses WHERE group_id = ? AND name = ?');
   const hatRaum = db.prepare('SELECT 1 FROM group_rooms WHERE group_id = ? AND haus = ? AND name = ?');
   let neuHaeuser = 0;
   let neuRaeume = 0;
   const tx = db.transaction(() => {
     for (const h of haeuser) {
-      if (!hatHaus.get(h.groupId, h.haus.trim())) {
-        if (ensureHouse(h.groupId, h.haus) !== null) neuHaeuser++;
-      }
+      if (!hatHaus.get(h.groupId, h.haus.trim()) && ensureHouse(h.groupId, h.haus) !== null) neuHaeuser++;
     }
     for (const r of raeume) {
-      if (!hatRaum.get(r.groupId, r.haus.trim(), r.raum.trim())) {
-        if (ensureRoom(r.groupId, r.haus, r.raum) !== null) neuRaeume++;
-      }
+      if (!hatRaum.get(r.groupId, r.haus.trim(), r.raum.trim()) && ensureRoom(r.groupId, r.haus, r.raum) !== null) neuRaeume++;
     }
   });
   tx();
-  if (neuHaeuser || neuRaeume) console.log(`[haeuser] ${neuHaeuser} Haus/Häuser und ${neuRaeume} Raum/Räume aus Gegenständen registriert`);
+  return { haeuser: neuHaeuser, raeume: neuRaeume };
+}
+
+/** Nach dem Speichern von Gruppen-Items: fehlende Haus-/Raum-Zeilen dieser Gruppe anlegen. */
+function registriereFuerGruppe(groupId: number): void {
+  registriereHaeuserUndRaeume(groupId);
 }
 
 // Räume EINES Hauses verwalten — exakt wie manageItemCategoriesForOwner, nur

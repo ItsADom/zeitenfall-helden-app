@@ -11,7 +11,14 @@ import { apiPost } from '../api';
 // reusable for both the group pool and the GM pool.
 const FLUSH_DELAY_MS = 1200;
 
-export function usePoolItems(itemsOpsUrl: string, serverItems: Item[]) {
+export function usePoolItems(
+  itemsOpsUrl: string,
+  serverItems: Item[],
+  /** Bekommt die ganze Antwort des Ops-Endpunkts (z. B. die Haus-/Raum-Listen der Gruppe), nicht nur `items`. */
+  onResponse?: (res: Record<string, unknown>) => void,
+) {
+  const onResponseRef = useRef(onResponse);
+  onResponseRef.current = onResponse;
   const [items, setItemsState] = useState(serverItems);
   const baseline = useRef(serverItems);
   const timer = useRef<number | undefined>(undefined);
@@ -31,9 +38,10 @@ export function usePoolItems(itemsOpsUrl: string, serverItems: Item[]) {
       const ops = diffItems(baseline.current, next);
       dirty.current = false;
       if (ops.length === 0) return;
-      const res = await apiPost<{ items: Item[] }>(`${itemsOpsUrl}/ops`, ops);
+      const res = await apiPost<{ items: Item[] } & Record<string, unknown>>(`${itemsOpsUrl}/ops`, ops);
       baseline.current = res.items;
       setItemsState(res.items);
+      onResponseRef.current?.(res);
     },
     [itemsOpsUrl],
   );

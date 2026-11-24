@@ -176,6 +176,13 @@ export default function GroupPage() {
   const { items: itemPool, setItems: setItemPool, replace: replaceItemPool } = usePoolItems(
     `/api/groups/${groupId}/items`,
     data?.itemPool ?? NO_ITEMS,
+    // Ein beim Speichern neu angelegtes Haus/Raum steht in der Antwort.
+    (res) => {
+      const r = res as { houses?: string[]; houseIds?: Record<string, number>; roomsByHaus?: Record<string, string[]> };
+      if (r.houses && r.houseIds && r.roomsByHaus) {
+        setData((d) => (d ? { ...d, houses: r.houses!, houseIds: r.houseIds!, roomsByHaus: r.roomsByHaus! } : d));
+      }
+    },
   );
   const { pouch, setPouch } = useGroupPouch(`/api/groups/${groupId}/pouch`, data?.pouch ?? EMPTY_POUCH);
 
