@@ -2067,6 +2067,77 @@ export function ensureHouse(groupId: number, rawName: unknown): number | null {
   return tx();
 }
 
+// Legt für einen Raumnamen eines Hauses die Zeile in group_rooms an (oder liefert
+// die vorhandene id). Räume hängen am Haus-NAMEN, nicht an einer Haus-id; das
+// Haus selbst legt der Aufrufer bei Bedarf über ensureHouse an. Additiv und
+// idempotent, an den Gegenständen ändert sich nichts.
+export function ensureRoom(groupId: number, rawHaus: unknown, rawName: unknown): number | null {
+  const haus = String(rawHaus ?? '').trim().slice(0, MAX_HOUSE_LEN);
+  const name = String(rawName ?? '').trim().slice(0, MAX_HOUSE_LEN);
+  if (!haus || !name) return null;
+  const tx = db.transaction(() => {
+    const row = db
+      .prepare('SELECT id FROM group_rooms WHERE group_id = ? AND haus = ? AND name = ? ORDER BY id LIMIT 1')
+      .get(groupId, haus, name) as { id: number } | undefined;
+    if (row) return row.id;
+    const pos = (
+      db.prepare('SELECT COALESCE(MAX(pos), -1) + 1 AS n FROM group_rooms WHERE group_id = ? AND haus = ?').get(groupId, haus) as { n: number }
+    ).n;
+    return Number(db.prepare('INSERT INTO group_rooms (group_id, haus, pos, name) VALUES (?, ?, ?, ?)').run(groupId, haus, pos, name).lastInsertRowid);
+  });
+  return tx();
+}
+
+/**
+ * Registriert beim Start jedes Haus und jeden Raum, der an einem Gruppen-Item
+ * steht, aber noch keine Zeile in group_houses/group_rooms hat (bisher reiner
+ * Freitext). Danach gilt: jedes Haus an einem Item hat eine Zeile und damit eine
+ * stabile id (Galerie, Verwaltung).
+ *
+ * Läuft bei JEDEM Start und nicht hinter einem Versionszähler, wie
+ * namensraeumeNachziehen(): ein Rücksprung auf ältere Programmversion oder eine
+ * ältere Sicherung kann ungeführte Namen wieder einführen. Rein additiv, an den
+ * Gegenständen ändert sich nichts. Beinahe-Dubletten („taverne" / „Taverne")
+ * werden getrennte Häuser; zusammenführen geht über Umbenennen in „Häuser
+ * verwalten".
+ */
+export function haeuserNachziehen(): void {
+  const haeuser = db
+    .prepare(
+      `SELECT DISTINCT i.owner_id AS groupId, i.haus AS haus FROM char_items i
+         JOIN groups g ON g.id = i.owner_id
+        WHERE i.owner_type = 'group' AND i.haus <> ''
+        ORDER BY i.owner_id, i.haus`,
+    )
+    .all() as { groupId: number; haus: string }[];
+  const raeume = db
+    .prepare(
+      `SELECT DISTINCT i.owner_id AS groupId, i.haus AS haus, i.raum AS raum FROM char_items i
+         JOIN groups g ON g.id = i.owner_id
+        WHERE i.owner_type = 'group' AND i.haus <> '' AND i.raum <> ''
+        ORDER BY i.owner_id, i.haus, i.raum`,
+    )
+    .all() as { groupId: number; haus: string; raum: string }[];
+  const hatHaus = db.prepare('SELECT 1 FROM group_houses WHERE group_id = ? AND name = ?');
+  const hatRaum = db.prepare('SELECT 1 FROM group_rooms WHERE group_id = ? AND haus = ? AND name = ?');
+  let neuHaeuser = 0;
+  let neuRaeume = 0;
+  const tx = db.transaction(() => {
+    for (const h of haeuser) {
+      if (!hatHaus.get(h.groupId, h.haus.trim())) {
+        if (ensureHouse(h.groupId, h.haus) !== null) neuHaeuser++;
+      }
+    }
+    for (const r of raeume) {
+      if (!hatRaum.get(r.groupId, r.haus.trim(), r.raum.trim())) {
+        if (ensureRoom(r.groupId, r.haus, r.raum) !== null) neuRaeume++;
+      }
+    }
+  });
+  tx();
+  if (neuHaeuser || neuRaeume) console.log(`[haeuser] ${neuHaeuser} Haus/Häuser und ${neuRaeume} Raum/Räume aus Gegenständen registriert`);
+}
+
 // Räume EINES Hauses verwalten — exakt wie manageItemCategoriesForOwner, nur
 // zusätzlich auf `haus` gefiltert (sowohl bei group_rooms als auch beim
 // char_items-Kaskade-UPDATE).
