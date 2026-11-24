@@ -18,23 +18,12 @@ concept worked out (and sign-off) before building. Do not assume a sketch to be 
 
 ## User feedback
 
-- [ready] **Image gallery for houses** (user feedback, concept agreed
-  2026-09-03). Multiple images per house (floor plans, reference photos), not
-  just one — reuses the existing generic `assets` table
-  (`server/src/assets/store.ts`), which already supports several images per
-  owner via `pos` (exactly a gallery) and is the same mechanism the wiki and
-  portraits use. **New:** `OwnerTyp` value `'house'` (`store.ts:22`),
-  `owner_id = group_houses.id` (that row already has a stable id —
-  the `haus`/`raum` strings on `Item` stay untouched,
-  this hangs off the suggestion-list row instead). No `gm_only` restriction:
-  everyone uploads/sees/deletes, matching the flat, no-GM-gatekeeping
-  permission model houses already have. Delete: call `loescheAssetsFuer
-  ('house', id)` when a `group_houses` row is deleted or renamed away (same
-  "any new delete path must call this by hand" rule as every other owner
-  type, CLAUDE.md). UI: a small, unobtrusive icon button next to each house's
-  header in `PoolInventory.tsx`'s house/room view, opening a gallery dialog
-  (upload/view/delete) — reuse the wiki's upload flow (`skaliereBild`
-  client-side resize, `Bilder.tsx` as the pattern to copy), not a new one.
+- [sketch] **Send-to-table follow-ups** (the feature itself is shipped, as a copy
+  into the active scene's board assets): open the VTT's "Pixel pro Feld"
+  alignment dialog right after sending (floor plans usually need it), and the
+  reverse direction (table image into a house gallery). Not tested with a real
+  non-GM account (the `perm_images` gate is the same `canEditBoardImages` as the
+  table's own upload).
 
 Inbox for raw feedback as it comes in. Drop new points here; they get refined and
 sorted into the priority sections above in a later pass. (Empty = all caught up.)
@@ -132,6 +121,12 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
 - [sketch] **CSS tidy-up (second round)**: popups, chips, badges, buttons,
   search fields, tokens (colors, radii, z-index) are unified; what is left is
   optional:
+   - possible split of `styles.css` (7.4k lines, fine for now, no runtime gain
+     since Vite bundles it into one file): move the dice chat/feed block
+     (~1,200 lines) to `dice.css` and the VTT block incl. the color picker
+     (~1,000 lines) to `vtt.css`, imported in `main.tsx` in their original
+     order so the cascade stays identical (verify with a computed-style diff);
+     fix the stale "4336 lines" comments in `main.tsx`/`wiki.css` at the same time
    - the feed, dice dock and VTT blocks were read rule by rule (see git log);
      the VTT context menu was only tested with injected markup, not on a real token
    - checked and deliberately left alone: `gm-chip` vs `wpn-chip` (the weapon
@@ -156,16 +151,6 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   this is polish). Target range is about 960px (half of a 1080p screen) up to 4K;
   `main` stays capped at 2200px and centred, no scaling on big screens (decided).
   The clipping/overflow fixes and the burger top bar are in; what is left:
-  - Never tried on a real phone or with touch input (checked only in a desktop
-    browser at 386px to 3840px; the developer confirmed the half-screen notebook
-    view looks good). Touch-specific work to verify there: flyouts built on
-    `useHoverFlyout` open by tap (the browser emulates hover) and close on
-    `pointerdown`; the probe roll buttons get touch-size targets under `pointer:
-    coarse`; finger input on the VTT (pan, token drag, token editor, toolbar and
-    picker flyouts); the burger menu. The pending badge on "Kataloge & Nutzer" was
-    never seen in the burger panel (no open requests when tested).
-  - Sheet header still sticks between 701px and 1100px (about 100-140px pinned);
-    decide whether it should un-stick up to 1100px like the tab bar scrolls.
   - Text and spacing in the stylesheets are now rem-based (rule: CLAUDE.md,
     "CSS units & responsiveness"); what is deliberately still px: touch minimums,
     the 16px coarse-pointer input size, the 3px tab drop marker, `main`'s 2200px
@@ -183,6 +168,7 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
     Verwaltung > Benutzer role column is cut off (the table scrolls, so it is
     reachable), and the floating "Bemalen" tool chip slightly overlaps the right
     edge of an open VTT picker.
+  - Splitting `styles.css` (about 7,700 lines) into smaller files.
 - [sketch] **Look-up lists** (needs GM data; none yet): e.g. which attributes can be raised
   per weapon level / per spell level. Separate from the catalogues — a different
   kind of list.
