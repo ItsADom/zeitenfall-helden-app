@@ -227,6 +227,13 @@ export const CHANGELOG: ChangelogEntry[] = [
           'In der Großansicht legt „Auf den Tisch legen“ eine Kopie des Bildes auf die aktuelle Szene des Virtuellen Tisches, wo es sich wie jedes andere Tischbild verschieben und skalieren lässt. Wer Bilder auf dem Tisch ablegen darf, richtet sich nach den Tisch-Rechten. Die Spielleitung kann das Bild verborgen ablegen.',
         ],
       },
+      {
+        title: 'Häuser und Räume bei Gegenständen',
+        changed: [
+          'Haus und Raum eines Gegenstands im Gruppeninventar werden jetzt aus einer Liste gewählt statt frei getippt. Über „+ Neues Haus…“ und „+ Neuer Raum…“ lassen sich neue Einträge direkt im Dialog anlegen. Ein getippter Name, der einem vorhandenen bis auf Groß- und Kleinschreibung gleicht, wird auf den vorhandenen gesetzt.',
+          'Bisher nur an Gegenständen getippte Häuser und Räume erscheinen automatisch auch unter „Häuser verwalten“.',
+        ],
+      },
     ],
   },
   {

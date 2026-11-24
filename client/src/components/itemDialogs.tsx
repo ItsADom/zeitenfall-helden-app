@@ -7,6 +7,7 @@ import type { SpecialEnergyCatalogRow, TalentCatalogRow } from './charSheet';
 import { AlwaysEditable } from './displayMode';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
+import { HausRaumFelder } from './HausRaumFelder';
 import { NumInput, TextInput } from './inputs';
 
 // --- Shared inventories: cross-owner move target picker ---
@@ -593,8 +594,6 @@ export function AddItemDialog({
   onMove?: (target: MoveTarget) => void;
 }) {
   const kategorieListId = useId();
-  const hausListId = useId();
-  const raumListId = useId();
   const [mode, setMode] = useState(initialMode);
   const [name, setName] = useState('');
   const [kategorie, setKategorie] = useState('');
@@ -1015,39 +1014,7 @@ export function AddItemDialog({
               </div>
             )}
 
-            {houses && (
-              <div className="dlg-row2">
-                <label className="dlg-field">
-                  Haus
-                  <input
-                    value={haus}
-                    onChange={(e) => setHaus(e.target.value)}
-                    placeholder="— ohne Haus —"
-                    list={hausListId}
-                  />
-                  <datalist id={hausListId}>
-                    {houses.map((h) => (
-                      <option key={h} value={h} />
-                    ))}
-                  </datalist>
-                </label>
-                <label className="dlg-field">
-                  Raum
-                  <input
-                    value={raum}
-                    onChange={(e) => setRaum(e.target.value)}
-                    disabled={!haus}
-                    placeholder={haus ? '— ohne Raum —' : '— erst ein Haus wählen —'}
-                    list={raumListId}
-                  />
-                  <datalist id={raumListId}>
-                    {(roomsByHaus?.[haus] ?? []).map((r) => (
-                      <option key={r} value={r} />
-                    ))}
-                  </datalist>
-                </label>
-              </div>
-            )}
+            {houses && <HausRaumFelder houses={houses} roomsByHaus={roomsByHaus} haus={haus} raum={raum} onChange={(h, r) => (setHaus(h), setRaum(r))} />}
 
             <label className="dlg-checkbox-row">
               <input type="checkbox" checked={hatLadungen} onChange={(e) => setLadungTracked(e.target.checked)} />
@@ -1197,8 +1164,6 @@ export function AddContainerDialog({
   initialRaum?: string;
   onAdd: (fields: Partial<Item>) => void;
 }) {
-  const hausListId = useId();
-  const raumListId = useId();
   const [name, setName] = useState('');
   const [haus, setHaus] = useState('');
   const [raum, setRaum] = useState('');
@@ -1284,39 +1249,7 @@ export function AddContainerDialog({
         />
       </label>
 
-      {houses && (
-        <div className="dlg-row2">
-          <label className="dlg-field">
-            Haus
-            <input
-              value={haus}
-              onChange={(e) => setHaus(e.target.value)}
-              placeholder="— ohne Haus —"
-              list={hausListId}
-            />
-            <datalist id={hausListId}>
-              {houses.map((h) => (
-                <option key={h} value={h} />
-              ))}
-            </datalist>
-          </label>
-          <label className="dlg-field">
-            Raum
-            <input
-              value={raum}
-              onChange={(e) => setRaum(e.target.value)}
-              disabled={!haus}
-              placeholder={haus ? '— ohne Raum —' : '— erst ein Haus wählen —'}
-              list={raumListId}
-            />
-            <datalist id={raumListId}>
-              {(roomsByHaus?.[haus] ?? []).map((r) => (
-                <option key={r} value={r} />
-              ))}
-            </datalist>
-          </label>
-        </div>
-      )}
+      {houses && <HausRaumFelder houses={houses} roomsByHaus={roomsByHaus} haus={haus} raum={raum} onChange={(h, r) => (setHaus(h), setRaum(r))} />}
 
       <div className="dlg-row2">
         <label className="dlg-field">
