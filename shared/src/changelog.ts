@@ -222,11 +222,9 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         title: 'Bildergalerie für Häuser',
         added: [
-          'Jedes Haus im Gruppeninventar hat eine eigene Bildergalerie (Knopf „Bilder“ neben der Hausauswahl), etwa für Grundrisse und Referenzfotos. Hochladen, ansehen, umbenennen und löschen können alle Gruppenmitglieder. Die Galerie gibt es für jedes Haus, auch für solche, die bisher nur an Gegenständen eingetragen waren.',
-          'Ein Klick auf ein Bild öffnet die Großansicht mit Vor- und Zurück-Wechsel (Pfeiltasten oder Knöpfe), Zoom (Mausrad, Fingergeste oder Knöpfe) und Verschieben. Kleine Bilder werden dabei nicht über ihre Originalgröße hinaus gestreckt.',
-        ],
-        changed: [
-          'Häuser behalten beim Umbenennen und Umsortieren ihre Bilder. Wird ein Haus entfernt, verschwinden auch seine Bilder.',
+          'Jedes Haus im Gruppeninventar hat eine eigene Bildergalerie, etwa für Grundrisse und Referenzfotos. Hochladen, ansehen, umbenennen und löschen können alle Gruppenmitglieder.',
+          'Ein Klick auf ein Bild öffnet die Großansicht mit Vor- und Zurück-Wechsel (Pfeiltasten oder Knöpfe), Zoom (Mausrad, Fingergeste oder Knöpfe) und Verschieben.',
+          'In der Großansicht legt „Auf den Tisch legen“ eine Kopie des Bildes auf die aktuelle Szene des Virtuellen Tisches, wo es sich wie jedes andere Tischbild verschieben und skalieren lässt. Wer Bilder auf dem Tisch ablegen darf, richtet sich nach den Tisch-Rechten. Die Spielleitung kann das Bild verborgen ablegen.',
         ],
       },
     ],

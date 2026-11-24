@@ -423,6 +423,7 @@ export default function PoolInventory({
                   groupId={groupId}
                   houseId={galerie.id}
                   houseName={galerie.name}
+                  isGm={isGm}
                 />
               )}
             </>

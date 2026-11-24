@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiDelete, apiGet, apiPut } from '../api';
+import { Link } from 'react-router-dom';
+import { apiDelete, apiGet, apiPost, apiPut } from '../api';
 import { skaliereBild } from '../wiki/bildUpload';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
@@ -38,12 +39,14 @@ export function HouseGalleryDialog({
   groupId,
   houseId,
   houseName,
+  isGm = false,
 }: {
   open: boolean;
   onClose: () => void;
   groupId: number;
   houseId: number;
   houseName: string;
+  isGm?: boolean;
 }) {
   const ro = useReadOnly();
   const [bilder, setBilder] = useState<HausBild[]>([]);
@@ -53,6 +56,10 @@ export function HouseGalleryDialog({
   const [gross, setGross] = useState<number | null>(null);
   // Welches Bild gerade umbenannt wird (Slug) und der Entwurf des neuen Namens.
   const [benenne, setBenenne] = useState<{ slug: string; text: string } | null>(null);
+  // Auf den Tisch legen: Zustand je Bild-Slug, damit ein Wechsel im Lightbox den Hinweis nicht mitnimmt.
+  const [tischBusy, setTischBusy] = useState(false);
+  const [tischHinweis, setTischHinweis] = useState<{ slug: string; text: string; fehler: boolean; link?: boolean } | null>(null);
+  const [tischVerborgen, setTischVerborgen] = useState(false);
   const dateiRef = useRef<HTMLInputElement>(null);
   const basis = `/api/groups/${groupId}/houses/${houseId}/images`;
 
@@ -122,6 +129,19 @@ export function HouseGalleryDialog({
       await laden();
     } catch {
       setFehler('Das Bild konnte nicht umbenannt werden.');
+    }
+  };
+
+  const aufDenTisch = async (b: HausBild) => {
+    setTischBusy(true);
+    setTischHinweis(null);
+    try {
+      await apiPost(`${basis}/${encodeURIComponent(b.slug)}/to-table`, { hidden: isGm && tischVerborgen });
+      setTischHinweis({ slug: b.slug, text: isGm && tischVerborgen ? 'Verborgen auf den Tisch gelegt' : 'Auf den Tisch gelegt', fehler: false, link: true });
+    } catch (e) {
+      setTischHinweis({ slug: b.slug, text: e instanceof Error ? e.message : 'Fehlgeschlagen', fehler: true });
+    } finally {
+      setTischBusy(false);
     }
   };
 
@@ -214,6 +234,35 @@ export function HouseGalleryDialog({
           index={Math.min(gross, lightboxBilder.length - 1)}
           onIndex={setGross}
           onClose={() => setGross(null)}
+          aktionen={(i) => {
+            const b = bilder[i];
+            if (!b || ro) return null;
+            const hinweis = tischHinweis?.slug === b.slug ? tischHinweis : null;
+            return (
+              <>
+                {hinweis && (
+                  <span className={`img-lightbox-hinweis${hinweis.fehler ? ' img-lightbox-hinweis--fehler' : ''}`}>
+                    {hinweis.text}
+                    {hinweis.link && (
+                      <>
+                        {' '}
+                        <Link to={`/gruppe/${groupId}/tisch`}>Zum Tisch</Link>
+                      </>
+                    )}
+                  </span>
+                )}
+                {isGm && (
+                  <label className="img-lightbox-verborgen" title="Nur die Spielleitung sieht das Bild, bis es aufgedeckt wird">
+                    <input type="checkbox" checked={tischVerborgen} onChange={(e) => setTischVerborgen(e.target.checked)} />
+                    verborgen
+                  </label>
+                )}
+                <button type="button" className="small" disabled={tischBusy} onClick={() => void aufDenTisch(b)}>
+                  Auf den Tisch legen
+                </button>
+              </>
+            );
+          }}
         />
       )}
     </>

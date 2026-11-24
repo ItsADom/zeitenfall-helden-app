@@ -87,6 +87,7 @@
   right: 0;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   background: linear-gradient(rgba(20, 16, 10, 0.7), transparent);
@@ -103,6 +104,24 @@
 .img-lightbox-count {
   color: rgba(255, 255, 255, 0.75);
   font-size: 0.8125rem;
+}
+.img-lightbox-hinweis {
+  font-size: 0.8125rem;
+  color: rgba(255, 255, 255, 0.9);
+}
+.img-lightbox-hinweis a {
+  color: inherit;
+  text-decoration: underline;
+}
+.img-lightbox-hinweis--fehler {
+  color: #ffb4a8;
+}
+.img-lightbox-verborgen {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
 }
 .img-lightbox-nav {
   position: absolute;

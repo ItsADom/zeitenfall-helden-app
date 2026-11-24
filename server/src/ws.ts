@@ -494,6 +494,15 @@ function broadcast(groupId: number, entry: FeedEntry, type: 'feed.append' | 'fee
   }
 }
 
+/**
+ * A board image created over REST (house gallery -> table) instead of the
+ * board.image.create message: same per-viewer redaction, so a GM-hidden image
+ * reaches only the GM's socket.
+ */
+export function broadcastBoardImageCreated(groupId: number, image: BoardImageRow): void {
+  broadcastBuilt(groupId, (v) => (redactImages([image], v).length > 0 ? { type: 'board.image.created', image: toWireImage(image) } : null));
+}
+
 export function broadcastToGroup(groupId: number, entry: FeedEntry): void {
   broadcast(groupId, entry, 'feed.append');
 }

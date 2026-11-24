@@ -32,11 +32,14 @@ export function ImageLightbox({
   index,
   onIndex,
   onClose,
+  aktionen,
 }: {
   bilder: LightboxBild[];
   index: number;
   onIndex: (i: number) => void;
   onClose: () => void;
+  /** Zusätzliche Knöpfe/Hinweise in der Kopfleiste (z. B. „Auf den Tisch legen“), bezogen auf das gezeigte Bild. */
+  aktionen?: (index: number) => React.ReactNode;
 }) {
   const bild = bilder[index];
   const stageRef = useRef<HTMLDivElement>(null);
@@ -231,6 +234,7 @@ export function ImageLightbox({
       </div>
       <div className="img-lightbox-bar img-lightbox-ctl">
         <span className="img-lightbox-title">{bild.label}</span>
+        {aktionen?.(index)}
         {mehrere && (
           <span className="img-lightbox-count muted">
             {index + 1} / {bilder.length}

@@ -50,9 +50,9 @@ import {
 } from './sheets.js';
 import { isSheetDomain } from 'shared';
 import { canEditImages as canEditBoardImages } from './boardAccess.js';
-import { getBoard, getImageByAssetSlug, getOrCreateBoard, listBoardsForGroup, loadBoardSnapshot, loadRoundTrackers, redactSnapshotForViewer } from './board.js';
+import { createImage as createBoardImage, getBoard, getImageByAssetSlug, getOrCreateBoard, updateImage as updateBoardImage, listBoardsForGroup, loadBoardSnapshot, loadRoundTrackers, redactSnapshotForViewer } from './board.js';
 import { listFavoriteProbes, listRollableProbes } from './diceSource.js';
-import { broadcastWartung, pushSchicksalspunkte, pushWoundsBoardSync } from './ws.js';
+import { broadcastBoardImageCreated, broadcastWartung, pushSchicksalspunkte, pushWoundsBoardSync } from './ws.js';
 import { BOOT_ID, deployLaeuft, deployVerfuegbar, leseDeployStatus, stossDeployAn } from './deploy.js';
 import {
   MAX_TABLE_COLUMNS,
@@ -1705,6 +1705,63 @@ api.get('/groups/:id/houses/:hid/images/:slug', requireAuth, (req, res) => {
   // Ein Bild ändert sich nie unter derselben Adresse — der Slug ist einmalig.
   res.setHeader('Cache-Control', 'private, max-age=86400');
   res.send(asset.data);
+});
+
+// Haus-Bild auf den Tisch legen: KOPIERT die Bytes in ein neues 'board'-Asset
+// der aktiven Szene (statt zu verlinken), damit die Besitzregeln des Tisches
+// unverändert bleiben: ein Szenenlöschen räumt seine Bilder weg, das Entfernen
+// eines Tischbilds löscht nur die Kopie, die Galerie bleibt unberührt. Dieselbe
+// Berechtigung wie der Upload am Tisch (perm_images). Landet in der Mitte der
+// Szene, 4 Felder lange Kante (wie DEFAULT_IMAGE_LONG_EDGE_CELLS im Client);
+// die SL darf es verborgen ablegen.
+const TISCH_BILD_LANGE_KANTE = 4;
+api.post('/groups/:id/houses/:hid/images/:slug/to-table', requireAuth, (req, res) => {
+  const h = hausDerGruppe(req, res);
+  if (!h) return;
+  const user = req.user!;
+  const asset = ladeAsset(String(req.params.slug));
+  if (!asset || asset.ownerType !== 'house' || asset.ownerId !== h.houseId) {
+    res.status(404).json({ error: 'Bild nicht gefunden' });
+    return;
+  }
+  const board = getOrCreateBoard(h.groupId);
+  if (!canEditBoardImages(board, { userId: user.id, isGm: user.isGm }, h.groupId)) {
+    res.status(403).json({ error: 'Keine Berechtigung, Bilder auf den Tisch zu legen' });
+    return;
+  }
+  const info = assetsFuer('house', h.houseId).find((a) => a.slug === String(req.params.slug));
+  const slug = legeAssetAn({
+    ownerType: 'board',
+    ownerId: board.id,
+    titel: info?.titel ?? 'Bild',
+    mime: asset.mime,
+    data: asset.data,
+    uploaderUserId: user.id,
+    uploaderName: user.displayName,
+  });
+  if (!slug) {
+    res.status(503).json({ error: 'Die Bilddatenbank ist nicht verfügbar' });
+    return;
+  }
+  const breite = info?.breite ?? 0;
+  const hoehe = info?.hoehe ?? 0;
+  const scale = TISCH_BILD_LANGE_KANTE / Math.max(breite, hoehe, 1);
+  const w = breite > 0 ? breite * scale : TISCH_BILD_LANGE_KANTE;
+  const hh = hoehe > 0 ? hoehe * scale : TISCH_BILD_LANGE_KANTE;
+  let image = createBoardImage(board.id, {
+    assetSlug: slug,
+    modus: 'objekt',
+    x: board.cols / 2 - w / 2,
+    y: board.rows / 2 - hh / 2,
+    w,
+    h: hh,
+    rotation: 0,
+    opacity: 1,
+  });
+  // Nur die SL darf verborgen ablegen (wie am Tisch selbst).
+  if (user.isGm && (req.body ?? {}).hidden === true) image = updateBoardImage(image.id, { hidden: true }) ?? image;
+  broadcastBoardImageCreated(h.groupId, image);
+  res.json({ ok: true, imageId: image.id, hidden: image.hidden });
 });
 
 // Umbenennen: nur die Beschriftung, der Slug (die Adresse) bleibt.
