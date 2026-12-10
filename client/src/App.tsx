@@ -312,6 +312,7 @@ export default function App() {
               vor dem Auffang-* darunter. */}
           <Route path="/wiki/*" element={<WikiRoutes />} />
           <Route path="/karte" element={<WeltkartePage />} />
+          <Route path="/karte/:id" element={<WeltkartePage />} />
           <Route path="/changelog" element={<ChangelogPage />} />
           <Route path="*" element={<Navigate to="/charaktere" />} />
         </Routes>

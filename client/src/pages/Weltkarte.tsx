@@ -6,7 +6,8 @@
 // previews a group read-only. The server filters by that, so this page never
 // holds anything the viewer may not see.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EINTRAG_KATEGORIEN, ORT_TYPEN } from 'shared';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { darfEntwurfSetzen, darfKarteBearbeiten, EINTRAG_KATEGORIEN, massstabStufe, ORT_TYPEN } from 'shared';
 import { streckeInPx } from 'shared';
 import type { KartenOrt, OrtTyp } from 'shared';
 import { useAuth } from '../App';
@@ -14,7 +15,7 @@ import type { Ansicht, KarteInfo, KartenGruppe } from '../weltkarte/api';
 import { aendereKarte, aendereOrt, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn } from '../weltkarte/api';
 import { farbeVon, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
 import { Detail } from '../weltkarte/Detail';
-import { KartenbildDialog, MassstabDialog, OrtDialog } from '../weltkarte/Dialoge';
+import { KartenbildDialog, MassstabDialog, NameDialog, OrtDialog } from '../weltkarte/Dialoge';
 import { Glyphe } from '../weltkarte/glyphen';
 import type { KarteHandle, Linie, Punkt } from '../weltkarte/Karte';
 import { Karte } from '../weltkarte/Karte';
@@ -41,12 +42,13 @@ function schreib(k: string, v: string): void {
 
 type Werkzeug = null | 'ort' | 'verschieben' | 'route' | 'massstab';
 
-/** Round lengths the scale bar may show, in km. */
-const MASSSTAB_STUFEN = [1, 2, 5, 10, 20, 50, 100, 200, 250, 500, 1000, 2000];
-
 export default function Weltkarte() {
   const { user } = useAuth();
   const istGm = user.isGm;
+  // /karte = the world map, /karte/:id = any map (phase 2: maps of places).
+  const { id: idParam } = useParams();
+  const navigate = useNavigate();
+  const karteIdAusUrl = idParam && /^\d+$/.test(idParam) ? Number(idParam) : null;
 
   const [gruppen, setGruppen] = useState<KartenGruppe[] | null>(null);
   const [karten, setKarten] = useState<KarteInfo[] | null>(null);
@@ -69,6 +71,7 @@ export default function Weltkarte() {
   const [zoom, setZoom] = useState(0);
   const [neuerOrt, setNeuerOrt] = useState<Punkt | null>(null);
   const [bildDialog, setBildDialog] = useState<null | 'neu' | 'ersetzen'>(null);
+  const [umbenennen, setUmbenennen] = useState(false);
   const [fehler, setFehler] = useState('');
   const [leisteZu, setLeisteZu] = useState(() => schmal() || lies(SPEICHER.leisteZu) === '1');
   const [filterZu, setFilterZu] = useState(() => lies(SPEICHER.filterZu) === '1');
@@ -121,7 +124,10 @@ export default function Weltkarte() {
     };
   }, [ansicht]);
 
-  const karte = karten?.find((k) => k.ortId === null) ?? null; // the top-level world map
+  const weltkarte = karten?.find((k) => k.ortId === null) ?? null;
+  // A map named in the URL that this view can't see stays null: the server
+  // never listed it, so there is nothing to show (and nothing was sent).
+  const karte = idParam === undefined ? weltkarte : (karten?.find((k) => k.id === karteIdAusUrl) ?? null);
   const schluessel = karte && ansicht !== undefined ? `${karte.id}:${ansicht}` : null;
   const orte = geladen && geladen.schluessel === schluessel ? geladen.orte : null;
   const gmGesamt = istGm && ansicht === null;
@@ -166,6 +172,19 @@ export default function Weltkarte() {
     kartenNeu().catch(() => undefined);
   }, [nachladen, kartenNeu]);
   useLive(karteId, ansicht, live);
+
+  // Another map: selection, tools and drawn lines belong to the old one.
+  // The map list is refetched too: live pings only reach the map on screen,
+  // so changes to maps elsewhere (a group adding one) arrive here.
+  useEffect(() => {
+    setGewaehlt(null);
+    setWerkzeugRoh(null);
+    setEtappen([]);
+    setMesspunkte([]);
+    setFehler('');
+    if (karteId !== null) kartenNeu().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on a map change
+  }, [karteId]);
 
   const ansichtWaehlen = (wert: string) => {
     const a: Ansicht = wert === 'alle' ? null : Number(wert);
@@ -297,6 +316,32 @@ export default function Weltkarte() {
       </div>
     );
   }
+  if (!karte && idParam !== undefined) {
+    return (
+      <div className="wk-seite">
+        <div className="wk-hinweisseite">
+          <h1>Karte nicht gefunden</h1>
+          <p>Diese Karte gibt es nicht, oder sie ist in dieser Ansicht nicht sichtbar.</p>
+          {gruppen.length > 0 && (
+            <label className="wk-ansicht">
+              <span className="wk-etikett">{istGm ? 'Ansicht' : 'Ansicht als Gruppe'}</span>
+              <select value={ansicht === null ? 'alle' : String(ansicht ?? '')} onChange={(e) => ansichtWaehlen(e.target.value)}>
+                {istGm && <option value="alle">Spielleitung: alles</option>}
+                {gruppen.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {istGm ? `Vorschau: ${g.name}` : g.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <p>
+            <Link to="/karte">Zur Weltkarte</Link>
+          </p>
+        </div>
+      </div>
+    );
+  }
   if (!karte) {
     return (
       <div className="wk-seite">
@@ -317,7 +362,7 @@ export default function Weltkarte() {
           onAbbrechen={() => setBildDialog(null)}
           onHochladen={async ({ name, datei }) => {
             const k = await legeKarteAn(name);
-            await ladeKartenbildHoch(k.id, datei);
+            await ladeKartenbildHoch(k.id, null, datei);
             await kartenNeu();
             setBildDialog(null);
           }}
@@ -327,6 +372,17 @@ export default function Weltkarte() {
   }
 
   const klassen = herkunftKlassen(gmGesamt, gruppen, ansicht ?? null);
+  const betrachter = { istGm, gruppeId: ansicht ?? null };
+  const darfBearbeiten = darfKarteBearbeiten(karte, betrachter);
+  const bildKarte = karte.art === 'bild';
+  const unterkarte = karte.ortId !== null;
+  // Breadcrumb: up the chain of parent maps, as far as this view's list goes.
+  const pfad: typeof karten = [];
+  for (let k: typeof karte | undefined = karte; k && pfad.length < 32; k = karten.find((x) => x.id === k!.elternId)) {
+    pfad.unshift(k);
+    if (k.elternId === null) break;
+  }
+  const kartenAmOrt = (ortId: number) => karten.filter((k) => k.ortId === ortId);
   const alleOrte = orte ?? [];
   const sichtbareEintraege = alleOrte.flatMap((o) => o.eintraege);
   const hinweis =
@@ -344,14 +400,8 @@ export default function Weltkarte() {
               : 'Auf die Karte klicken: Ende der Strecke.'
             : '';
 
-  // Scale bar: a round length about 7.5rem wide at the current zoom.
-  let massstab: { km: number; breite: number } | null = null;
-  if (karte.kmProPx) {
-    const kmProBildschirmPx = karte.kmProPx / Math.pow(2, zoom);
-    const ziel = 7.5 * 16 * kmProBildschirmPx;
-    const km = MASSSTAB_STUFEN.find((v) => v >= ziel * 0.6) ?? MASSSTAB_STUFEN[MASSSTAB_STUFEN.length - 1];
-    massstab = { km, breite: km / kmProBildschirmPx };
-  }
+  // Scale bar: a round length about 7.5rem wide at the current zoom, in m or km.
+  const massstab = karte.kmProPx ? massstabStufe(karte.kmProPx / Math.pow(2, zoom), 7.5 * 16) : null;
 
   const chipZeile = (
     menge: Set<string>,
@@ -427,21 +477,30 @@ export default function Weltkarte() {
             >
               🧭 Reiseroute
             </button>
-            {gmGesamt && (
+            {darfBearbeiten && (
               <>
                 <span className="wk-trenner" />
-                <button
-                  type="button"
-                  className={werkzeug === 'massstab' ? 'wk-an' : ''}
-                  aria-pressed={werkzeug === 'massstab'}
-                  title="Maßstab festlegen (Spielleitung)"
-                  onClick={() => setWerkzeug(werkzeug === 'massstab' ? null : 'massstab')}
-                >
-                  📏 Maßstab
-                </button>
-                <button type="button" title="Kartenbild ersetzen (Spielleitung)" onClick={() => setBildDialog('ersetzen')}>
-                  🖼 Kartenbild
-                </button>
+                {bildKarte && (
+                  <>
+                    <button
+                      type="button"
+                      className={werkzeug === 'massstab' ? 'wk-an' : ''}
+                      aria-pressed={werkzeug === 'massstab'}
+                      title="Maßstab festlegen"
+                      onClick={() => setWerkzeug(werkzeug === 'massstab' ? null : 'massstab')}
+                    >
+                      📏 Maßstab
+                    </button>
+                    <button type="button" title="Kartenbild ersetzen" onClick={() => setBildDialog('ersetzen')}>
+                      🖼 Kartenbild
+                    </button>
+                  </>
+                )}
+                {unterkarte && (
+                  <button type="button" title="Karte umbenennen" onClick={() => setUmbenennen(true)}>
+                    ✏ Umbenennen
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -450,6 +509,16 @@ export default function Weltkarte() {
 
         <aside ref={leisteRef} className="wk-leiste" aria-label="Orte und Filter">
           <div className="wk-leiste-kopf">
+            {pfad.length > 1 && (
+              <nav className="wk-pfad" aria-label="Kartenpfad">
+                {pfad.slice(0, -1).map((k) => (
+                  <span key={k.id}>
+                    <Link to={k.ortId === null ? '/karte' : `/karte/${k.id}`}>{k.name}</Link>
+                    <span aria-hidden="true"> › </span>
+                  </span>
+                ))}
+              </nav>
+            )}
             <div className="wk-leiste-titel">
               <h1>{karte.name}</h1>
               <button
@@ -462,6 +531,7 @@ export default function Weltkarte() {
                 «
               </button>
             </div>
+            {unterkarte && karte.ortName && <div className="wk-unterzeile">Karte zu „{karte.ortName}“</div>}
             <label className="wk-ansicht">
               <span className="wk-etikett">{istGm ? 'Ansicht' : 'Ansicht als Gruppe'}</span>
               <select value={ansicht === null ? 'alle' : String(ansicht ?? '')} onChange={(e) => ansichtWaehlen(e.target.value)}>
@@ -475,6 +545,27 @@ export default function Weltkarte() {
             </label>
             {vorschau && (
               <div className="wk-vorschau-hinweis">Vorschau: so sieht diese Gruppe die Karte. Geheimes ist ausgeblendet.</div>
+            )}
+            {karte.entwurf && (
+              <div className="wk-vorschau-hinweis">
+                Entwurf: nur für die Spielleitung sichtbar.
+                {darfEntwurfSetzen(karte, betrachter) && (
+                  <button
+                    type="button"
+                    className="wk-linkknopf"
+                    onClick={async () => {
+                      try {
+                        await aendereKarte(karte.id, null, { entwurf: false });
+                        await kartenNeu();
+                      } catch (e) {
+                        setFehler(e instanceof Error ? e.message : 'Freigeben fehlgeschlagen.');
+                      }
+                    }}
+                  >
+                    Freigeben
+                  </button>
+                )}
+              </div>
             )}
             <input
               type="search"
@@ -580,6 +671,8 @@ export default function Weltkarte() {
                 const treffer = fKategorien.size ? o.eintraege.filter((e) => fKategorien.has(e.kategorie)) : [];
                 if (treffer.length) unter += ` · ${treffer.map((e) => e.titel || '…').join(', ')}`;
                 else if (o.eintraege.length) unter += ` · ${o.eintraege.length} ${o.eintraege.length === 1 ? 'Eintrag' : 'Einträge'}`;
+                const nKarten = kartenAmOrt(o.id).length;
+                if (nKarten) unter += ` · ${nKarten} ${nKarten === 1 ? 'Karte' : 'Karten'}`;
                 return (
                   <button
                     key={o.id}
@@ -621,7 +714,7 @@ export default function Weltkarte() {
           ) : (
             <div className="wk-hinweisseite">
               <p>Für diese Karte ist noch kein Bild hochgeladen.</p>
-              {gmGesamt && (
+              {darfBearbeiten && bildKarte && (
                 <button type="button" className="primary" onClick={() => setBildDialog('ersetzen')}>Kartenbild hochladen</button>
               )}
             </div>
@@ -637,9 +730,9 @@ export default function Weltkarte() {
             »
           </button>
           {massstab && karte.kachelVersion > 0 && (
-            <div className="wk-massstab" aria-label={`Maßstab: ${massstab.km} km`}>
-              <span>{massstab.km.toLocaleString('de-DE')} km</span>
-              <div className="wk-massstab-balken" style={{ width: massstab.breite }} />
+            <div className="wk-massstab" aria-label={`Maßstab: ${massstab.text}`}>
+              <span>{massstab.text}</span>
+              <div className="wk-massstab-balken" style={{ width: massstab.px }} />
             </div>
           )}
           {fehler && (
@@ -676,6 +769,10 @@ export default function Weltkarte() {
                 setEtappen([neueEtappe(gewaehlterOrt)]);
                 setWerkzeug('route');
               }}
+              istGm={istGm}
+              karten={kartenAmOrt(gewaehlterOrt.id)}
+              onKarteOeffnen={(id) => navigate(`/karte/${id}`)}
+              onKartenGeaendert={kartenNeu}
             />
           )}
         </section>
@@ -698,9 +795,10 @@ export default function Weltkarte() {
       <MassstabDialog
         px={messPx}
         kmProPx={karte.kmProPx}
+        startEinheit={unterkarte ? 'm' : 'km'}
         onAbbrechen={() => setMesspunkte([])}
         onSpeichern={async (kmProPx) => {
-          await aendereKarte(karte.id, { kmProPx });
+          await aendereKarte(karte.id, ansicht ?? null, { kmProPx });
           await kartenNeu();
           setWerkzeug(null);
         }}
@@ -710,9 +808,20 @@ export default function Weltkarte() {
         neueKarte={false}
         onAbbrechen={() => setBildDialog(null)}
         onHochladen={async ({ datei }) => {
-          await ladeKartenbildHoch(karte.id, datei);
+          await ladeKartenbildHoch(karte.id, ansicht ?? null, datei);
           await kartenNeu();
           setBildDialog(null);
+        }}
+      />
+      <NameDialog
+        offen={umbenennen}
+        titel="Karte umbenennen"
+        start={karte.name}
+        onAbbrechen={() => setUmbenennen(false)}
+        onSpeichern={async (name) => {
+          await aendereKarte(karte.id, ansicht ?? null, { name });
+          await kartenNeu();
+          setUmbenennen(false);
         }}
       />
     </div>

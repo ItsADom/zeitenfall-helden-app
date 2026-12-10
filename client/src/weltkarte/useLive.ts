@@ -38,8 +38,11 @@ export function useLive(karteId: number | null, ansicht: Ansicht | undefined, na
         window.clearTimeout(sammelTimer);
         sammelTimer = window.setTimeout(() => aktiv && cb.current(), 150);
       };
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         if (!aktiv) return;
+        // 4403: this view lost the map (a place taken back, a draft, a
+        // delete). Refetch so the page shows that instead of a stale map.
+        if (ev.code === 4403) cb.current();
         // Back off up to 30 s; the page keeps working without live updates.
         versuche++;
         wiederTimer = window.setTimeout(verbinde, Math.min(30_000, 1000 * 2 ** Math.min(versuche, 5)));

@@ -145,6 +145,70 @@
   padding: 0.35rem 0.5rem;
   border-radius: 4px;
 }
+.wk-vorschau-hinweis .wk-linkknopf {
+  margin-left: 0.4rem;
+}
+
+/* Phase 2: breadcrumb of maps above the title, the place a map belongs to. */
+.wk-pfad {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  margin-bottom: -0.3rem;
+}
+.wk-pfad a {
+  color: inherit;
+}
+.wk-pfad a:hover {
+  color: var(--text);
+}
+.wk-unterzeile {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin-top: -0.35rem;
+}
+
+/* Maps of a place, in the place panel. */
+.wk-ortkarten {
+  list-style: none;
+  margin: 0 0 0.4rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.wk-ortkarten li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+}
+.wk-ortkarte--entwurf {
+  border-style: dashed;
+}
+.wk-ortkarte-name {
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  padding: 0.15rem 0.4rem;
+}
+.wk-ortkarte-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8125rem;
+}
+.wk-ortkarte-aktionen {
+  margin-left: auto;
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
 
 .wk-sektion {
   border-bottom: 1px solid var(--border-soft);
@@ -748,6 +812,14 @@ button.wk-vis--aus:hover {
 }
 
 /* ---------- dialogs ---------- */
+.wk-feldzeile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.wk-feldzeile > label {
+  flex: 1 1 8rem;
+}
 .wk-formular {
   display: flex;
   flex-direction: column;

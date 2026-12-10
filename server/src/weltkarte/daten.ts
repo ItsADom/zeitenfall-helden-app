@@ -41,9 +41,13 @@ export interface KarteInfo {
   art: KartenArt;
   entwurf: boolean;
   sort: number;
+  /** Sub-maps in the map list: the map their place lies on (breadcrumb). */
+  elternId: number | null;
+  /** Sub-maps in the map list: their place's name as this viewer knows it. */
+  ortName: string | null;
 }
 
-export function karteInfo(k: KarteZeile): KarteInfo {
+export function karteInfo(k: KarteZeile, pfad?: { elternId: number; ortName: string }): KarteInfo {
   return {
     id: k.id,
     name: k.name,
@@ -58,6 +62,8 @@ export function karteInfo(k: KarteZeile): KarteInfo {
     art: k.art,
     entwurf: !!k.entwurf,
     sort: k.sort,
+    elternId: pfad?.elternId ?? null,
+    ortName: pfad?.ortName ?? null,
   };
 }
 

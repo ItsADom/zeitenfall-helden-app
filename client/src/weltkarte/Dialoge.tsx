@@ -215,19 +215,25 @@ export function EintragDialog({
   );
 }
 
-/** GM: create a map or replace its image. */
+/** Create a map (the world map, or a map of a place) or replace its image. */
 export function KartenbildDialog({
   offen,
   neueKarte,
+  titel,
+  startName = 'Weltkarte',
+  hinweis,
   onAbbrechen,
   onHochladen,
 }: {
   offen: boolean;
   neueKarte: boolean;
+  titel?: string;
+  startName?: string;
+  hinweis?: string;
   onAbbrechen: () => void;
   onHochladen: (d: { name: string; datei: File }) => Promise<void>;
 }) {
-  const [name, setName] = useState('Weltkarte');
+  const [name, setName] = useState(startName);
   const [datei, setDatei] = useState<File | null>(null);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
@@ -235,15 +241,16 @@ export function KartenbildDialog({
     if (offen) {
       setDatei(null);
       setFehler('');
+      setName(startName);
     }
-  }, [offen]);
+  }, [offen, startName]);
   const zuGross = !!datei && datei.size > 16 * 1024 * 1024;
   const hochladen = async () => {
     if (!datei || zuGross) return;
     setLaeuft(true);
     setFehler('');
     try {
-      await onHochladen({ name: name.trim() || 'Weltkarte', datei });
+      await onHochladen({ name: name.trim() || startName, datei });
     } catch (e) {
       setFehler(e instanceof Error ? e.message : 'Hochladen fehlgeschlagen.');
     } finally {
@@ -254,7 +261,7 @@ export function KartenbildDialog({
     <Dialog
       open={offen}
       onClose={laeuft ? () => {} : onAbbrechen}
-      title={neueKarte ? 'Neue Karte anlegen' : 'Kartenbild ersetzen'}
+      title={titel ?? (neueKarte ? 'Neue Karte anlegen' : 'Kartenbild ersetzen')}
       footer={
         <>
           <button type="button" disabled={laeuft} onClick={onAbbrechen}>Abbrechen</button>
@@ -275,6 +282,7 @@ export function KartenbildDialog({
           Bilddatei (PNG, JPEG oder WebP, höchstens 16 MB)
           <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setDatei(e.target.files?.[0] ?? null)} />
         </label>
+        {hinweis && <p className="wk-dialog-hinweis">{hinweis}</p>}
         {!neueKarte && (
           <p className="wk-dialog-hinweis">
             Solange Orte gesetzt sind, muss das neue Bild dieselben Maße haben, sonst würden alle Orte verrutschen.
@@ -292,27 +300,34 @@ export function KartenbildDialog({
 export function MassstabDialog({
   px,
   kmProPx,
+  startEinheit = 'km',
   onAbbrechen,
   onSpeichern,
 }: {
   /** Length of the measured line in image pixels; null = closed. */
   px: number | null;
   kmProPx: number | null;
+  /** Maps of a place are measured in m, the world in km. */
+  startEinheit?: 'km' | 'm';
   onAbbrechen: () => void;
   onSpeichern: (kmProPx: number) => Promise<void>;
 }) {
-  const [km, setKm] = useState('');
+  const [laenge, setLaenge] = useState('');
+  const [einheit, setEinheit] = useState<'km' | 'm'>(startEinheit);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
   useEffect(() => {
     if (px !== null) {
-      setKm(kmProPx ? String(Math.round(px * kmProPx)) : '');
+      setEinheit(startEinheit);
+      const bisher = kmProPx ? px * kmProPx * (startEinheit === 'm' ? 1000 : 1) : null;
+      setLaenge(bisher === null ? '' : String(Math.round(bisher)));
       setFehler('');
     }
-  }, [px, kmProPx]);
-  const wert = Number(km.replace(',', '.'));
-  const neu = px && km !== '' && Number.isFinite(wert) && wert > 0 ? wert / px : null;
-  const zahl = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 3 });
+  }, [px, kmProPx, startEinheit]);
+  const wert = Number(laenge.replace(',', '.')) / (einheit === 'm' ? 1000 : 1);
+  const neu = px && laenge !== '' && Number.isFinite(wert) && wert > 0 ? wert / px : null;
+  const zahl = (v: number) => v.toLocaleString('de-DE', { maximumSignificantDigits: 4 });
+  const proPx = (kmWert: number) => (einheit === 'm' ? `${zahl(kmWert * 1000)} m` : `${zahl(kmWert)} km`);
 
   const speichern = async () => {
     if (neu === null) return;
@@ -347,14 +362,88 @@ export function MassstabDialog({
         }}
       >
         <p className="wk-dialog-hinweis">Die gemessene Strecke ist {Math.round(px ?? 0).toLocaleString('de-DE')} Bildpunkte lang.</p>
-        <label>
-          Echte Länge in km
-          <input autoFocus inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} />
-        </label>
+        <div className="wk-feldzeile">
+          <label>
+            Echte Länge
+            <input autoFocus inputMode="decimal" value={laenge} onChange={(e) => setLaenge(e.target.value)} />
+          </label>
+          <label>
+            Einheit
+            <select value={einheit} onChange={(e) => setEinheit(e.target.value as 'km' | 'm')}>
+              <option value="km">km</option>
+              <option value="m">m (Schritt)</option>
+            </select>
+          </label>
+        </div>
         <p className="wk-dialog-hinweis">
-          {neu !== null ? `Neuer Maßstab: ${zahl(neu)} km pro Bildpunkt` : 'Die Länge muss über 0 km liegen.'}
-          {kmProPx ? ` (bisher ${zahl(kmProPx)})` : ''}
+          {neu !== null ? `Neuer Maßstab: ${proPx(neu)} pro Bildpunkt` : 'Die Länge muss über 0 liegen.'}
+          {kmProPx ? ` (bisher ${proPx(kmProPx)})` : ''}
         </p>
+        {fehler && <p className="wk-fehler">{fehler}</p>}
+      </form>
+    </Dialog>
+  );
+}
+
+/** Rename a map. */
+export function NameDialog({
+  offen,
+  titel,
+  start,
+  onAbbrechen,
+  onSpeichern,
+}: {
+  offen: boolean;
+  titel: string;
+  start: string;
+  onAbbrechen: () => void;
+  onSpeichern: (name: string) => Promise<void>;
+}) {
+  const [name, setName] = useState(start);
+  const [laeuft, setLaeuft] = useState(false);
+  const [fehler, setFehler] = useState('');
+  useEffect(() => {
+    if (offen) {
+      setName(start);
+      setFehler('');
+    }
+  }, [offen, start]);
+  const speichern = async () => {
+    if (!name.trim()) return;
+    setLaeuft(true);
+    try {
+      await onSpeichern(name.trim());
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Speichern fehlgeschlagen.');
+    } finally {
+      setLaeuft(false);
+    }
+  };
+  return (
+    <Dialog
+      open={offen}
+      onClose={onAbbrechen}
+      title={titel}
+      footer={
+        <>
+          <button type="button" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="primary" disabled={!name.trim() || laeuft} onClick={speichern}>
+            Speichern
+          </button>
+        </>
+      }
+    >
+      <form
+        className="wk-formular"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void speichern();
+        }}
+      >
+        <label>
+          Name
+          <input autoFocus value={name} maxLength={GRENZEN.name} onChange={(e) => setName(e.target.value)} />
+        </label>
         {fehler && <p className="wk-fehler">{fehler}</p>}
       </form>
     </Dialog>

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { EINTRAG_KATEGORIEN, ORT_TYPEN } from 'shared';
 import type { EintragKategorie, KartenEintrag, KartenOrt, OrtTyp } from 'shared';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
-import type { Ansicht, KartenGruppe } from './api';
+import type { Ansicht, KarteInfo, KartenGruppe } from './api';
 import {
   aendereEintrag,
   aendereOrt,
@@ -19,6 +19,7 @@ import {
 import { gruppenFarbe, kategorieName, typName } from './darstellung';
 import { AufdeckenDialog, EintragDialog, OrtDialog } from './Dialoge';
 import { Glyphe } from './glyphen';
+import { OrtKarten } from './OrtKarten';
 
 interface Props {
   ort: KartenOrt;
@@ -36,6 +37,11 @@ interface Props {
   onVerschieben: () => void;
   /** Open the travel calculator with this place as the first waypoint. */
   onRouteAbHier: () => void;
+  istGm: boolean;
+  /** The maps hanging on this place (phase 2), from the page's map list. */
+  karten: KarteInfo[];
+  onKarteOeffnen: (id: number) => void;
+  onKartenGeaendert: () => Promise<void>;
 }
 
 export function Detail(p: Props) {
@@ -228,6 +234,17 @@ export function Detail(p: Props) {
       </div>
       <div className="wk-detail-inhalt">
         {ortSichtbarkeit()}
+        <OrtKarten
+          ortId={ort.id}
+          ortName={ort.name}
+          karten={p.karten}
+          ansicht={ansicht}
+          istGm={p.istGm}
+          gruppen={gruppen}
+          onOeffnen={p.onKarteOeffnen}
+          onGeaendert={p.onKartenGeaendert}
+          onFehler={p.onFehler}
+        />
         <div className="wk-abschnitt">Wissen</div>
         {vorhanden.length > 1 && (
           <div className="wk-chips">

@@ -27,6 +27,10 @@ export interface KarteInfo {
   art: 'bild' | 'plan';
   entwurf: boolean;
   sort: number;
+  /** In the map list, for sub-maps: the map their place lies on. */
+  elternId: number | null;
+  /** In the map list, for sub-maps: the place's name as this view knows it. */
+  ortName: string | null;
 }
 
 /** Whose eyes the map is seen through: null = GM full view. */
@@ -43,12 +47,23 @@ export const ladeKarten = (gruppe: Ansicht) =>
   apiGet<{ karten: KarteInfo[] }>(mitGruppe(`${BASIS}/karten`, gruppe)).then((r) => r.karten);
 export const legeKarteAn = (name: string) =>
   apiPost<{ karte: KarteInfo }>(`${BASIS}/karten`, { name }).then((r) => r.karte);
-export const aendereKarte = (id: number, daten: { name?: string; kmProPx?: number | null }) =>
-  apiPatch<{ karte: KarteInfo }>(`${BASIS}/karten/${id}`, daten).then((r) => r.karte);
+export const aendereKarte = (
+  id: number,
+  gruppe: Ansicht,
+  daten: { name?: string; kmProPx?: number | null; entwurf?: boolean },
+) => apiPatch<{ karte: KarteInfo }>(mitGruppe(`${BASIS}/karten/${id}`, gruppe), daten).then((r) => r.karte);
+export const loescheKarte = (id: number, gruppe: Ansicht) => apiDelete(mitGruppe(`${BASIS}/karten/${id}`, gruppe));
+
+/** A new picture map on a place; the GM's full view makes a draft, a player a group map. */
+export const legeUnterkarteAn = (ortId: number, gruppe: Ansicht, name: string) =>
+  apiPost<{ karte: KarteInfo }>(mitGruppe(`${BASIS}/orte/${ortId}/karten`, gruppe), { name }).then((r) => r.karte);
+/** New order of the maps on a place that this view may edit. */
+export const ordneKarten = (ortId: number, gruppe: Ansicht, ids: number[]) =>
+  apiPut(mitGruppe(`${BASIS}/orte/${ortId}/karten/reihenfolge`, gruppe), { ids });
 
 /** Raw image upload; the server cuts the tile pyramid, which takes a few seconds. */
-export async function ladeKartenbildHoch(id: number, datei: File): Promise<KarteInfo> {
-  const res = await fetch(`${BASIS}/karten/${id}/bild`, {
+export async function ladeKartenbildHoch(id: number, gruppe: Ansicht, datei: File): Promise<KarteInfo> {
+  const res = await fetch(mitGruppe(`${BASIS}/karten/${id}/bild`, gruppe), {
     method: 'PUT',
     headers: { 'Content-Type': datei.type },
     body: datei,

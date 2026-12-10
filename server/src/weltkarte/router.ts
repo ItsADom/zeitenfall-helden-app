@@ -171,7 +171,16 @@ weltkarteApi.get('/karten', requireAuth, (req, res) => {
   const b = betrachter(req, res);
   if (!b) return;
   const baum = ladeKartenBaum();
-  res.json({ karten: listeKarten().filter((k) => karteSichtbar(k.id, baum, b)).map(karteInfo) });
+  const karten = listeKarten()
+    .filter((k) => karteSichtbar(k.id, baum, b))
+    .map((k) => {
+      const ort = k.ort_id === null ? undefined : baum.orte.get(k.ort_id);
+      if (!ort) return karteInfo(k);
+      // The place under the name this viewer knows (a reveal label), never more.
+      const gesehen = fuerBetrachter(ladeOrteVoll(ort.mapId, ort.id), b)[0];
+      return karteInfo(k, { elternId: ort.mapId, ortName: gesehen?.name ?? '' });
+    });
+  res.json({ karten });
 });
 
 weltkarteApi.post('/karten', requireAuth, requireGm, (req, res) => {

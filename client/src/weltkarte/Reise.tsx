@@ -2,7 +2,7 @@
 // the plain calculation from shared (berechneReise). Nothing here is stored;
 // a route lives as long as the page.
 import { useEffect, useState } from 'react';
-import { berechneReise, GELAENDE, REISEMODI, streckeInPx } from 'shared';
+import { berechneReise, GELAENDE, REISEMODI, streckeInPx, streckeText } from 'shared';
 import type { ReisemodusKey } from 'shared';
 import type { Punkt } from './Karte';
 
@@ -207,7 +207,7 @@ export function Reise({
                   'Strecke unbekannt'
                 ) : (
                   <>
-                    {n1(km)} km · {n1(r.stunden)} Std. unterwegs · {tageText(r.stunden, e.stundenProTag)}
+                    {streckeText(km)} · {n1(r.stunden)} Std. unterwegs · {tageText(r.stunden, e.stundenProTag)}
                   </>
                 )}
                 {e.kmHand !== null && (
@@ -258,7 +258,7 @@ export function Reise({
             ≈ {n1(tage)} {tage === 1 ? 'Tag' : 'Tage'} Reise
           </div>
           <div className="wk-hinweistext">
-            {n1(ergebnis.km)} km gesamt · {n1(ergebnis.stunden)} Std. in Bewegung · {n1(ergebnis.reisetage)} Reisetage
+            {streckeText(ergebnis.km)} gesamt · {n1(ergebnis.stunden)} Std. in Bewegung · {n1(ergebnis.reisetage)} Reisetage
             {ergebnis.rasttage > 0 && ` + ${ergebnis.rasttage} ${ergebnis.rasttage === 1 ? 'Rasttag' : 'Rasttage'}`}
           </div>
           {unbekannt && <div className="wk-hinweistext">Etappen ohne bekannte Strecke zählen nicht mit.</div>}
