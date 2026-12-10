@@ -90,6 +90,14 @@ it is visible to (many-to-many), not one fixed scope:
 This covers partial reveal: a place can carry five GM entries, of which
 group A sees two and group B sees four.
 
+**Ownership is separate from visibility** (found while writing the rules in
+step 1): each entry has an **owner group**, like places do. `null` = written
+by the GM, read-only for players even once revealed to them; a group id =
+that group's notebook, editable by every member and visible to that group
+only (`fuer_alle`/reveal rows don't apply to group entries). Without the
+owner, "visible to my group" would have let players edit GM text revealed
+to them.
+
 ### Types, categories, filters
 
 - **Place type** (`map_places.type`) = the marker's **icon**: Stadt, Dorf,
@@ -188,9 +196,11 @@ map_places          (id, map_id, x, y, type, name,
                      sub_map_id NULL, created_by, created_at, updated_at,
                      deleted_at)
 map_place_reveals   (place_id, group_id, label_override NULL, revealed_at)
-map_entries         (id, place_id, kategorie, title, body, author_user_id, fuer_alle 0/1,
-                     created_at, updated_at, deleted_at)
-map_entry_groups    (entry_id, group_id)  -- no rows = GM-only
+map_entries         (id, place_id, kategorie, title, body, author_user_id,
+                     owner_group_id NULL  -- NULL = GM entry
+                     fuer_alle 0/1, created_at, updated_at, deleted_at)
+map_entry_groups    (entry_id, group_id)  -- GM reveals; GM entry without rows
+                                          -- and without fuer_alle = GM-only
 map_routes          (id, map_id, group_id, name, legs_json, created_by, ...)  -- later
 ```
 

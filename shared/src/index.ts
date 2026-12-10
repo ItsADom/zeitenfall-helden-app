@@ -30,3 +30,4 @@ export * from './boardTiles.js';
 export * from './boardStatus.js';
 export * from './tokenIcons.js';
 export * from './sheetDomains.js';
+export * from './weltkarte.js';
