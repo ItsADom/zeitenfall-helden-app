@@ -1,0 +1,402 @@
+// World map REST API, mounted at /api/weltkarte below the instance gate.
+//
+// Every read and every write resolves the viewer first (zugriff.ts), loads
+// the affected places in full (daten.ts), and lets the shared rules decide
+// (shared/src/weltkarte.ts). Players name the group they look as with
+// `?gruppe=<id>` on every request; a GM without it sees everything.
+//
+// Status codes: something the viewer may not see -> 404 (never confirm it
+// exists); something visible but not editable -> 403.
+import express, { Router } from 'express';
+import type { Request, Response } from 'express';
+import {
+  darfEintragAnlegen,
+  darfEintragBearbeiten,
+  darfOrtBearbeiten,
+  eintragSichtbar,
+  fuerBetrachter,
+  istEintragKategorie,
+  istOrtTyp,
+} from 'shared';
+import type { KartenBetrachter, KartenOrtVoll } from 'shared';
+import { requireAuth, requireGm } from '../auth.js';
+import type { SessionUser } from '../auth.js';
+import { db } from '../db.js';
+import { karteInfo, ladeKarte, ladeOrteVoll, listeKarten, mapVonOrt, ortVonEintrag } from './daten.js';
+import type { KarteZeile } from './daten.js';
+import { KartenBildFehler, KartenMasseGeaendert, ladeKachel, speichereKartenbild } from './kacheln.js';
+import { betrachterFuer, gruppeAusAnfrage, kartenGruppenFuer } from './zugriff.js';
+
+export const weltkarteApi = Router();
+
+const GRENZEN = { name: 120, label: 120, titel: 200, text: 20000 } as const;
+
+const nutzer = (req: Request) => req.user as SessionUser;
+const istGmGesamt = (b: KartenBetrachter) => b.istGm && b.gruppeId === null;
+
+function nichtGefunden(res: Response, was = 'Nicht gefunden'): void {
+  res.status(404).json({ error: was });
+}
+function verboten(res: Response): void {
+  res.status(403).json({ error: 'Keine Berechtigung' });
+}
+function ungueltig(res: Response, error: string): void {
+  res.status(400).json({ error });
+}
+
+/** Viewer for this request; answers 404 itself and returns null when there is none. */
+function betrachter(req: Request, res: Response): KartenBetrachter | null {
+  const b = betrachterFuer(nutzer(req), gruppeAusAnfrage(req.query.gruppe));
+  if (!b) nichtGefunden(res);
+  return b;
+}
+
+function idParam(v: unknown): number | null {
+  return typeof v === 'string' && /^\d{1,10}$/.test(v) ? Number(v) : null;
+}
+
+/** Trimmed text within a limit; undefined = field absent; null = invalid. */
+function textFeld(v: unknown, max: number, pflicht: boolean): string | undefined | null {
+  if (v === undefined) return pflicht ? null : undefined;
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  if (t.length > max || (pflicht && !t)) return null;
+  return t;
+}
+
+function koordinate(v: unknown, max: number): number | null {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  if (v < 0 || (max > 0 && v > max)) return null;
+  return v;
+}
+
+function sichtbar(ort: KartenOrtVoll, b: KartenBetrachter): boolean {
+  return fuerBetrachter([ort], b).length > 0;
+}
+
+/** The place as this viewer receives it — the answer to every write. */
+function ortAntwort(mapId: number, ortId: number, b: KartenBetrachter) {
+  return { ort: fuerBetrachter(ladeOrteVoll(mapId, ortId), b)[0] ?? null };
+}
+
+/** Step 5 hooks the live invalidation ping in here. */
+function geaendert(_mapId: number): void {}
+
+function beruehreOrt(ortId: number): void {
+  db.prepare("UPDATE map_places SET updated_at = datetime('now') WHERE id = ?").run(ortId);
+}
+
+// ── Groups & maps ───────────────────────────────────────────────────────────
+
+weltkarteApi.get('/gruppen', requireAuth, (req, res) => {
+  res.json({ gruppen: kartenGruppenFuer(nutzer(req)) });
+});
+
+weltkarteApi.get('/karten', requireAuth, (_req, res) => {
+  res.json({ karten: listeKarten().map(karteInfo) });
+});
+
+weltkarteApi.post('/karten', requireAuth, requireGm, (req, res) => {
+  const name = textFeld(req.body?.name, GRENZEN.name, true);
+  if (!name) return ungueltig(res, 'Name fehlt oder ist zu lang.');
+  const id = Number(
+    db.prepare('INSERT INTO maps (name, erstellt_von) VALUES (?, ?)').run(name, nutzer(req).id).lastInsertRowid,
+  );
+  res.status(201).json({ karte: karteInfo(ladeKarte(id)!) });
+});
+
+weltkarteApi.patch('/karten/:id', requireAuth, requireGm, (req, res) => {
+  const id = idParam(req.params.id);
+  const karte = id === null ? undefined : ladeKarte(id);
+  if (!karte) return nichtGefunden(res);
+  const name = textFeld(req.body?.name, GRENZEN.name, false);
+  if (name === null || name === '') return ungueltig(res, 'Name fehlt oder ist zu lang.');
+  const km = req.body?.kmProPx;
+  if (km !== undefined && km !== null && !(typeof km === 'number' && Number.isFinite(km) && km > 0)) {
+    return ungueltig(res, 'Ungültiger Maßstab.');
+  }
+  db.prepare(
+    `UPDATE maps SET name = COALESCE(?, name), km_pro_px = CASE WHEN ? THEN ? ELSE km_pro_px END,
+                     updated_at = datetime('now') WHERE id = ?`,
+  ).run(name ?? null, km !== undefined ? 1 : 0, km ?? null, karte.id);
+  geaendert(karte.id);
+  res.json({ karte: karteInfo(ladeKarte(karte.id)!) });
+});
+
+weltkarteApi.put(
+  '/karten/:id/bild',
+  requireAuth,
+  requireGm,
+  // Own body parser like the other image uploads; a whole world map at full
+  // resolution needs far more than the 3 MB of a wiki picture.
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '16mb' }),
+  async (req, res) => {
+    const id = idParam(req.params.id);
+    const karte = id === null ? undefined : ladeKarte(id);
+    if (!karte) return nichtGefunden(res);
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return ungueltig(res, 'Kein Bild erhalten (PNG, JPEG oder WebP).');
+    }
+    try {
+      const u = nutzer(req);
+      const ergebnis = await speichereKartenbild(karte.id, req.body, String(req.headers['content-type']), {
+        id: u.id,
+        name: u.displayName,
+      });
+      geaendert(karte.id);
+      res.json({ karte: karteInfo(ladeKarte(karte.id)!), kacheln: ergebnis.kacheln });
+    } catch (err) {
+      if (err instanceof KartenMasseGeaendert) return void res.status(409).json({ error: err.message });
+      if (err instanceof KartenBildFehler) return ungueltig(res, err.message);
+      console.error('[weltkarte] Upload fehlgeschlagen:', err);
+      res.status(500).json({ error: 'Das Bild konnte nicht verarbeitet werden.' });
+    }
+  },
+);
+
+// The base image is the same for everyone; places are what's secret. The
+// version in the path makes each URL immutable, so browsers may keep tiles.
+weltkarteApi.get('/karten/:id/kacheln/:v/:z/:x/:y', requireAuth, (req, res) => {
+  const [id, v, z, x, y] = [req.params.id, req.params.v, req.params.z, req.params.x, req.params.y].map(idParam);
+  if (id === null || v === null || z === null || x === null || y === null) return nichtGefunden(res);
+  const karte = ladeKarte(id);
+  if (!karte || karte.kachel_version !== v) return nichtGefunden(res);
+  const daten = ladeKachel(id, v, z, x, y);
+  if (!daten) return nichtGefunden(res);
+  res.set('Content-Type', 'image/webp');
+  res.set('Cache-Control', 'private, max-age=31536000, immutable');
+  res.send(daten);
+});
+
+// ── Places ──────────────────────────────────────────────────────────────────
+
+weltkarteApi.get('/karten/:id/orte', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const id = idParam(req.params.id);
+  const karte = id === null ? undefined : ladeKarte(id);
+  if (!karte) return nichtGefunden(res);
+  res.json({ orte: fuerBetrachter(ladeOrteVoll(karte.id), b) });
+});
+
+weltkarteApi.post('/karten/:id/orte', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const id = idParam(req.params.id);
+  const karte: KarteZeile | undefined = id === null ? undefined : ladeKarte(id);
+  if (!karte) return nichtGefunden(res);
+  // A GM preview is read-only; a GM creates places in the full view.
+  if (b.istGm && b.gruppeId !== null) return verboten(res);
+  const x = koordinate(req.body?.x, karte.breite);
+  const y = koordinate(req.body?.y, karte.hoehe);
+  const name = textFeld(req.body?.name, GRENZEN.name, true);
+  const typ = req.body?.typ ?? 'sonstiges';
+  if (x === null || y === null) return ungueltig(res, 'Position liegt außerhalb der Karte.');
+  if (!name) return ungueltig(res, 'Name fehlt oder ist zu lang.');
+  if (!istOrtTyp(typ)) return ungueltig(res, 'Unbekannter Ortstyp.');
+  if (req.body?.fuerAlle !== undefined && !istGmGesamt(b)) return verboten(res);
+  const ortId = Number(
+    db
+      .prepare(
+        `INSERT INTO map_places (map_id, x, y, typ, name, owner_group_id, fuer_alle, erstellt_von)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      // GM places have no owner; a player's place belongs to the group they look as.
+      .run(karte.id, x, y, typ, name, b.gruppeId, req.body?.fuerAlle ? 1 : 0, nutzer(req).id).lastInsertRowid,
+  );
+  geaendert(karte.id);
+  res.status(201).json(ortAntwort(karte.id, ortId, b));
+});
+
+/** Loads a place for a write: 404 if missing or hidden from this viewer. */
+function ortFuerSchreiben(req: Request, res: Response, b: KartenBetrachter): KartenOrtVoll | null {
+  const ortId = idParam(req.params.id);
+  const mapId = ortId === null ? undefined : mapVonOrt(ortId);
+  const ort = mapId === undefined ? undefined : ladeOrteVoll(mapId, ortId!)[0];
+  if (!ort || !sichtbar(ort, b)) {
+    nichtGefunden(res);
+    return null;
+  }
+  return ort;
+}
+
+weltkarteApi.patch('/orte/:id', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const ort = ortFuerSchreiben(req, res, b);
+  if (!ort) return;
+  if (!darfOrtBearbeiten(ort, b)) return verboten(res);
+  const mapId = mapVonOrt(ort.id)!;
+  const karte = ladeKarte(mapId);
+  if (!karte) return nichtGefunden(res);
+
+  const body = req.body ?? {};
+  const x = body.x === undefined ? ort.x : koordinate(body.x, karte.breite);
+  const y = body.y === undefined ? ort.y : koordinate(body.y, karte.hoehe);
+  const name = textFeld(body.name, GRENZEN.name, false);
+  const typ = body.typ ?? ort.typ;
+  if (x === null || y === null) return ungueltig(res, 'Position liegt außerhalb der Karte.');
+  if (name === null || name === '') return ungueltig(res, 'Name fehlt oder ist zu lang.');
+  if (!istOrtTyp(typ)) return ungueltig(res, 'Unbekannter Ortstyp.');
+  if (body.fuerAlle !== undefined) {
+    if (!istGmGesamt(b)) return verboten(res);
+    if (ort.gruppeId !== null) return ungueltig(res, 'Ein Gruppenort bleibt bei seiner Gruppe.');
+  }
+  const fuerAlle = body.fuerAlle === undefined ? ort.fuerAlle : !!body.fuerAlle;
+  db.prepare(
+    `UPDATE map_places SET x = ?, y = ?, typ = ?, name = ?, fuer_alle = ?, updated_at = datetime('now')
+      WHERE id = ?`,
+  ).run(x, y, typ, name ?? ort.name, fuerAlle ? 1 : 0, ort.id);
+  geaendert(mapId);
+  res.json(ortAntwort(mapId, ort.id, b));
+});
+
+weltkarteApi.delete('/orte/:id', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const ort = ortFuerSchreiben(req, res, b);
+  if (!ort) return;
+  if (!darfOrtBearbeiten(ort, b)) return verboten(res);
+  const mapId = mapVonOrt(ort.id)!;
+  db.prepare("UPDATE map_places SET geloescht_at = datetime('now') WHERE id = ?").run(ort.id);
+  geaendert(mapId);
+  res.json({ ok: true });
+});
+
+// Reveal a GM place to one group (optionally under another name), or take it back.
+weltkarteApi.put('/orte/:id/aufdeckung/:gruppeId', requireAuth, requireGm, (req, res) => {
+  const b: KartenBetrachter = { istGm: true, gruppeId: null };
+  const ort = ortFuerSchreiben(req, res, b);
+  if (!ort) return;
+  const gruppeId = idParam(req.params.gruppeId);
+  if (gruppeId === null || !betrachterFuer(nutzer(req), gruppeId)) return nichtGefunden(res);
+  if (ort.gruppeId !== null) return ungueltig(res, 'Ein Gruppenort bleibt bei seiner Gruppe.');
+  const label = textFeld(req.body?.label ?? '', GRENZEN.label, false);
+  if (label === null) return ungueltig(res, 'Der Name ist zu lang.');
+  db.prepare(
+    `INSERT INTO map_place_reveals (place_id, group_id, label) VALUES (?, ?, ?)
+       ON CONFLICT (place_id, group_id) DO UPDATE SET label = excluded.label`,
+  ).run(ort.id, gruppeId, label || null);
+  beruehreOrt(ort.id);
+  const mapId = mapVonOrt(ort.id)!;
+  geaendert(mapId);
+  res.json(ortAntwort(mapId, ort.id, b));
+});
+
+weltkarteApi.delete('/orte/:id/aufdeckung/:gruppeId', requireAuth, requireGm, (req, res) => {
+  const b: KartenBetrachter = { istGm: true, gruppeId: null };
+  const ort = ortFuerSchreiben(req, res, b);
+  if (!ort) return;
+  const gruppeId = idParam(req.params.gruppeId);
+  if (gruppeId === null) return nichtGefunden(res);
+  db.prepare('DELETE FROM map_place_reveals WHERE place_id = ? AND group_id = ?').run(ort.id, gruppeId);
+  beruehreOrt(ort.id);
+  const mapId = mapVonOrt(ort.id)!;
+  geaendert(mapId);
+  res.json(ortAntwort(mapId, ort.id, b));
+});
+
+// ── Entries ─────────────────────────────────────────────────────────────────
+
+weltkarteApi.post('/orte/:id/eintraege', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const ort = ortFuerSchreiben(req, res, b);
+  if (!ort) return;
+  if (!darfEintragAnlegen(ort, b)) return verboten(res);
+  const kategorie = req.body?.kategorie ?? 'allgemein';
+  const titel = textFeld(req.body?.titel ?? '', GRENZEN.titel, false);
+  const text = textFeld(req.body?.text ?? '', GRENZEN.text, false);
+  if (!istEintragKategorie(kategorie)) return ungueltig(res, 'Unbekannte Kategorie.');
+  if (titel === null || text === null) return ungueltig(res, 'Titel oder Text ist zu lang.');
+  if (!titel && !text) return ungueltig(res, 'Der Eintrag ist leer.');
+  if (req.body?.fuerAlle !== undefined && !istGmGesamt(b)) return verboten(res);
+  db.prepare(
+    `INSERT INTO map_entries (place_id, kategorie, titel, text, owner_group_id, fuer_alle, autor_user_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(ort.id, kategorie, titel, text, b.gruppeId, req.body?.fuerAlle ? 1 : 0, nutzer(req).id);
+  beruehreOrt(ort.id);
+  const mapId = mapVonOrt(ort.id)!;
+  geaendert(mapId);
+  res.status(201).json(ortAntwort(mapId, ort.id, b));
+});
+
+/** Loads an entry and its place for a write: 404 unless both are visible to this viewer. */
+function eintragFuerSchreiben(req: Request, res: Response, b: KartenBetrachter) {
+  const eintragId = idParam(req.params.id);
+  const wo = eintragId === null ? undefined : ortVonEintrag(eintragId);
+  const ort = wo ? ladeOrteVoll(wo.mapId, wo.ortId)[0] : undefined;
+  const eintrag = ort?.eintraege.find((e) => e.id === eintragId);
+  const sieht = !!ort && !!eintrag && sichtbar(ort, b) && (b.gruppeId === null || eintragSichtbar(eintrag, b.gruppeId));
+  if (!sieht) {
+    nichtGefunden(res);
+    return null;
+  }
+  return { mapId: wo!.mapId, ort: ort!, eintrag: eintrag! };
+}
+
+weltkarteApi.patch('/eintraege/:id', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const gefunden = eintragFuerSchreiben(req, res, b);
+  if (!gefunden) return;
+  const { mapId, ort, eintrag } = gefunden;
+  if (!darfEintragBearbeiten(eintrag, ort, b)) return verboten(res);
+  const body = req.body ?? {};
+  const kategorie = body.kategorie ?? eintrag.kategorie;
+  const titel = textFeld(body.titel, GRENZEN.titel, false);
+  const text = textFeld(body.text, GRENZEN.text, false);
+  if (!istEintragKategorie(kategorie)) return ungueltig(res, 'Unbekannte Kategorie.');
+  if (titel === null || text === null) return ungueltig(res, 'Titel oder Text ist zu lang.');
+  if (body.fuerAlle !== undefined) {
+    if (!istGmGesamt(b)) return verboten(res);
+    if (eintrag.gruppeId !== null) return ungueltig(res, 'Ein Gruppeneintrag bleibt bei seiner Gruppe.');
+  }
+  const neuTitel = titel ?? eintrag.titel;
+  const neuText = text ?? eintrag.text;
+  if (!neuTitel && !neuText) return ungueltig(res, 'Der Eintrag ist leer.');
+  db.prepare(
+    `UPDATE map_entries SET kategorie = ?, titel = ?, text = ?, fuer_alle = ?, updated_at = datetime('now')
+      WHERE id = ?`,
+  ).run(kategorie, neuTitel, neuText, (body.fuerAlle ?? eintrag.fuerAlle) ? 1 : 0, eintrag.id);
+  beruehreOrt(ort.id);
+  geaendert(mapId);
+  res.json(ortAntwort(mapId, ort.id, b));
+});
+
+weltkarteApi.delete('/eintraege/:id', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const gefunden = eintragFuerSchreiben(req, res, b);
+  if (!gefunden) return;
+  const { mapId, ort, eintrag } = gefunden;
+  if (!darfEintragBearbeiten(eintrag, ort, b)) return verboten(res);
+  db.prepare("UPDATE map_entries SET geloescht_at = datetime('now') WHERE id = ?").run(eintrag.id);
+  beruehreOrt(ort.id);
+  geaendert(mapId);
+  res.json(ortAntwort(mapId, ort.id, b));
+});
+
+// Which groups a GM entry is revealed to (replaces the whole set).
+weltkarteApi.put('/eintraege/:id/gruppen', requireAuth, requireGm, (req, res) => {
+  const b: KartenBetrachter = { istGm: true, gruppeId: null };
+  const gefunden = eintragFuerSchreiben(req, res, b);
+  if (!gefunden) return;
+  const { mapId, ort, eintrag } = gefunden;
+  if (eintrag.gruppeId !== null) return ungueltig(res, 'Ein Gruppeneintrag bleibt bei seiner Gruppe.');
+  const roh: unknown = req.body?.gruppen;
+  if (!Array.isArray(roh) || !roh.every((g) => Number.isInteger(g) && g > 0)) {
+    return ungueltig(res, 'Ungültige Gruppenliste.');
+  }
+  const gruppen = [...new Set(roh as number[])];
+  if (!gruppen.every((g) => betrachterFuer(nutzer(req), g))) return nichtGefunden(res, 'Gruppe nicht gefunden');
+  db.transaction(() => {
+    db.prepare('DELETE FROM map_entry_groups WHERE entry_id = ?').run(eintrag.id);
+    const ein = db.prepare('INSERT INTO map_entry_groups (entry_id, group_id) VALUES (?, ?)');
+    for (const g of gruppen) ein.run(eintrag.id, g);
+    db.prepare("UPDATE map_entries SET updated_at = datetime('now') WHERE id = ?").run(eintrag.id);
+  })();
+  beruehreOrt(ort.id);
+  geaendert(mapId);
+  res.json(ortAntwort(mapId, ort.id, b));
+});

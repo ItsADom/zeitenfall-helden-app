@@ -19,6 +19,7 @@ import {
 import type { SessionUser } from './auth.js';
 import { createAttemptLimiter, clientIp } from './rateLimit.js';
 import { wikiApi } from './wiki/router.js';
+import { weltkarteApi } from './weltkarte/router.js';
 import { assetsFuer, ladeAsset, legeAssetAn, loescheAsset, loescheAssetsFuer, setzeAssetTitel } from './assets/store.js';
 import { bildMasse } from './assets/masse.js';
 import {
@@ -169,6 +170,8 @@ api.use(instanceGate);
 // eigenes Schema mit (server/src/wiki/) und hängt sich hier mit einer Zeile ein
 // — statt diese Datei weiter wachsen zu lassen.
 api.use('/wiki', wikiApi);
+// Weltkarte: gleiches Muster, eigener Zugriffscheck (server/src/weltkarte/).
+api.use('/weltkarte', weltkarteApi);
 
 // Hinter einem HTTPS-Reverse-Proxy SECURE_COOKIES=1 setzen, damit das
 // Sitzungs-Cookie nur über verschlüsselte Verbindungen übertragen wird.
