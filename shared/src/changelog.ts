@@ -220,6 +220,21 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: 'Bilder für Häuser',
     features: [
       {
+        title: 'Weltkarte',
+        added: [
+          'Neue Seite „Karte“ in der Kopfleiste: eine zoombare Weltkarte, auf der jede Gruppe ihr eigenes Wissen über die Welt sammelt.',
+          'Orte lassen sich mit einem Typ (z. B. Stadt, Gasthaus, Ruine) auf die Karte setzen, umbenennen und verschieben. Zu jedem Ort gehören Einträge mit Thema, etwa über eine Person, Handel, Gerüchte oder Gefahren.',
+          'Orte und Einträge einer Gruppe sind ein gemeinsames Notizbuch: Alle Mitglieder sehen und bearbeiten sie, andere Gruppen sehen davon nichts. Bei Charakteren in mehreren Gruppen wird oben in der Seitenleiste gewählt, aus welcher Gruppe heraus die Karte gezeigt wird.',
+          'Was die Spielleitung einer Gruppe aufdeckt, erscheint dort sofort, gegebenenfalls unter dem Namen, unter dem die Gruppe den Ort kennt. Auch Änderungen der übrigen Gruppenmitglieder erscheinen ohne Neuladen.',
+          'Suche sowie Filter nach Ortstyp, Thema der Einträge und Herkunft. Seitenleiste und Filter lassen sich einklappen.',
+          'Reiserechner: Eine Route aus Wegpunkten (ein Klick auf einen Ort rastet dort ein) wird in Etappen mit eigener Reiseart, eigenem Tempo, Reisestunden pro Tag und Gelände aufgeteilt, auf Wunsch mit Rasttagen. Ergebnis sind Strecke, Stunden in Bewegung und Reisetage. Strecken lassen sich auch von Hand eintragen, und ein Maßstab unten links zeigt die Entfernungen.',
+        ],
+        admin: [
+          '(Spielleiter) Die Spielleitung lädt das Kartenbild hoch und setzt eigene Orte und Einträge, die zunächst nur für sie sichtbar sind. Beides lässt sich einzeln für bestimmte Gruppen oder für alle aufdecken, ein Ort auf Wunsch je Gruppe unter einem eigenen Namen. Die Notizen aller Gruppen sind für die Spielleitung einsehbar.',
+          '(Spielleiter) Die Ansicht „Vorschau“ zeigt die Karte genau so, wie eine Gruppe sie sieht. Der Maßstab wird einmalig über eine gemessene Strecke mit bekannter Länge festgelegt.',
+        ],
+      },
+      {
         title: 'Bildergalerie für Häuser',
         added: [
           'Jedes Haus im Gruppeninventar hat eine eigene Bildergalerie, etwa für Grundrisse und Referenzfotos. Hochladen, ansehen, umbenennen und löschen können alle Gruppenmitglieder.',
