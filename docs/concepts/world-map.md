@@ -344,8 +344,11 @@ the VTT is the editor for plans and the place is where they are kept.
   scene's fog; "neu laden" replaces the map layer and leaves fog alone. Hidden
   images and labels travel with the plan (hidden flag kept) and come back
   hidden on the table, but are left out of the plan's picture on the world
-  map. A new scene from a plan starts without fog; the GM gets a checkbox
-  "Komplett im Nebel starten".
+  map. A VTT label has no hidden flag of its own (fog is how a GM keeps one
+  secret), so a label standing under fog when the GM saves is stored as
+  `verborgen`: left out of the picture, and its cell is fogged whenever the
+  plan is brought to a table. A new scene from a plan otherwise starts
+  without fog; the GM gets a checkbox "Komplett im Nebel starten".
 - **Every copy between scene and plan runs on the server.** A player's
   browser never holds hidden images or fogged cells, so a browser-side copy
   would either drop them silently or ship them to players (CLAUDE.md: items

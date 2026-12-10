@@ -168,7 +168,7 @@ export interface KartenOrt {
 const istGmGesamt = (b: KartenBetrachter) => b.istGm && b.gruppeId === null;
 
 /** May group `gruppeId` see this place at all? */
-export function ortSichtbar(ort: KartenOrtVoll, gruppeId: number): boolean {
+export function ortSichtbar(ort: Pick<KartenOrtVoll, 'gruppeId' | 'fuerAlle' | 'aufgedeckt'>, gruppeId: number): boolean {
   if (ort.gruppeId !== null) return ort.gruppeId === gruppeId;
   return ort.fuerAlle || ort.aufgedeckt.some((a) => a.gruppeId === gruppeId);
 }
