@@ -287,3 +287,76 @@ export function KartenbildDialog({
     </Dialog>
   );
 }
+
+/** Scale calibration: the GM measured a line on the map and enters its real length. */
+export function MassstabDialog({
+  px,
+  kmProPx,
+  onAbbrechen,
+  onSpeichern,
+}: {
+  /** Length of the measured line in image pixels; null = closed. */
+  px: number | null;
+  kmProPx: number | null;
+  onAbbrechen: () => void;
+  onSpeichern: (kmProPx: number) => Promise<void>;
+}) {
+  const [km, setKm] = useState('');
+  const [laeuft, setLaeuft] = useState(false);
+  const [fehler, setFehler] = useState('');
+  useEffect(() => {
+    if (px !== null) {
+      setKm(kmProPx ? String(Math.round(px * kmProPx)) : '');
+      setFehler('');
+    }
+  }, [px, kmProPx]);
+  const wert = Number(km.replace(',', '.'));
+  const neu = px && km !== '' && Number.isFinite(wert) && wert > 0 ? wert / px : null;
+  const zahl = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 3 });
+
+  const speichern = async () => {
+    if (neu === null) return;
+    setLaeuft(true);
+    try {
+      await onSpeichern(neu);
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Speichern fehlgeschlagen.');
+    } finally {
+      setLaeuft(false);
+    }
+  };
+  return (
+    <Dialog
+      open={px !== null}
+      onClose={onAbbrechen}
+      title="Maßstab festlegen"
+      footer={
+        <>
+          <button type="button" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="primary" disabled={neu === null || laeuft} onClick={speichern}>
+            Speichern
+          </button>
+        </>
+      }
+    >
+      <form
+        className="wk-formular"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void speichern();
+        }}
+      >
+        <p className="wk-dialog-hinweis">Die gemessene Strecke ist {Math.round(px ?? 0).toLocaleString('de-DE')} Bildpunkte lang.</p>
+        <label>
+          Echte Länge in km
+          <input autoFocus inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} />
+        </label>
+        <p className="wk-dialog-hinweis">
+          {neu !== null ? `Neuer Maßstab: ${zahl(neu)} km pro Bildpunkt` : 'Die Länge muss über 0 km liegen.'}
+          {kmProPx ? ` (bisher ${zahl(kmProPx)})` : ''}
+        </p>
+        {fehler && <p className="wk-fehler">{fehler}</p>}
+      </form>
+    </Dialog>
+  );
+}

@@ -14,6 +14,11 @@
   --wk-geheim: #6b5a8c;
   --wk-geheim-soft: #ebe5f4;
   --wk-leiste-b: min(18.5rem, 85vw);
+  --wk-route-0: #c0392b;
+  --wk-route-1: #2f6db0;
+  --wk-route-2: #3f7d3f;
+  --wk-route-3: #b06a1f;
+  --wk-mess: #c0392b;
 }
 :root[data-mode='dark'] {
   --wk-gruppe-0: #6b9bd8;
@@ -24,6 +29,11 @@
   --wk-gruppe-5: #a894cf;
   --wk-geheim: #b9a7db;
   --wk-geheim-soft: #2a2238;
+  --wk-route-0: #e8705f;
+  --wk-route-1: #6b9bd8;
+  --wk-route-2: #7fb071;
+  --wk-route-3: #d69a4a;
+  --wk-mess: #e8705f;
 }
 
 /* Full-bleed below the top bar, same bridge as .vtt-page. */
@@ -769,12 +779,141 @@ button.wk-vis--aus:hover {
   color: var(--crit-line);
 }
 
+/* ---------- travel calculator ---------- */
+.wk-etappe-0 { --c: var(--wk-route-0); }
+.wk-etappe-1 { --c: var(--wk-route-1); }
+.wk-etappe-2 { --c: var(--wk-route-2); }
+.wk-etappe-3 { --c: var(--wk-route-3); }
+.wk-messlinie { --c: var(--wk-mess); }
+/* Leaflet sets stroke as an attribute; a CSS property wins over it. */
+.wk-linie {
+  stroke: var(--c);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wk-wegpunkt span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--c);
+}
+.wk-etappe {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--c);
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.6rem;
+}
+.wk-etappe-kopf {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+.wk-etappe-felder {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.4rem;
+}
+.wk-etappe-felder label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.wk-etappe-felder label > * {
+  color: var(--text);
+  width: 100%;
+  min-width: 0;
+}
+.wk-etappe-breit {
+  grid-column: 1 / -1;
+}
+.wk-etappe-ergebnis {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin-top: 0.35rem;
+}
+.wk-reise-knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.wk-rast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+}
+.wk-rast input {
+  width: 4rem;
+}
+.wk-summe {
+  background: var(--panel-hi);
+  border-radius: var(--radius-md);
+  padding: 0.6rem 0.7rem;
+}
+.wk-summe-gross {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+/* Scale bar on the map's bottom-left, following the sidebar's edge. */
+.wk-massstab {
+  position: absolute;
+  left: calc(var(--wk-leiste-b) + 0.75rem);
+  bottom: 0.75rem;
+  z-index: 500;
+  pointer-events: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  padding: 0.3rem 0.55rem;
+  font-size: 0.75rem;
+  transition: left 0.22s ease;
+}
+.wk-leiste-zu .wk-massstab {
+  left: 0.75rem;
+}
+.wk-massstab-balken {
+  height: 0.35rem;
+  margin-top: 0.15rem;
+  border: 2px solid var(--text);
+  border-top: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wk-massstab {
+    transition: none;
+  }
+}
+.wk-ohne-animation .wk-massstab {
+  transition: none !important;
+}
+
 @media (max-width: 47.5rem) {
+  /* The open sidebar covers the map here anyway. */
+  .wk-massstab {
+    left: 0.75rem;
+  }
   .wk-werkzeuge {
     top: 0.5rem;
   }
   /* The panel spans almost the whole width here; start it below the toolbar. */
   .wk-detail {
     top: 3.25rem;
+  }
+  /* The route needs map clicks: the calculator becomes a bottom sheet that
+     leaves the upper map free. */
+  .wk-detail.wk-reise {
+    top: auto;
+    bottom: 3.5rem; /* above the scale bar and the dice/chat tab */
+    max-height: 45%;
   }
 }

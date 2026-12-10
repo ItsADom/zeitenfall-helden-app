@@ -18,6 +18,14 @@ export interface Punkt {
   y: number;
 }
 
+/** A drawn line on top of the map (travel route leg, scale measurement). */
+export interface Linie {
+  punkte: Punkt[];
+  /** CSS class for colour (.wk-etappe-N, .wk-messlinie). */
+  klasse: string;
+  gestrichelt?: boolean;
+}
+
 export interface KarteHandle {
   /** Centre a place in the strip the side panels leave free. */
   fliegeZu: (o: Punkt, linksFrei: number, rechtsFrei: number) => void;
@@ -36,14 +44,16 @@ export const Karte = forwardRef<
     orte: KartenOrt[];
     gewaehlt: number | null;
     fadenkreuz: boolean;
+    linien?: Linie[];
     onOrtKlick: (id: number) => void;
     onKartenKlick: (p: Punkt) => void;
     onZoom?: (zoom: number) => void;
   }
->(function Karte({ karte, orte, gewaehlt, fadenkreuz, onOrtKlick, onKartenKlick, onZoom }, ref) {
+>(function Karte({ karte, orte, gewaehlt, fadenkreuz, linien, onOrtKlick, onKartenKlick, onZoom }, ref) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerLayer = useRef<L.LayerGroup | null>(null);
+  const linienLayer = useRef<L.LayerGroup | null>(null);
   // Latest callbacks without re-creating the map on every render.
   const cb = useRef({ onOrtKlick, onKartenKlick, onZoom });
   cb.current = { onOrtKlick, onKartenKlick, onZoom };
@@ -78,6 +88,8 @@ export const Karte = forwardRef<
     map.fitBounds(grenzen);
     map.setMinZoom(Math.min(map.getZoom(), map.getBoundsZoom(grenzen)) - 0.5);
     map.setMaxBounds(grenzen.pad(0.15));
+    // Lines below the markers, so a place stays clickable for snapping.
+    linienLayer.current = L.layerGroup().addTo(map);
     markerLayer.current = L.layerGroup().addTo(map);
     map.on('click', (ev: L.LeafletMouseEvent) => cb.current.onKartenKlick(ausLL(ev.latlng)));
     map.on('zoomend', () => cb.current.onZoom?.(map.getZoom()));
@@ -91,6 +103,7 @@ export const Karte = forwardRef<
       map.remove();
       mapRef.current = null;
       markerLayer.current = null;
+      linienLayer.current = null;
     };
   }, [karte.id, karte.kachelVersion, karte.breite, karte.hoehe, karte.maxZoom, karte.kachelGroesse]);
 
@@ -119,6 +132,31 @@ export const Karte = forwardRef<
       m.addTo(layer);
     }
   }, [orte, gewaehlt, karte.id, karte.kachelVersion]);
+
+  // Route and measurement lines. Not interactive: clicks go through to the map.
+  useEffect(() => {
+    const layer = linienLayer.current;
+    if (!layer) return;
+    layer.clearLayers();
+    for (const l of linien ?? []) {
+      const lls = l.punkte.map(zuLL);
+      if (lls.length > 1) {
+        L.polyline(lls, {
+          className: `wk-linie ${l.klasse}`,
+          weight: 4,
+          dashArray: l.gestrichelt ? '8 8' : undefined,
+          interactive: false,
+        }).addTo(layer);
+      }
+      for (const ll of lls) {
+        L.marker(ll, {
+          interactive: false,
+          keyboard: false,
+          icon: L.divIcon({ html: '<span></span>', className: `wk-wegpunkt ${l.klasse}`, iconSize: [12, 12], iconAnchor: [6, 6] }),
+        }).addTo(layer);
+      }
+    }
+  }, [linien, karte.id, karte.kachelVersion]);
 
   useEffect(() => {
     if (box.current) box.current.classList.toggle('wk-fadenkreuz', fadenkreuz);

@@ -7,16 +7,19 @@
 // holds anything the viewer may not see.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EINTRAG_KATEGORIEN, ORT_TYPEN } from 'shared';
+import { streckeInPx } from 'shared';
 import type { KartenOrt, OrtTyp } from 'shared';
 import { useAuth } from '../App';
 import type { Ansicht, KarteInfo, KartenGruppe } from '../weltkarte/api';
-import { aendereOrt, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn } from '../weltkarte/api';
+import { aendereKarte, aendereOrt, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn } from '../weltkarte/api';
 import { farbeVon, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
 import { Detail } from '../weltkarte/Detail';
-import { KartenbildDialog, OrtDialog } from '../weltkarte/Dialoge';
+import { KartenbildDialog, MassstabDialog, OrtDialog } from '../weltkarte/Dialoge';
 import { Glyphe } from '../weltkarte/glyphen';
-import type { KarteHandle, Punkt } from '../weltkarte/Karte';
+import type { KarteHandle, Linie, Punkt } from '../weltkarte/Karte';
 import { Karte } from '../weltkarte/Karte';
+import type { EtappenPlan } from '../weltkarte/Reise';
+import { ETAPPEN_FARBEN, neueEtappe, Reise } from '../weltkarte/Reise';
 import { useLive } from '../weltkarte/useLive';
 
 const SPEICHER = { ansicht: 'weltkarte.ansicht', leisteZu: 'weltkarte.leisteZu', filterZu: 'weltkarte.filterZu' };
@@ -36,7 +39,10 @@ function schreib(k: string, v: string): void {
   }
 }
 
-type Werkzeug = null | 'ort' | 'verschieben';
+type Werkzeug = null | 'ort' | 'verschieben' | 'route' | 'massstab';
+
+/** Round lengths the scale bar may show, in km. */
+const MASSSTAB_STUFEN = [1, 2, 5, 10, 20, 50, 100, 200, 250, 500, 1000, 2000];
 
 export default function Weltkarte() {
   const { user } = useAuth();
@@ -56,7 +62,11 @@ export default function Weltkarte() {
   const [dKategorien, setDKategorien] = useState<Set<string>>(new Set());
   const [suche, setSuche] = useState('');
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
-  const [werkzeug, setWerkzeug] = useState<Werkzeug>(null);
+  const [werkzeug, setWerkzeugRoh] = useState<Werkzeug>(null);
+  const [etappen, setEtappen] = useState<EtappenPlan[]>([]);
+  const [rastAlle, setRastAlle] = useState(0);
+  const [messpunkte, setMesspunkte] = useState<Punkt[]>([]);
+  const [zoom, setZoom] = useState(0);
   const [neuerOrt, setNeuerOrt] = useState<Punkt | null>(null);
   const [bildDialog, setBildDialog] = useState<null | 'neu' | 'ersetzen'>(null);
   const [fehler, setFehler] = useState('');
@@ -64,6 +74,13 @@ export default function Weltkarte() {
   const [filterZu, setFilterZu] = useState(() => lies(SPEICHER.filterZu) === '1');
   const [ohneAnimation, setOhneAnimation] = useState(true);
   const karteRef = useRef<KarteHandle>(null);
+  // Every tool change starts a fresh measurement; the route panel takes the
+  // detail panel's slot, so opening it drops the selection.
+  const setWerkzeug = (w: Werkzeug) => {
+    setWerkzeugRoh(w);
+    setMesspunkte([]);
+    if (w === 'route') setGewaehlt(null);
+  };
   const leisteRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -101,30 +118,35 @@ export default function Weltkarte() {
   // on screen (the viewer may have switched groups meanwhile).
   const schluesselRef = useRef(schluessel);
   schluesselRef.current = schluessel;
+  const karteId = karte?.id ?? null;
   const nachladen = useCallback(() => {
-    if (!karte || ansicht === undefined) return;
-    const key = `${karte.id}:${ansicht}`;
-    ladeOrte(karte.id, ansicht)
+    if (karteId === null || ansicht === undefined) return;
+    const key = `${karteId}:${ansicht}`;
+    ladeOrte(karteId, ansicht)
       .then((o) => key === schluesselRef.current && setGeladen({ schluessel: key, orte: o }))
       .catch((e) => key === schluesselRef.current && setFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen.'));
-  }, [karte, ansicht]);
+  }, [karteId, ansicht]);
 
   useEffect(() => {
-    if (!karte || ansicht === undefined) return;
+    if (karteId === null || ansicht === undefined) return;
     let aktuell = true;
-    const key = `${karte.id}:${ansicht}`;
-    ladeOrte(karte.id, ansicht)
+    const key = `${karteId}:${ansicht}`;
+    ladeOrte(karteId, ansicht)
       .then((o) => aktuell && setGeladen({ schluessel: key, orte: o }))
       .catch((e) => aktuell && setFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen.'));
     return () => {
       aktuell = false;
     };
-  }, [karte, ansicht]);
+  }, [karteId, ansicht]);
 
-  useLive(karte?.id ?? null, ansicht, nachladen);
-
-  // Kartenwechsel durch Bild-Upload etc.: Karten neu holen.
+  // Map changes (image, scale) come over the same content-free ping as place
+  // changes, so a ping refreshes both.
   const kartenNeu = useCallback(async () => setKarten(await ladeKarten()), []);
+  const live = useCallback(() => {
+    nachladen();
+    kartenNeu().catch(() => undefined);
+  }, [nachladen, kartenNeu]);
+  useLive(karteId, ansicht, live);
 
   const ansichtWaehlen = (wert: string) => {
     const a: Ansicht = wert === 'alle' ? null : Number(wert);
@@ -164,12 +186,24 @@ export default function Weltkarte() {
     if (id !== gewaehlt) setDKategorien(new Set(fKategorien)); // the sidebar's entry filter carries over
     setGewaehlt(id);
     const o = orte?.find((x) => x.id === id);
-    if (fliegen && o) {
-      const links = !leisteZu && !schmal() ? (leisteRef.current?.offsetWidth ?? 0) : 0;
-      const rechts = Math.min(368, window.innerWidth * 0.6);
-      karteRef.current?.fliegeZu(o, links, rechts);
-    }
+    if (fliegen && o) fliegeZu(o);
   };
+  const fliegeZu = (o: Punkt) => {
+    const links = !leisteZu && !schmal() ? (leisteRef.current?.offsetWidth ?? 0) : 0;
+    const rechts = Math.min(368, window.innerWidth * 0.6);
+    karteRef.current?.fliegeZu(o, links, rechts);
+  };
+
+  const wegpunkt = (p: Punkt) => {
+    const liste = etappen.length ? etappen : [neueEtappe(null)];
+    const letzte = liste[liste.length - 1];
+    setEtappen([...liste.slice(0, -1), { ...letzte, punkte: [...letzte.punkte, { x: p.x, y: p.y }] }]);
+  };
+  const messpunkt = (p: Punkt) => {
+    if (messpunkte.length === 0) setMesspunkte([{ x: p.x, y: p.y }]);
+    else if (messpunkte.length === 1) setMesspunkte([messpunkte[0], { x: p.x, y: p.y }]);
+  };
+  const messPx = messpunkte.length === 2 ? streckeInPx(messpunkte) : null;
 
   const nachSchreiben = (ort: KartenOrt | null, geloeschtId?: number) => {
     setFehler('');
@@ -193,10 +227,32 @@ export default function Weltkarte() {
       } catch (e) {
         setFehler(e instanceof Error ? e.message : 'Verschieben fehlgeschlagen.');
       }
+    } else if (werkzeug === 'route') {
+      wegpunkt(p);
+    } else if (werkzeug === 'massstab') {
+      messpunkt(p);
     } else if (!werkzeug) {
       setGewaehlt(null); // a click on empty map clears the selection
     }
   };
+
+  // A place clicked while measuring snaps the point onto it.
+  const ortKlick = (id: number) => {
+    const o = orte?.find((x) => x.id === id);
+    if (!werkzeug) waehle(id);
+    else if (werkzeug === 'route' && o) wegpunkt(o);
+    else if (werkzeug === 'massstab' && o) messpunkt(o);
+  };
+
+  const linien = useMemo<Linie[]>(() => {
+    if (werkzeug === 'massstab') return [{ punkte: messpunkte, klasse: 'wk-messlinie' }];
+    if (werkzeug !== 'route') return [];
+    return etappen.map((e, i) => ({
+      punkte: e.punkte,
+      klasse: `wk-etappe-${i % ETAPPEN_FARBEN}`,
+      gestrichelt: e.modus === 'schiff' || e.modus === 'flussboot',
+    }));
+  }, [werkzeug, etappen, messpunkte]);
 
   // Escape leaves a tool.
   useEffect(() => {
@@ -261,7 +317,22 @@ export default function Weltkarte() {
         : `Auf die Karte klicken: neuer Ort für ${gruppenName(ansicht ?? 0)}.`
       : werkzeug === 'verschieben'
         ? `Auf die Karte klicken: neue Position für ${gewaehlterOrt?.name ?? 'den Ort'}.`
-        : '';
+        : werkzeug === 'route'
+          ? 'Wegpunkte setzen. Ein Klick auf einen Ort rastet dort ein.'
+          : werkzeug === 'massstab'
+            ? messpunkte.length === 0
+              ? 'Auf die Karte klicken: Anfang einer Strecke mit bekannter Länge.'
+              : 'Auf die Karte klicken: Ende der Strecke.'
+            : '';
+
+  // Scale bar: a round length about 7.5rem wide at the current zoom.
+  let massstab: { km: number; breite: number } | null = null;
+  if (karte.kmProPx) {
+    const kmProBildschirmPx = karte.kmProPx / Math.pow(2, zoom);
+    const ziel = 7.5 * 16 * kmProBildschirmPx;
+    const km = MASSSTAB_STUFEN.find((v) => v >= ziel * 0.6) ?? MASSSTAB_STUFEN[MASSSTAB_STUFEN.length - 1];
+    massstab = { km, breite: km / kmProBildschirmPx };
+  }
 
   const chipZeile = (
     menge: Set<string>,
@@ -328,9 +399,27 @@ export default function Weltkarte() {
             >
               📍 Ort setzen
             </button>
+            <button
+              type="button"
+              className={werkzeug === 'route' ? 'wk-an' : ''}
+              aria-pressed={werkzeug === 'route'}
+              title="Strecke zeichnen und Reisezeit berechnen"
+              onClick={() => setWerkzeug(werkzeug === 'route' ? null : 'route')}
+            >
+              🧭 Reiseroute
+            </button>
             {gmGesamt && (
               <>
                 <span className="wk-trenner" />
+                <button
+                  type="button"
+                  className={werkzeug === 'massstab' ? 'wk-an' : ''}
+                  aria-pressed={werkzeug === 'massstab'}
+                  title="Maßstab festlegen (Spielleitung)"
+                  onClick={() => setWerkzeug(werkzeug === 'massstab' ? null : 'massstab')}
+                >
+                  📏 Maßstab
+                </button>
                 <button type="button" title="Kartenbild ersetzen (Spielleitung)" onClick={() => setBildDialog('ersetzen')}>
                   🖼 Kartenbild
                 </button>
@@ -478,7 +567,8 @@ export default function Weltkarte() {
                     type="button"
                     className={`wk-zeile${o.id === gewaehlt ? ' wk-zeile--gewaehlt' : ''}`}
                     onClick={() => {
-                      waehle(o.id, true);
+                      if (werkzeug === 'route') fliegeZu(o);
+                      else waehle(o.id, true);
                       if (schmal()) leisteSetzen(true, false);
                     }}
                   >
@@ -496,7 +586,7 @@ export default function Weltkarte() {
           </section>
         </aside>
 
-        <section className={`wk-kartenbox${gewaehlterOrt ? ' wk-kartenbox--detail' : ''}`}>
+        <section className={`wk-kartenbox${gewaehlterOrt || werkzeug === 'route' ? ' wk-kartenbox--detail' : ''}`}>
           {karte.kachelVersion > 0 ? (
             <Karte
               ref={karteRef}
@@ -504,8 +594,10 @@ export default function Weltkarte() {
               orte={gezeigt}
               gewaehlt={gewaehlt}
               fadenkreuz={!!werkzeug}
-              onOrtKlick={(id) => (werkzeug ? undefined : waehle(id))}
+              linien={linien}
+              onOrtKlick={ortKlick}
               onKartenKlick={(p) => void kartenKlick(p)}
+              onZoom={setZoom}
             />
           ) : (
             <div className="wk-hinweisseite">
@@ -525,13 +617,29 @@ export default function Weltkarte() {
           >
             »
           </button>
+          {massstab && karte.kachelVersion > 0 && (
+            <div className="wk-massstab" aria-label={`Maßstab: ${massstab.km} km`}>
+              <span>{massstab.km.toLocaleString('de-DE')} km</span>
+              <div className="wk-massstab-balken" style={{ width: massstab.breite }} />
+            </div>
+          )}
           {fehler && (
             <div className="wk-fehlerleiste" role="alert">
               {fehler}
               <button type="button" className="wk-linkknopf" onClick={() => setFehler('')}>schließen</button>
             </div>
           )}
-          {gewaehlterOrt && (
+          {werkzeug === 'route' && (
+            <Reise
+              etappen={etappen}
+              setEtappen={setEtappen}
+              rastAlle={rastAlle}
+              setRastAlle={setRastAlle}
+              kmProPx={karte.kmProPx}
+              onSchliessen={() => setWerkzeug(null)}
+            />
+          )}
+          {gewaehlterOrt && werkzeug !== 'route' && (
             <Detail
               key={gewaehlterOrt.id}
               ort={gewaehlterOrt}
@@ -545,6 +653,10 @@ export default function Weltkarte() {
               onAktualisiert={nachSchreiben}
               onFehler={setFehler}
               onVerschieben={() => setWerkzeug('verschieben')}
+              onRouteAbHier={() => {
+                setEtappen([neueEtappe(gewaehlterOrt)]);
+                setWerkzeug('route');
+              }}
             />
           )}
         </section>
@@ -562,6 +674,16 @@ export default function Weltkarte() {
           setWerkzeug(null);
           nachSchreiben(o);
           if (o) waehle(o.id);
+        }}
+      />
+      <MassstabDialog
+        px={messPx}
+        kmProPx={karte.kmProPx}
+        onAbbrechen={() => setMesspunkte([])}
+        onSpeichern={async (kmProPx) => {
+          await aendereKarte(karte.id, { kmProPx });
+          await kartenNeu();
+          setWerkzeug(null);
         }}
       />
       <KartenbildDialog

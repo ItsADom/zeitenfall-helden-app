@@ -34,6 +34,8 @@ interface Props {
   onAktualisiert: (ort: KartenOrt | null, geloeschtId?: number) => void;
   onFehler: (text: string) => void;
   onVerschieben: () => void;
+  /** Open the travel calculator with this place as the first waypoint. */
+  onRouteAbHier: () => void;
 }
 
 export function Detail(p: Props) {
@@ -361,8 +363,11 @@ export function Detail(p: Props) {
           </>
         )}
 
-        {ort.bearbeitbar && (
+        {!vorschau && (
           <div className="wk-ort-aktionen">
+            <button type="button" onClick={p.onRouteAbHier}>🧭 Route ab hier</button>
+            {ort.bearbeitbar && (
+              <>
             <button type="button" onClick={() => setUmbenennen(true)}>Umbenennen</button>
             <button type="button" onClick={p.onVerschieben}>Verschieben</button>
             <ConfirmDeleteButton
@@ -379,6 +384,8 @@ export function Detail(p: Props) {
             >
               Ort löschen
             </ConfirmDeleteButton>
+              </>
+            )}
           </div>
         )}
         {vorschau && (
