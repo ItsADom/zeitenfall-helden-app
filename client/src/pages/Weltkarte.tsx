@@ -89,18 +89,18 @@ export default function Weltkarte() {
     return () => cancelAnimationFrame(id);
   }, []);
 
-  // Groups and maps, once.
+  // Groups once; they decide the view.
   useEffect(() => {
     let aktuell = true;
-    Promise.all([ladeGruppen(), ladeKarten()])
-      .then(([g, k]) => {
+    ladeGruppen()
+      .then((g) => {
         if (!aktuell) return;
         setGruppen(g);
-        setKarten(k);
         const gemerkt = lies(SPEICHER.ansicht);
         const gemerktId = gemerkt && /^\d+$/.test(gemerkt) ? Number(gemerkt) : null;
         if (istGm) setAnsicht(gemerktId !== null && g.some((x) => x.id === gemerktId) ? gemerktId : null);
-        else setAnsicht(g.find((x) => x.id === gemerktId)?.id ?? g[0]?.id ?? undefined);
+        else if (g.length === 0) setKarten([]); // no group, no map knowledge: nothing to fetch
+        else setAnsicht(g.find((x) => x.id === gemerktId)?.id ?? g[0].id);
       })
       .catch((e) => aktuell && setLadeFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen.'));
     return () => {
@@ -108,7 +108,20 @@ export default function Weltkarte() {
     };
   }, [istGm]);
 
-  const karte = karten?.[0] ?? null; // MVP: one world map
+  // Maps per view: which sub-maps exist for a viewer depends on the places
+  // its group can see. The previous list stays on screen while switching.
+  useEffect(() => {
+    if (ansicht === undefined) return;
+    let aktuell = true;
+    ladeKarten(ansicht)
+      .then((k) => aktuell && setKarten(k))
+      .catch((e) => aktuell && setLadeFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen.'));
+    return () => {
+      aktuell = false;
+    };
+  }, [ansicht]);
+
+  const karte = karten?.find((k) => k.ortId === null) ?? null; // the top-level world map
   const schluessel = karte && ansicht !== undefined ? `${karte.id}:${ansicht}` : null;
   const orte = geladen && geladen.schluessel === schluessel ? geladen.orte : null;
   const gmGesamt = istGm && ansicht === null;
@@ -118,6 +131,8 @@ export default function Weltkarte() {
   // on screen (the viewer may have switched groups meanwhile).
   const schluesselRef = useRef(schluessel);
   schluesselRef.current = schluessel;
+  const ansichtRef = useRef(ansicht);
+  ansichtRef.current = ansicht;
   const karteId = karte?.id ?? null;
   const nachladen = useCallback(() => {
     if (karteId === null || ansicht === undefined) return;
@@ -141,7 +156,11 @@ export default function Weltkarte() {
 
   // Map changes (image, scale) come over the same content-free ping as place
   // changes, so a ping refreshes both.
-  const kartenNeu = useCallback(async () => setKarten(await ladeKarten()), []);
+  const kartenNeu = useCallback(async () => {
+    if (ansicht === undefined) return;
+    const k = await ladeKarten(ansicht);
+    if (ansichtRef.current === ansicht) setKarten(k);
+  }, [ansicht]);
   const live = useCallback(() => {
     nachladen();
     kartenNeu().catch(() => undefined);

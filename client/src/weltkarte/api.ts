@@ -20,6 +20,13 @@ export interface KarteInfo {
   maxZoom: number;
   kachelVersion: number;
   kmProPx: number | null;
+  /** The place it hangs on; null = top-level map. */
+  ortId: number | null;
+  /** Owner group; null = GM map. */
+  gruppeId: number | null;
+  art: 'bild' | 'plan';
+  entwurf: boolean;
+  sort: number;
 }
 
 /** Whose eyes the map is seen through: null = GM full view. */
@@ -31,7 +38,9 @@ const mitGruppe = (pfad: string, gruppe: Ansicht) => (gruppe === null ? pfad : `
 type OrtAntwort = { ort: KartenOrt | null };
 
 export const ladeGruppen = () => apiGet<{ gruppen: KartenGruppe[] }>(`${BASIS}/gruppen`).then((r) => r.gruppen);
-export const ladeKarten = () => apiGet<{ karten: KarteInfo[] }>(`${BASIS}/karten`).then((r) => r.karten);
+/** The maps this view may see (sub-maps depend on the group's places). */
+export const ladeKarten = (gruppe: Ansicht) =>
+  apiGet<{ karten: KarteInfo[] }>(mitGruppe(`${BASIS}/karten`, gruppe)).then((r) => r.karten);
 export const legeKarteAn = (name: string) =>
   apiPost<{ karte: KarteInfo }>(`${BASIS}/karten`, { name }).then((r) => r.karte);
 export const aendereKarte = (id: number, daten: { name?: string; kmProPx?: number | null }) =>

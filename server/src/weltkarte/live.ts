@@ -11,10 +11,10 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { mussNachladen } from 'shared';
+import { karteSichtbar, mussNachladen } from 'shared';
 import type { BetroffeneGruppen, KartenBetrachter, WeltkarteLiveNachricht } from 'shared';
 import { getSessionToken, userForToken } from '../auth.js';
-import { ladeKarte } from './daten.js';
+import { ladeKarte, ladeKartenBaum } from './daten.js';
 import { betrachterFuer, gruppeAusAnfrage } from './zugriff.js';
 
 interface Abo {
@@ -42,7 +42,7 @@ export function weltkarteUpgrade(req: IncomingMessage, socket: Duplex, head: Buf
   const mapId = Number(match[1]);
   const gruppe = gruppeAusAnfrage(url.searchParams.get('gruppe') ?? undefined);
   const betrachter = user ? betrachterFuer(user, gruppe) : null;
-  if (!user || !betrachter || !ladeKarte(mapId)) {
+  if (!user || !betrachter || !ladeKarte(mapId) || !karteSichtbar(mapId, ladeKartenBaum(), betrachter)) {
     ablehnen();
     return true;
   }
@@ -75,13 +75,36 @@ export function meldeKartenAenderung(mapId: number, betroffen: BetroffeneGruppen
   if (!karte) return;
   const nachricht: WeltkarteLiveNachricht = { type: 'weltkarte.geaendert', mapId };
   const text = JSON.stringify(nachricht);
+  let baum: ReturnType<typeof ladeKartenBaum> | null = null;
   for (const [ws, abo] of karte) {
     if (!mussNachladen(betroffen, abo.betrachter)) continue;
-    // Re-check: a character may have left the group since the socket opened.
-    if (!betrachterFuer({ id: abo.userId, isGm: abo.isGm }, abo.gruppe)) {
+    // Re-check: a character may have left the group since the socket opened,
+    // or the map may have been hidden (phase 2: its place, a draft flag).
+    baum ??= ladeKartenBaum();
+    if (!darfNochZuhoeren(abo, mapId, baum)) {
       ws.close(4403, 'Kein Zugriff');
       continue;
     }
     if (ws.readyState === ws.OPEN) ws.send(text);
+  }
+}
+
+function darfNochZuhoeren(abo: Abo, mapId: number, baum: ReturnType<typeof ladeKartenBaum>): boolean {
+  return !!betrachterFuer({ id: abo.userId, isGm: abo.isGm }, abo.gruppe) && karteSichtbar(mapId, baum, abo.betrachter);
+}
+
+/**
+ * Closes every subscription whose map its viewer may no longer see. Called
+ * after any change to a place: a place decides the sub-maps hanging on it,
+ * whose channels are other ones than the place's own map. Content-free like
+ * the pings; the client learns nothing but "no longer".
+ */
+export function pruefeAbos(): void {
+  if (abos.size === 0) return;
+  const baum = ladeKartenBaum();
+  for (const [mapId, karte] of abos) {
+    for (const [ws, abo] of karte) {
+      if (!darfNochZuhoeren(abo, mapId, baum)) ws.close(4403, 'Kein Zugriff');
+    }
   }
 }

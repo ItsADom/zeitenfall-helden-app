@@ -18,15 +18,16 @@ import {
   fuerBetrachter,
   istEintragKategorie,
   istOrtTyp,
+  karteSichtbar,
 } from 'shared';
 import type { KartenBetrachter, KartenOrtVoll } from 'shared';
 import { requireAuth, requireGm } from '../auth.js';
 import type { SessionUser } from '../auth.js';
 import { db } from '../db.js';
-import { karteInfo, ladeKarte, ladeOrteVoll, listeKarten, mapVonOrt, ortVonEintrag } from './daten.js';
+import { karteInfo, ladeKarte, ladeKartenBaum, ladeOrteVoll, listeKarten, mapVonOrt, ortVonEintrag } from './daten.js';
 import type { KarteZeile } from './daten.js';
 import { KartenBildFehler, KartenMasseGeaendert, ladeKachel, speichereKartenbild } from './kacheln.js';
-import { meldeKartenAenderung } from './live.js';
+import { meldeKartenAenderung, pruefeAbos } from './live.js';
 import { betrachterFuer, gruppeAusAnfrage, kartenGruppenFuer } from './zugriff.js';
 
 export const weltkarteApi = Router();
@@ -72,6 +73,29 @@ function koordinate(v: unknown, max: number): number | null {
   return v;
 }
 
+/**
+ * The map, if this viewer may see it (phase 2: the chain of places above a
+ * sub-map decides, see karteSichtbar). Every route that touches a map or
+ * something on it goes through here; undefined = answer 404.
+ */
+function sichtbareKarte(id: number | null | undefined, b: KartenBetrachter): KarteZeile | undefined {
+  if (id === null || id === undefined) return undefined;
+  const karte = ladeKarte(id);
+  return karte && karteSichtbar(id, ladeKartenBaum(), b) ? karte : undefined;
+}
+
+/**
+ * For tiles, which carry no group in their URL (they are cached per URL, and
+ * an image is the same for every group that may see it): visible if ANY view
+ * this user has may see the map. That is no more than switching the group
+ * selector would show.
+ */
+function karteFuerNutzerSichtbar(id: number, user: SessionUser): boolean {
+  const baum = ladeKartenBaum();
+  if (user.isGm) return karteSichtbar(id, baum, { istGm: true, gruppeId: null });
+  return kartenGruppenFuer(user).some((g) => karteSichtbar(id, baum, { istGm: false, gruppeId: g.id }));
+}
+
 function sichtbar(ort: KartenOrtVoll, b: KartenBetrachter): boolean {
   return fuerBetrachter([ort], b).length > 0;
 }
@@ -94,6 +118,9 @@ function karteGeaendert(mapId: number): void {
 function ortGeaendert(mapId: number, vorher: KartenOrtVoll | undefined, ortId: number, eintragId?: number): void {
   const nachher = ladeOrteVoll(mapId, ortId)[0];
   meldeKartenAenderung(mapId, betroffeneGruppen(vorher, nachher, eintragId));
+  // A place's visibility decides the sub-maps hanging on it: drop live
+  // subscribers who just lost sight of one (REST answers 404 to them anyway).
+  pruefeAbos();
 }
 
 function beruehreOrt(ortId: number): void {
@@ -106,8 +133,13 @@ weltkarteApi.get('/gruppen', requireAuth, (req, res) => {
   res.json({ gruppen: kartenGruppenFuer(nutzer(req)) });
 });
 
-weltkarteApi.get('/karten', requireAuth, (_req, res) => {
-  res.json({ karten: listeKarten().map(karteInfo) });
+// The maps this viewer may see: top-level maps and every sub-map whose chain
+// of places is visible (phase 2). Players name their group like everywhere.
+weltkarteApi.get('/karten', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const baum = ladeKartenBaum();
+  res.json({ karten: listeKarten().filter((k) => karteSichtbar(k.id, baum, b)).map(karteInfo) });
 });
 
 weltkarteApi.post('/karten', requireAuth, requireGm, (req, res) => {
@@ -120,8 +152,7 @@ weltkarteApi.post('/karten', requireAuth, requireGm, (req, res) => {
 });
 
 weltkarteApi.patch('/karten/:id', requireAuth, requireGm, (req, res) => {
-  const id = idParam(req.params.id);
-  const karte = id === null ? undefined : ladeKarte(id);
+  const karte = sichtbareKarte(idParam(req.params.id), { istGm: true, gruppeId: null });
   if (!karte) return nichtGefunden(res);
   const name = textFeld(req.body?.name, GRENZEN.name, false);
   if (name === null || name === '') return ungueltig(res, 'Name fehlt oder ist zu lang.');
@@ -145,8 +176,7 @@ weltkarteApi.put(
   // resolution needs far more than the 3 MB of a wiki picture.
   express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '16mb' }),
   async (req, res) => {
-    const id = idParam(req.params.id);
-    const karte = id === null ? undefined : ladeKarte(id);
+    const karte = sichtbareKarte(idParam(req.params.id), { istGm: true, gruppeId: null });
     if (!karte) return nichtGefunden(res);
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
       return ungueltig(res, 'Kein Bild erhalten (PNG, JPEG oder WebP).');
@@ -168,11 +198,13 @@ weltkarteApi.put(
   },
 );
 
-// The base image is the same for everyone; places are what's secret. The
-// version in the path makes each URL immutable, so browsers may keep tiles.
+// A map's image is the same for everyone who may see the map; places are
+// what's secret. The version in the path makes each URL immutable, so
+// browsers may keep tiles. Sub-maps (phase 2) are checked like every route.
 weltkarteApi.get('/karten/:id/kacheln/:v/:z/:x/:y', requireAuth, (req, res) => {
   const [id, v, z, x, y] = [req.params.id, req.params.v, req.params.z, req.params.x, req.params.y].map(idParam);
   if (id === null || v === null || z === null || x === null || y === null) return nichtGefunden(res);
+  if (!karteFuerNutzerSichtbar(id, nutzer(req))) return nichtGefunden(res);
   const karte = ladeKarte(id);
   if (!karte || karte.kachel_version !== v) return nichtGefunden(res);
   const daten = ladeKachel(id, v, z, x, y);
@@ -187,8 +219,7 @@ weltkarteApi.get('/karten/:id/kacheln/:v/:z/:x/:y', requireAuth, (req, res) => {
 weltkarteApi.get('/karten/:id/orte', requireAuth, (req, res) => {
   const b = betrachter(req, res);
   if (!b) return;
-  const id = idParam(req.params.id);
-  const karte = id === null ? undefined : ladeKarte(id);
+  const karte = sichtbareKarte(idParam(req.params.id), b);
   if (!karte) return nichtGefunden(res);
   res.json({ orte: fuerBetrachter(ladeOrteVoll(karte.id), b) });
 });
@@ -196,8 +227,7 @@ weltkarteApi.get('/karten/:id/orte', requireAuth, (req, res) => {
 weltkarteApi.post('/karten/:id/orte', requireAuth, (req, res) => {
   const b = betrachter(req, res);
   if (!b) return;
-  const id = idParam(req.params.id);
-  const karte: KarteZeile | undefined = id === null ? undefined : ladeKarte(id);
+  const karte = sichtbareKarte(idParam(req.params.id), b);
   if (!karte) return nichtGefunden(res);
   // A GM preview is read-only; a GM creates places in the full view.
   if (b.istGm && b.gruppeId !== null) return verboten(res);
@@ -226,7 +256,7 @@ weltkarteApi.post('/karten/:id/orte', requireAuth, (req, res) => {
 function ortFuerSchreiben(req: Request, res: Response, b: KartenBetrachter): KartenOrtVoll | null {
   const ortId = idParam(req.params.id);
   const mapId = ortId === null ? undefined : mapVonOrt(ortId);
-  const ort = mapId === undefined ? undefined : ladeOrteVoll(mapId, ortId!)[0];
+  const ort = mapId === undefined || !sichtbareKarte(mapId, b) ? undefined : ladeOrteVoll(mapId, ortId!)[0];
   if (!ort || !sichtbar(ort, b)) {
     nichtGefunden(res);
     return null;
@@ -343,7 +373,7 @@ weltkarteApi.post('/orte/:id/eintraege', requireAuth, (req, res) => {
 function eintragFuerSchreiben(req: Request, res: Response, b: KartenBetrachter) {
   const eintragId = idParam(req.params.id);
   const wo = eintragId === null ? undefined : ortVonEintrag(eintragId);
-  const ort = wo ? ladeOrteVoll(wo.mapId, wo.ortId)[0] : undefined;
+  const ort = wo && sichtbareKarte(wo.mapId, b) ? ladeOrteVoll(wo.mapId, wo.ortId)[0] : undefined;
   const eintrag = ort?.eintraege.find((e) => e.id === eintragId);
   const sieht = !!ort && !!eintrag && sichtbar(ort, b) && (b.gruppeId === null || eintragSichtbar(eintrag, b.gruppeId));
   if (!sieht) {

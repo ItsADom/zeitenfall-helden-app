@@ -108,3 +108,42 @@ db.exec(`
     PRIMARY KEY (entry_id, group_id)
   );
 `);
+
+// ── Phase 2: sub-maps (docs/concepts/world-map.md, "Phase 2") ────────────────
+//
+// New columns on maps, added in place. They are links and settings, not
+// derived values, so the DEFAULT is the right answer for every existing row
+// (the world map stays a top-level GM image map; no boot-time re-derive).
+//
+//  * ort_id: the place a sub-map hangs on; NULL = top-level map.
+//  * gruppe_id: owner group (a group's own sub-map); NULL = GM map.
+//  * art: 'bild' (uploaded image) | 'plan' (place plan built in the VTT).
+//  * entwurf: GM maps only, hidden from every group while 1.
+//  * sort: order among the maps of one place (floors).
+{
+  const spalten = new Set((db.prepare('PRAGMA table_info(maps)').all() as { name: string }[]).map((c) => c.name));
+  if (!spalten.has('ort_id')) db.exec('ALTER TABLE maps ADD COLUMN ort_id INTEGER REFERENCES map_places(id) ON DELETE SET NULL');
+  if (!spalten.has('gruppe_id')) db.exec('ALTER TABLE maps ADD COLUMN gruppe_id INTEGER REFERENCES groups(id) ON DELETE SET NULL');
+  if (!spalten.has('art')) db.exec("ALTER TABLE maps ADD COLUMN art TEXT NOT NULL DEFAULT 'bild'");
+  if (!spalten.has('entwurf')) db.exec('ALTER TABLE maps ADD COLUMN entwurf INTEGER NOT NULL DEFAULT 0');
+  if (!spalten.has('sort')) db.exec('ALTER TABLE maps ADD COLUMN sort INTEGER NOT NULL DEFAULT 0');
+}
+
+// The SET NULLs above must never make a map MORE visible. A group map whose
+// group is deleted would become a GM map, visible to every group that sees
+// its place; a sub-map whose place is hard-deleted would become a top-level
+// map, visible to everyone. Both turn into GM drafts first, so they fall back
+// to GM-only like everything else an owner loses (schema header). Soft
+// deletes (the normal path) never reach these triggers: a soft-deleted place
+// already hides what hangs on it.
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_maps_ort ON maps(ort_id);
+  CREATE TRIGGER IF NOT EXISTS trg_maps_gruppe_weg BEFORE DELETE ON groups
+  BEGIN
+    UPDATE maps SET entwurf = 1 WHERE gruppe_id = OLD.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS trg_maps_ort_weg BEFORE DELETE ON map_places
+  BEGIN
+    UPDATE maps SET entwurf = 1 WHERE ort_id = OLD.id;
+  END;
+`);

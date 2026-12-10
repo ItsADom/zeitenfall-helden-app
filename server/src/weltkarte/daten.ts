@@ -2,7 +2,7 @@
 // what a viewer may see is decided afterwards by the pure rules in
 // shared/src/weltkarte.ts, never by WHERE clauses here. One authority for
 // visibility, and it is the tested one.
-import type { EintragKategorie, KartenEintragVoll, KartenOrtVoll, OrtTyp } from 'shared';
+import type { EintragKategorie, KarteKnoten, KartenArt, KartenBaum, KartenEintragVoll, KartenOrtVoll, OrtKnoten, OrtTyp } from 'shared';
 import { db } from '../db.js';
 
 export interface KarteZeile {
@@ -14,9 +14,17 @@ export interface KarteZeile {
   max_zoom: number;
   kachel_version: number;
   km_pro_px: number | null;
+  ort_id: number | null;
+  gruppe_id: number | null;
+  art: KartenArt;
+  entwurf: number;
+  sort: number;
 }
 
-/** The map as the client gets it; identical for everyone (the image is not secret). */
+/**
+ * The map as the client gets it. Only ever sent to viewers who may see the
+ * map (karteSichtbar); its fields hold nothing beyond that.
+ */
 export interface KarteInfo {
   id: number;
   name: string;
@@ -26,6 +34,13 @@ export interface KarteInfo {
   maxZoom: number;
   kachelVersion: number;
   kmProPx: number | null;
+  /** The place it hangs on; null = top-level map. */
+  ortId: number | null;
+  /** Owner group; null = GM map. */
+  gruppeId: number | null;
+  art: KartenArt;
+  entwurf: boolean;
+  sort: number;
 }
 
 export function karteInfo(k: KarteZeile): KarteInfo {
@@ -38,10 +53,16 @@ export function karteInfo(k: KarteZeile): KarteInfo {
     maxZoom: k.max_zoom,
     kachelVersion: k.kachel_version,
     kmProPx: k.km_pro_px,
+    ortId: k.ort_id,
+    gruppeId: k.gruppe_id,
+    art: k.art,
+    entwurf: !!k.entwurf,
+    sort: k.sort,
   };
 }
 
-const KARTE_SPALTEN = 'id, name, breite, hoehe, kachel_groesse, max_zoom, kachel_version, km_pro_px';
+const KARTE_SPALTEN =
+  'id, name, breite, hoehe, kachel_groesse, max_zoom, kachel_version, km_pro_px, ort_id, gruppe_id, art, entwurf, sort';
 
 export function ladeKarte(id: number): KarteZeile | undefined {
   return db.prepare(`SELECT ${KARTE_SPALTEN} FROM maps WHERE id = ? AND geloescht_at IS NULL`).get(id) as
@@ -50,7 +71,55 @@ export function ladeKarte(id: number): KarteZeile | undefined {
 }
 
 export function listeKarten(): KarteZeile[] {
-  return db.prepare(`SELECT ${KARTE_SPALTEN} FROM maps WHERE geloescht_at IS NULL ORDER BY id`).all() as KarteZeile[];
+  return db
+    .prepare(`SELECT ${KARTE_SPALTEN} FROM maps WHERE geloescht_at IS NULL ORDER BY ort_id IS NOT NULL, sort, id`)
+    .all() as KarteZeile[];
+}
+
+/**
+ * Everything karteSichtbar (shared) walks: every map, and every place that
+ * has a map hanging on it, with its reveals. Small (one row per map), loaded
+ * per request rather than cached, so a reveal or delete counts at once.
+ */
+export function ladeKartenBaum(): KartenBaum {
+  const karten = db
+    .prepare('SELECT id, ort_id, gruppe_id, entwurf, geloescht_at FROM maps')
+    .all() as { id: number; ort_id: number | null; gruppe_id: number | null; entwurf: number; geloescht_at: string | null }[];
+  const orte = db
+    .prepare(
+      `SELECT id, map_id, owner_group_id, fuer_alle, geloescht_at FROM map_places
+        WHERE id IN (SELECT ort_id FROM maps WHERE ort_id IS NOT NULL)`,
+    )
+    .all() as { id: number; map_id: number; owner_group_id: number | null; fuer_alle: number; geloescht_at: string | null }[];
+  const reveals = db
+    .prepare(
+      `SELECT place_id, group_id, label FROM map_place_reveals
+        WHERE place_id IN (SELECT ort_id FROM maps WHERE ort_id IS NOT NULL)`,
+    )
+    .all() as { place_id: number; group_id: number; label: string | null }[];
+
+  const kartenMap = new Map<number, KarteKnoten>();
+  for (const k of karten) {
+    kartenMap.set(k.id, {
+      id: k.id,
+      ortId: k.ort_id,
+      gruppeId: k.gruppe_id,
+      entwurf: !!k.entwurf,
+      geloescht: k.geloescht_at !== null,
+    });
+  }
+  const orteMap = new Map<number, OrtKnoten>();
+  for (const o of orte) {
+    orteMap.set(o.id, {
+      id: o.id,
+      mapId: o.map_id,
+      gruppeId: o.owner_group_id,
+      fuerAlle: !!o.fuer_alle,
+      aufgedeckt: reveals.filter((r) => r.place_id === o.id).map((r) => ({ gruppeId: r.group_id, label: r.label })),
+      geloescht: o.geloescht_at !== null,
+    });
+  }
+  return { karten: kartenMap, orte: orteMap };
 }
 
 interface OrtRoh {
