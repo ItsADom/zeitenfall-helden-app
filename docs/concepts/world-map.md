@@ -1,6 +1,7 @@
 # World map ("Weltkarte") — concept draft
 
-Status: **concept settled, MVP build plan below; nothing built yet.**
+Status: **MVP built (steps 1–9). Phase 2 (sub-maps and place plans) settled,
+build plan in its own section below.**
 Worked out with the developer on 2026-12-10, with a clickable mockup.
 
 ## Goal
@@ -222,7 +223,9 @@ notebook; filters and search; server-side filtering; live updates; GM "view
 as group"; **travel calculator** (scale calibration, route with legs,
 presets, rest days; routes are not saved).
 
-**Later**: sub-maps (click a city → city map), saved group routes, overlay
+**Phase 2**: sub-maps and place plans, see below.
+
+**Later**: saved group routes, overlay
 layers (borders/roads as toggleable vectors), wiki links from places,
 GM-editable type/category catalogs.
 
@@ -288,6 +291,172 @@ New dependencies: `sharp` (server), `leaflet` (client). `sharp` ships
 prebuilt binaries for Linux x64; on the server `npm ci` fetches the right
 platform package (check this on the first deploy, same caveat as
 `better-sqlite3` in DEPLOYMENT.md).
+
+## Phase 2: sub-maps and place plans
+
+Decided with the developer on 2026-12-10, after the MVP.
+
+### Decisions
+
+- **Drill-down, any depth.** A place can carry sub-maps (World → City →
+  Building → Floor → …). The place panel gets a "Karten" section with
+  "Karte öffnen"; the page gets a breadcrumb (Weltkarte › Gareth › Zum Greifen
+  › Keller) and a URL per map (`/karte/:id`). No seamless zoom: hand-drawn
+  maps never line up, and 0.74 km/px vs. ~1 m/px would be ~10 extra zoom
+  levels of alignment work.
+- **Several maps per place** (floors: Erdgeschoss, Obergeschoss, Keller),
+  ordered by the owner.
+- **Visibility is inherited from the place.** A sub-map is visible exactly
+  when the place it hangs on is visible to the viewer's group, and that rule
+  repeats up the chain. Plus a **draft flag** (`entwurf`): a GM map stays
+  GM-only while it is being prepared. No separate per-group reveal of maps.
+- **Groups may add sub-maps too.** A group's map belongs to that group like
+  its notes (shared notebook, only that group and the GM see it), on any
+  place the group can see. GM maps follow their place's visibility.
+- **Two kinds of sub-map:**
+  - **Bild**: an uploaded image (a hand-drawn city map), tiled like the
+    world map.
+  - **Plan** (Ortsplan): a map built in the VTT, usable on the table again.
+- **Units**: one VTT field is one Schritt, and **1 Schritt = 1 m** (developer
+  decision for this app). A plan's scale follows from its grid, so it needs
+  no calibration. Distances under 1 km show in m (on plans "m (Schritt)"),
+  the travel calculator works on every map.
+- **No fog on the world map**, plans included (kept simple). A GM holds a plan
+  back with the draft flag.
+
+### Ortsplan: the link between place and VTT
+
+The GM won't draw every cellar by hand; house plans are built in the VTT. So
+the VTT is the editor for plans and the place is where they are kept.
+
+- **A plan stores a scene's map layer only:** grid size, seed, painted tiles,
+  colour highlights, images (background and object, as asset copies) and
+  labels, each with its hidden flag. **Not** in a plan: tokens (hidden
+  monsters included), fog, initiative, round trackers, measurements. Those
+  are play state and stay with the scene.
+- **Copy-and-link with explicit sync** (not a live shared layer): a scene
+  created from a plan remembers its source (`boards.plan_map_id`). At the
+  table, a linked scene offers "Änderungen in den Ortsplan übernehmen" and
+  "Aus dem Ortsplan neu laden". Repainting a wall mid-fight never changes the
+  plan for another group. A fully live shared layer would need the board's
+  storage and live sync reworked; it stays a possible later step.
+- **Fog and hidden things stay in the VTT's version.** Saving never touches a
+  scene's fog; "neu laden" replaces the map layer and leaves fog alone. Hidden
+  images and labels travel with the plan (hidden flag kept) and come back
+  hidden on the table, but are left out of the plan's picture on the world
+  map. A new scene from a plan starts without fog; the GM gets a checkbox
+  "Komplett im Nebel starten".
+- **Every copy between scene and plan runs on the server.** A player's
+  browser never holds hidden images or fogged cells, so a browser-side copy
+  would either drop them silently or ship them to players (CLAUDE.md: items
+  ops, "you must not send it"). Rule for a save: **what the saver can't see
+  is kept from the plan as it was.** A player's save writes the cells,
+  images and labels that player sees; cells under fog and hidden things keep
+  the plan's previous content. The GM's save writes everything.
+- **The plan's picture** (what the world map shows) is rendered in the
+  browser from the plan's player-visible data, which the server sends after a
+  save: all tiles and highlights, images and labels without hidden ones. Any
+  permitted client renders the same picture. It is uploaded and tiled like an
+  image map, so markers, entries, reveals and the travel calculator work on
+  plans unchanged. Rendering needs the VTT's static map layer as a module of
+  its own (it lives inside the lazy VTT page today); textures are inlined so
+  the SVG can be rasterised. If rendering fails, the plan still exists and
+  shows "Noch kein Bild" with "Bild erneuern".
+- **Pixel scale:** fixed px per field for the picture, so re-saving a plan of
+  the same grid keeps every marker. Growing the grid to the right or bottom
+  keeps the origin; the size is capped so the picture stays within canvas and
+  tiling limits.
+
+### At the table (VTT)
+
+Everything sits in the existing "Szenen" flyout; the toolbar doesn't change
+(CLAUDE.md flyout rule).
+
+- **"+ Aus Ortsplan …"** opens a picker: a tree of places as the table's
+  group sees them (breadcrumbs as headings, search, the world map's icons and
+  colours), each with its plans. Image maps are listed too and open as a
+  background image in a new scene. Only places that have maps appear. If the
+  active scene came from a plan, the picker opens on that place, so other
+  floors are one click away.
+- **"Als Ortsplan speichern"** picks an existing place with the same picker
+  (all places the group sees, plus its plans to overwrite). A new place is
+  set on the world map first: the picker links to `/karte` in a new tab.
+- **The picker's list loads when it opens** (one request, only what it shows:
+  name, icon, breadcrumb, maps) and **reloads when the window regains focus**,
+  so a place just set in the other tab is there on return. No permanent
+  subscription to the world map's live channel. Setting a place inside the
+  save dialog (a small map in the dialog) is a possible later extension.
+- **A linked scene shows its source** ("Ortsplan: Zum Greifen · Keller") with
+  "Änderungen übernehmen", "Neu laden" and a link to the place on the world
+  map.
+- **Rights:**
+  - GM: import (the new scene becomes active for everyone), save, sync,
+    any plan.
+  - Players: behind a new table right **"Ortspläne"** (`perm_plans`,
+    'gm' | 'all', like the other table rights). An import only adds the scene
+    to the list; the chat says „X hat den Plan Keller (Zum Greifen)
+    bereitgelegt". Switching the table stays with the GM. Players save into
+    their group's plans only (new or existing); GM plans are GM-only.
+  - Event-group tables: no world map knowledge, so only the GM gets the
+    picker (full view).
+
+### Access fix first
+
+Today every logged-in user can list every map and load its tiles; harmless
+with one world map, a leak with sub-maps (a secret dungeon plan by id). The
+map list, places, tiles, plan data and the live socket all have to check the
+chain: a map is visible to a viewer if it is top-level, or if its place is
+visible to the viewer's group, its owner group is null or the viewer's group,
+it isn't a draft (GM excepted), and its place's map is visible in turn. One
+pure function in `shared/`, tested, used by every route. Hidden = 404.
+
+### Data model additions
+
+```
+maps              + ort_id NULL REFERENCES map_places(id)  -- parent place; NULL = top level
+                  + gruppe_id NULL REFERENCES groups(id) ON DELETE SET NULL -- owner; NULL = GM
+                  + art 'bild' | 'plan'
+                  + entwurf 0/1, sort
+map_plans         (map_id PK -> maps, cols, rows, seed, tiles_json,
+                   highlights_json, labels_json, aktualisiert_von, updated_at)
+map_plan_images   (id, map_id, asset_slug, modus, x, y, w, h, rotation,
+                   opacity, z, hidden)                -- assets: owner 'map', own role
+boards            + plan_map_id NULL                  -- source link of a scene
+                  + perm_plans 'gm' | 'all'
+```
+
+New columns are plain links/settings, not derived values, so their DEFAULT is
+the right answer for existing rows (no boot-time re-derive needed). A deleted
+place (soft delete) hides its sub-maps; nothing is removed. A map's assets
+are cleaned up by `loescheAssetsFuer('map', id)` / the weekly sweep, as today.
+
+### Phase 2 build plan
+
+One commit per step on `develop`; each step leaves the app working.
+
+1. **Shared rules**: map visibility chain, map edit rights, unit formatting
+   (m/km), plan data types and the player view of a plan; tests.
+2. **Schema + access fix**: the new `maps` columns; map list, places, tiles
+   and the live socket check the chain (404 otherwise). Ships the security
+   fix on its own.
+3. **Sub-map API**: create, rename, reorder, delete, draft flag, image upload
+   for group and GM sub-maps; live pings via the parent place.
+4. **Client drill-down**: `/karte/:id`, breadcrumb, "Karten" section in the
+   place panel, units in m.
+5. **Plan storage**: `map_plans`, `map_plan_images`, `boards.plan_map_id`,
+   `boards.perm_plans`; server copies scene → plan (save rule above) and
+   plan → new scene (asset copies both ways); tested on a DB copy.
+6. **Renderer module**: pull the VTT's static map layer out of
+   `VirtualTable.tsx` so a plan can be rasterised; the VTT must look
+   identical before and after (screenshots, light + dark).
+7. **Plan pictures**: render after save, upload, tile; "Bild erneuern";
+   plans open on the world map like image maps.
+8. **VTT integration**: picker (on-demand list, reload on focus), import,
+   save, linked-scene status with sync, fog checkbox, table right
+   "Ortspläne", player import with chat notice.
+9. **Verification** in the browser (GM, players in two groups, an event
+   group table, live, light + dark, phone width).
+10. **Changelog** note in the newest draft entry.
 
 ## The base map
 
