@@ -1,0 +1,428 @@
+// Detail panel for the selected place: what this viewer knows about it, the
+// GM's reveal controls, and the group's notebook.
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { EINTRAG_KATEGORIEN, ORT_TYPEN } from 'shared';
+import type { EintragKategorie, KartenEintrag, KartenOrt, OrtTyp } from 'shared';
+import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
+import type { Ansicht, KartenGruppe } from './api';
+import {
+  aendereEintrag,
+  aendereOrt,
+  deckeOrtAuf,
+  legeEintragAn,
+  loescheEintrag,
+  loescheOrt,
+  setzeEintragGruppen,
+  verbergeOrt,
+} from './api';
+import { gruppenFarbe, kategorieName, typName } from './darstellung';
+import { AufdeckenDialog, EintragDialog, OrtDialog } from './Dialoge';
+import { Glyphe } from './glyphen';
+
+interface Props {
+  ort: KartenOrt;
+  ansicht: Ansicht;
+  gmGesamt: boolean;
+  vorschau: boolean;
+  gruppen: KartenGruppe[];
+  /** Category filter inside the panel (starts as the sidebar's). */
+  dKategorien: ReadonlySet<string>;
+  setDKategorien: (s: Set<string>) => void;
+  onSchliessen: () => void;
+  /** A write answered with the place as it now looks (null = gone for this viewer). */
+  onAktualisiert: (ort: KartenOrt | null, geloeschtId?: number) => void;
+  onFehler: (text: string) => void;
+  onVerschieben: () => void;
+}
+
+export function Detail(p: Props) {
+  const { ort, ansicht, gmGesamt, vorschau, gruppen } = p;
+  const [neu, setNeu] = useState<{ kategorie: EintragKategorie; titel: string; text: string }>({
+    kategorie: 'allgemein',
+    titel: '',
+    text: '',
+  });
+  const [aufdecken, setAufdecken] = useState<KartenGruppe | null>(null);
+  const [bearbeite, setBearbeite] = useState<KartenEintrag | null>(null);
+  const [umbenennen, setUmbenennen] = useState(false);
+  const gruppenName = (id: number | null) => gruppen.find((g) => g.id === id)?.name ?? 'Gruppe';
+
+  const ausfuehren = async (aufruf: () => Promise<KartenOrt | null>) => {
+    try {
+      p.onAktualisiert(await aufruf());
+    } catch (e) {
+      p.onFehler(e instanceof Error ? e.message : 'Das hat nicht geklappt.');
+    }
+  };
+
+  const alleEintraege = ort.eintraege;
+  const vorhanden = EINTRAG_KATEGORIEN.filter((k) => alleEintraege.some((e) => e.kategorie === k.key));
+  const gezeigt = p.dKategorien.size ? alleEintraege.filter((e) => p.dKategorien.has(e.kategorie)) : alleEintraege;
+  const darfAnlegen = !vorschau;
+  const leer = !neu.titel.trim() && !neu.text.trim();
+
+  const hinzufuegen = async () => {
+    if (leer) return;
+    await ausfuehren(() => legeEintragAn(ort.id, ansicht, { ...neu, titel: neu.titel.trim(), text: neu.text.trim() }));
+    setNeu({ kategorie: neu.kategorie, titel: '', text: '' });
+  };
+
+  // GM reveal toggles for the place itself.
+  const ortSichtbarkeit = () => {
+    if (!gmGesamt || !ort.gm) return null;
+    if (ort.herkunft === 'gruppe') {
+      return (
+        <>
+          <div className="wk-abschnitt">Ort der Gruppe</div>
+          <div className="wk-chipzeile">
+            <span className="wk-vis" style={{ ['--c' as string]: gruppenFarbe(ort.gruppeId ?? 0) }}>
+              {gruppenName(ort.gruppeId)}
+            </span>
+          </div>
+        </>
+      );
+    }
+    const fuerAlle = ort.gm.fuerAlle;
+    return (
+      <>
+        <div className="wk-abschnitt">Ort sichtbar für</div>
+        <div className="wk-chipzeile">
+          <button
+            type="button"
+            className={`wk-vis wk-vis--alle${fuerAlle ? '' : ' wk-vis--aus'}`}
+            aria-pressed={fuerAlle}
+            onClick={() => ausfuehren(() => aendereOrt(ort.id, null, { fuerAlle: !fuerAlle }))}
+          >
+            Für alle
+          </button>
+          {gruppen.map((g) => {
+            const r = ort.gm!.aufgedeckt.find((a) => a.gruppeId === g.id);
+            const an = fuerAlle || !!r;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                className={`wk-vis${an ? '' : ' wk-vis--aus'}`}
+                style={{ ['--c' as string]: gruppenFarbe(g.id) }}
+                aria-pressed={!!r}
+                title={r ? 'Aufdeckung zurücknehmen' : 'Für diese Gruppe aufdecken'}
+                onClick={() => (r ? ausfuehren(() => verbergeOrt(ort.id, g.id)) : setAufdecken(g))}
+              >
+                {g.name}
+                {r?.label ? ` („${r.label}“)` : ''}
+              </button>
+            );
+          })}
+        </div>
+      </>
+    );
+  };
+
+  const eintragSichtbarkeit = (e: KartenEintrag) => {
+    if (gmGesamt && e.gm) {
+      if (e.gm.gruppeId !== null) {
+        return (
+          <span className="wk-vis" style={{ ['--c' as string]: gruppenFarbe(e.gm.gruppeId) }}>
+            {gruppenName(e.gm.gruppeId)}
+          </span>
+        );
+      }
+      const g = e.gm;
+      return (
+        <>
+          <button
+            type="button"
+            className={`wk-vis wk-vis--alle${g.fuerAlle ? '' : ' wk-vis--aus'}`}
+            aria-pressed={g.fuerAlle}
+            onClick={() => ausfuehren(() => aendereEintrag(e.id, null, { fuerAlle: !g.fuerAlle }))}
+          >
+            Für alle
+          </button>
+          {gruppen.map((gr) => {
+            const drin = g.gruppen.includes(gr.id);
+            return (
+              <button
+                key={gr.id}
+                type="button"
+                className={`wk-vis${g.fuerAlle || drin ? '' : ' wk-vis--aus'}`}
+                style={{ ['--c' as string]: gruppenFarbe(gr.id) }}
+                aria-pressed={drin}
+                onClick={() =>
+                  ausfuehren(() =>
+                    setzeEintragGruppen(e.id, drin ? g.gruppen.filter((x) => x !== gr.id) : [...g.gruppen, gr.id]),
+                  )
+                }
+              >
+                {gr.name}
+              </button>
+            );
+          })}
+        </>
+      );
+    }
+    if (e.sichtbarkeit === 'alle') return <span className="wk-vis wk-vis--alle">Für alle</span>;
+    if (e.sichtbarkeit === 'sl') return <span className="wk-vis wk-vis--sl">Nur Spielleitung</span>;
+    return (
+      <span className="wk-vis" style={{ ['--c' as string]: gruppenFarbe(ansicht ?? 0) }}>
+        {gruppenName(ansicht)}
+      </span>
+    );
+  };
+
+  const herkunftText =
+    ort.herkunft === 'gruppe'
+      ? `Ort der Gruppe ${gruppenName(ort.gruppeId)}`
+      : ort.herkunft === 'alle'
+        ? 'allgemein bekannt'
+        : ort.herkunft === 'geheim'
+          ? 'geheim'
+          : ort.herkunft === 'aufgedeckt'
+            ? 'teilweise aufgedeckt'
+            : '';
+
+  return (
+    <aside className="wk-detail" aria-label={`Ort: ${ort.name}`}>
+      <button type="button" className="wk-x" title="Schließen" aria-label="Schließen" onClick={p.onSchliessen}>
+        ×
+      </button>
+      <div className="wk-detail-kopf">
+        <h2>{ort.name}</h2>
+        <div className="wk-art">
+          {ort.bearbeitbar ? (
+            <label className="wk-kat-wahl">
+              <Glyphe k={ort.typ} />
+              <select
+                value={ort.typ}
+                aria-label="Ortstyp"
+                onChange={(e) => ausfuehren(() => aendereOrt(ort.id, ansicht, { typ: e.target.value as OrtTyp }))}
+              >
+                {ORT_TYPEN.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <span className="wk-kat">
+              <Glyphe k={ort.typ} />
+              {typName(ort.typ)}
+            </span>
+          )}
+          {herkunftText && <span>{herkunftText}</span>}
+        </div>
+        {gmGesamt && ort.gm && ort.gm.aufgedeckt.some((a) => a.label) && (
+          <div className="wk-bekannt-als">
+            {ort.gm.aufgedeckt
+              .filter((a) => a.label)
+              .map((a) => (
+                <div key={a.gruppeId}>
+                  {gruppenName(a.gruppeId)} kennt den Ort als „{a.label}“
+                </div>
+              ))}
+          </div>
+        )}
+      </div>
+      <div className="wk-detail-inhalt">
+        {ortSichtbarkeit()}
+        <div className="wk-abschnitt">Wissen</div>
+        {vorhanden.length > 1 && (
+          <div className="wk-chips">
+            <button
+              type="button"
+              className={`wk-chip${p.dKategorien.size ? '' : ' wk-chip--an'}`}
+              onClick={() => p.setDKategorien(new Set())}
+            >
+              Alle<span className="wk-anzahl">{alleEintraege.length}</span>
+            </button>
+            {vorhanden.map((k) => {
+              const an = p.dKategorien.has(k.key);
+              return (
+                <button
+                  key={k.key}
+                  type="button"
+                  className={`wk-chip${an ? ' wk-chip--an' : ''}`}
+                  aria-pressed={an}
+                  onClick={() => {
+                    const s = new Set(p.dKategorien);
+                    if (an) s.delete(k.key);
+                    else s.add(k.key);
+                    p.setDKategorien(s);
+                  }}
+                >
+                  <Glyphe k={k.key} />
+                  {k.name}
+                  <span className="wk-anzahl">{alleEintraege.filter((e) => e.kategorie === k.key).length}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {gezeigt.length === 0 && (
+          <p className="wk-leer">{alleEintraege.length ? 'Keine Einträge in dieser Kategorie.' : 'Noch keine Einträge.'}</p>
+        )}
+        {gezeigt.map((e) => (
+          <article key={e.id} className={`wk-eintrag${gmGesamt && e.sichtbarkeit === 'sl' ? ' wk-eintrag--sl' : ''}`}>
+            {e.bearbeitbar ? (
+              <label className="wk-kat-wahl">
+                <Glyphe k={e.kategorie} />
+                <select
+                  value={e.kategorie}
+                  aria-label="Kategorie"
+                  onChange={(ev) =>
+                    ausfuehren(() => aendereEintrag(e.id, ansicht, { kategorie: ev.target.value as EintragKategorie }))
+                  }
+                >
+                  {EINTRAG_KATEGORIEN.map((k) => (
+                    <option key={k.key} value={k.key}>
+                      {k.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <span className="wk-kat">
+                <Glyphe k={e.kategorie} />
+                {kategorieName(e.kategorie)}
+              </span>
+            )}
+            {e.titel && <h3>{e.titel}</h3>}
+            {e.text && <p>{e.text}</p>}
+            <div className="wk-meta">
+              {eintragSichtbarkeit(e)}
+              <span>· {e.autorName}</span>
+              {e.bearbeitbar && (
+                <span className="wk-meta-aktionen">
+                  <button type="button" className="wk-linkknopf" onClick={() => setBearbeite(e)}>
+                    Bearbeiten
+                  </button>
+                  <ConfirmDeleteButton
+                    className="wk-linkknopf"
+                    title="Eintrag löschen"
+                    onConfirm={() => ausfuehren(() => loescheEintrag(e.id, ansicht))}
+                  >
+                    Löschen
+                  </ConfirmDeleteButton>
+                </span>
+              )}
+            </div>
+          </article>
+        ))}
+
+        {darfAnlegen && (
+          <>
+            <div className="wk-abschnitt">Neuer Eintrag</div>
+            <form
+              className="wk-neu"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void hinzufuegen();
+              }}
+            >
+              <label className="wk-kat-wahl">
+                <Glyphe k={neu.kategorie} />
+                <select
+                  value={neu.kategorie}
+                  aria-label="Kategorie"
+                  onChange={(e) => setNeu({ ...neu, kategorie: e.target.value as EintragKategorie })}
+                >
+                  {EINTRAG_KATEGORIEN.map((k) => (
+                    <option key={k.key} value={k.key}>
+                      {k.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <input
+                value={neu.titel}
+                maxLength={200}
+                placeholder="Titel, z. B. Name der Person"
+                aria-label="Titel"
+                onChange={(e) => setNeu({ ...neu, titel: e.target.value })}
+              />
+              <textarea
+                rows={3}
+                value={neu.text}
+                maxLength={20000}
+                placeholder="Was ist über diesen Ort bekannt?"
+                aria-label="Text"
+                onChange={(e) => setNeu({ ...neu, text: e.target.value })}
+              />
+              <div className="wk-neu-fuss">
+                <span className="wk-hinweistext">
+                  {gmGesamt ? 'Nur Spielleitung, danach aufdecken' : `Sichtbar für ${gruppenName(ansicht)}`}
+                </span>
+                <button type="submit" className="primary" disabled={leer}>
+                  Hinzufügen
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+
+        {ort.bearbeitbar && (
+          <div className="wk-ort-aktionen">
+            <button type="button" onClick={() => setUmbenennen(true)}>Umbenennen</button>
+            <button type="button" onClick={p.onVerschieben}>Verschieben</button>
+            <ConfirmDeleteButton
+              className="danger"
+              title="Ort löschen"
+              onConfirm={async () => {
+                try {
+                  await loescheOrt(ort.id, ansicht);
+                  p.onAktualisiert(null, ort.id);
+                } catch (e) {
+                  p.onFehler(e instanceof Error ? e.message : 'Das hat nicht geklappt.');
+                }
+              }}
+            >
+              Ort löschen
+            </ConfirmDeleteButton>
+          </div>
+        )}
+        {vorschau && (
+          <p className="wk-hinweistext">Vorschau: so sieht {gruppenName(ansicht)} diesen Ort. Bearbeiten in der Gesamtansicht.</p>
+        )}
+      </div>
+
+      {createPortal(
+        <>
+      <AufdeckenDialog
+        offen={!!aufdecken}
+        gruppe={aufdecken?.name ?? ''}
+        ortName={ort.name}
+        onAbbrechen={() => setAufdecken(null)}
+        onSpeichern={async (label) => {
+          const ziel = aufdecken!;
+          p.onAktualisiert(await deckeOrtAuf(ort.id, ziel.id, label));
+          setAufdecken(null);
+        }}
+      />
+      <EintragDialog
+        offen={!!bearbeite}
+        start={bearbeite ? { kategorie: bearbeite.kategorie, titel: bearbeite.titel, text: bearbeite.text } : neu}
+        onAbbrechen={() => setBearbeite(null)}
+        onSpeichern={async (d) => {
+          p.onAktualisiert(await aendereEintrag(bearbeite!.id, ansicht, d));
+          setBearbeite(null);
+        }}
+      />
+      <OrtDialog
+        offen={umbenennen}
+        titel="Ort bearbeiten"
+        start={{ name: ort.name, typ: ort.typ }}
+        onAbbrechen={() => setUmbenennen(false)}
+        onSpeichern={async (d) => {
+          p.onAktualisiert(await aendereOrt(ort.id, ansicht, d));
+          setUmbenennen(false);
+        }}
+      />
+        </>,
+        // The map area is its own stacking context (weltkarte.css); a dialog
+        // rendered inside it would sit under the sidebar and map controls.
+        document.body,
+      )}
+    </aside>
+  );
+}

@@ -1,0 +1,140 @@
+// The Leaflet map itself, wrapped imperatively: React owns the data, Leaflet
+// owns the DOM inside the container.
+//
+// Coordinates: CRS.Simple with latLng(-y, x), so one map unit is one pixel
+// of the original image and the tile grid starts at the image's top-left.
+// Leaflet zoom 0 shows the original 1:1, which is pyramid level maxZoom; the
+// tile layer's zoomOffset maps one to the other (server/src/weltkarte/kacheln.ts).
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import L from 'leaflet';
+import type { KartenOrt } from 'shared';
+import type { KarteInfo } from './api';
+import { kachelUrl } from './api';
+import { escapeHtml, farbeVon, istGeheim, mitBeschriftung, typName } from './darstellung';
+import { glyphHtml } from './glyphen';
+
+export interface Punkt {
+  x: number;
+  y: number;
+}
+
+export interface KarteHandle {
+  /** Centre a place in the strip the side panels leave free. */
+  fliegeZu: (o: Punkt, linksFrei: number, rechtsFrei: number) => void;
+  /** Leaflet zoom: 0 = 1:1, negative = zoomed out. */
+  zoom: () => number;
+  karte: () => L.Map | null;
+}
+
+const zuLL = (p: Punkt) => L.latLng(-p.y, p.x);
+const ausLL = (ll: L.LatLng): Punkt => ({ x: Math.round(ll.lng), y: Math.round(-ll.lat) });
+
+export const Karte = forwardRef<
+  KarteHandle,
+  {
+    karte: KarteInfo;
+    orte: KartenOrt[];
+    gewaehlt: number | null;
+    fadenkreuz: boolean;
+    onOrtKlick: (id: number) => void;
+    onKartenKlick: (p: Punkt) => void;
+    onZoom?: (zoom: number) => void;
+  }
+>(function Karte({ karte, orte, gewaehlt, fadenkreuz, onOrtKlick, onKartenKlick, onZoom }, ref) {
+  const box = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markerLayer = useRef<L.LayerGroup | null>(null);
+  // Latest callbacks without re-creating the map on every render.
+  const cb = useRef({ onOrtKlick, onKartenKlick, onZoom });
+  cb.current = { onOrtKlick, onKartenKlick, onZoom };
+
+  // Map + tile layer: rebuilt when the map or its image version changes.
+  useEffect(() => {
+    if (!box.current) return;
+    const { breite, hoehe, maxZoom } = karte;
+    const grenzen = L.latLngBounds(zuLL({ x: 0, y: hoehe }), zuLL({ x: breite, y: 0 }));
+    const map = L.map(box.current, {
+      crs: L.CRS.Simple,
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
+      maxZoom: 2,
+      attributionControl: false,
+      zoomControl: false,
+    });
+    L.control.zoom({ position: 'bottomright', zoomInTitle: 'Hineinzoomen', zoomOutTitle: 'Herauszoomen' }).addTo(map);
+    if (karte.kachelVersion > 0) {
+      L.tileLayer(kachelUrl(karte), {
+        tileSize: karte.kachelGroesse,
+        zoomOffset: maxZoom,
+        minNativeZoom: -maxZoom,
+        maxNativeZoom: 0,
+        minZoom: -maxZoom - 2,
+        maxZoom: 2,
+        noWrap: true,
+        bounds: grenzen,
+        keepBuffer: 4,
+      }).addTo(map);
+    }
+    map.fitBounds(grenzen);
+    map.setMinZoom(Math.min(map.getZoom(), map.getBoundsZoom(grenzen)) - 0.5);
+    map.setMaxBounds(grenzen.pad(0.15));
+    markerLayer.current = L.layerGroup().addTo(map);
+    map.on('click', (ev: L.LeafletMouseEvent) => cb.current.onKartenKlick(ausLL(ev.latlng)));
+    map.on('zoomend', () => cb.current.onZoom?.(map.getZoom()));
+    mapRef.current = map;
+    cb.current.onZoom?.(map.getZoom());
+    // The container's size settles after layout (sidebar, fonts).
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(box.current);
+    return () => {
+      ro.disconnect();
+      map.remove();
+      mapRef.current = null;
+      markerLayer.current = null;
+    };
+  }, [karte.id, karte.kachelVersion, karte.breite, karte.hoehe, karte.maxZoom, karte.kachelGroesse]);
+
+  // Markers: cheap enough to redraw whole for a few hundred places.
+  useEffect(() => {
+    const layer = markerLayer.current;
+    if (!layer) return;
+    layer.clearLayers();
+    for (const o of orte) {
+      const name = escapeHtml(o.name);
+      const label = mitBeschriftung(o) || o.id === gewaehlt ? `<span class="wk-pin-label">${name}</span>` : '';
+      const html =
+        `<div class="wk-pin${istGeheim(o) ? ' wk-pin--geheim' : ''}${o.id === gewaehlt ? ' wk-pin--gewaehlt' : ''}"` +
+        ` style="--c:${farbeVon(o)}"><i></i><b>${glyphHtml(o.typ)}</b>${label}</div>`;
+      const m = L.marker(zuLL(o), {
+        icon: L.divIcon({ html, className: 'wk-pin-host', iconSize: [26, 26], iconAnchor: [13, 30] }),
+        title: `${o.name} · ${typName(o.typ)}`,
+        keyboard: true,
+        riseOnHover: true,
+        zIndexOffset: o.id === gewaehlt ? 1000 : 0,
+      });
+      m.on('click', (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        cb.current.onOrtKlick(o.id);
+      });
+      m.addTo(layer);
+    }
+  }, [orte, gewaehlt, karte.id, karte.kachelVersion]);
+
+  useEffect(() => {
+    if (box.current) box.current.classList.toggle('wk-fadenkreuz', fadenkreuz);
+  }, [fadenkreuz]);
+
+  useImperativeHandle(ref, () => ({
+    fliegeZu(p, linksFrei, rechtsFrei) {
+      const map = mapRef.current;
+      if (!map) return;
+      const z = Math.max(map.getZoom(), -1);
+      const ziel = map.project(zuLL(p), z).add([(rechtsFrei - linksFrei) / 2, 0]);
+      map.flyTo(map.unproject(ziel, z), z, { duration: 0.6 });
+    },
+    zoom: () => mapRef.current?.getZoom() ?? 0,
+    karte: () => mapRef.current,
+  }));
+
+  return <div ref={box} className="wk-leaflet" />;
+});

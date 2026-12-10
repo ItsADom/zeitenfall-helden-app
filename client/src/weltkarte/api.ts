@@ -1,0 +1,92 @@
+// Typed calls to /api/weltkarte (server/src/weltkarte/router.ts).
+//
+// Every place-level call carries the group the viewer LOOKS AS (`gruppe`):
+// a player always names one; the GM names one for the read-only preview and
+// none for the full view. The server decides from that what to send.
+import type { EintragKategorie, KartenOrt, OrtTyp } from 'shared';
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api';
+
+export interface KartenGruppe {
+  id: number;
+  name: string;
+}
+
+export interface KarteInfo {
+  id: number;
+  name: string;
+  breite: number;
+  hoehe: number;
+  kachelGroesse: number;
+  maxZoom: number;
+  kachelVersion: number;
+  kmProPx: number | null;
+}
+
+/** Whose eyes the map is seen through: null = GM full view. */
+export type Ansicht = number | null;
+
+const BASIS = '/api/weltkarte';
+const mitGruppe = (pfad: string, gruppe: Ansicht) => (gruppe === null ? pfad : `${pfad}?gruppe=${gruppe}`);
+
+type OrtAntwort = { ort: KartenOrt | null };
+
+export const ladeGruppen = () => apiGet<{ gruppen: KartenGruppe[] }>(`${BASIS}/gruppen`).then((r) => r.gruppen);
+export const ladeKarten = () => apiGet<{ karten: KarteInfo[] }>(`${BASIS}/karten`).then((r) => r.karten);
+export const legeKarteAn = (name: string) =>
+  apiPost<{ karte: KarteInfo }>(`${BASIS}/karten`, { name }).then((r) => r.karte);
+export const aendereKarte = (id: number, daten: { name?: string; kmProPx?: number | null }) =>
+  apiPatch<{ karte: KarteInfo }>(`${BASIS}/karten/${id}`, daten).then((r) => r.karte);
+
+/** Raw image upload; the server cuts the tile pyramid, which takes a few seconds. */
+export async function ladeKartenbildHoch(id: number, datei: File): Promise<KarteInfo> {
+  const res = await fetch(`${BASIS}/karten/${id}/bild`, {
+    method: 'PUT',
+    headers: { 'Content-Type': datei.type },
+    body: datei,
+    credentials: 'same-origin',
+  });
+  const body = (await res.json().catch(() => ({}))) as { karte?: KarteInfo; error?: string };
+  if (!res.ok || !body.karte) throw new ApiError(res.status, body.error ?? res.statusText, body);
+  return body.karte;
+}
+
+export const kachelUrl = (k: KarteInfo) => `${BASIS}/karten/${k.id}/kacheln/${k.kachelVersion}/{z}/{x}/{y}`;
+
+export const ladeOrte = (karteId: number, gruppe: Ansicht) =>
+  apiGet<{ orte: KartenOrt[] }>(mitGruppe(`${BASIS}/karten/${karteId}/orte`, gruppe)).then((r) => r.orte);
+
+export const legeOrtAn = (karteId: number, gruppe: Ansicht, daten: { x: number; y: number; name: string; typ: OrtTyp }) =>
+  apiPost<OrtAntwort>(mitGruppe(`${BASIS}/karten/${karteId}/orte`, gruppe), daten).then((r) => r.ort);
+
+export const aendereOrt = (
+  ortId: number,
+  gruppe: Ansicht,
+  daten: Partial<{ x: number; y: number; name: string; typ: OrtTyp; fuerAlle: boolean }>,
+) => apiPatch<OrtAntwort>(mitGruppe(`${BASIS}/orte/${ortId}`, gruppe), daten).then((r) => r.ort);
+
+export const loescheOrt = (ortId: number, gruppe: Ansicht) => apiDelete<{ ok: true }>(mitGruppe(`${BASIS}/orte/${ortId}`, gruppe));
+
+/** GM only: reveal a place to a group, optionally under another name. */
+export const deckeOrtAuf = (ortId: number, gruppeId: number, label: string) =>
+  apiPut<OrtAntwort>(`${BASIS}/orte/${ortId}/aufdeckung/${gruppeId}`, { label }).then((r) => r.ort);
+export const verbergeOrt = (ortId: number, gruppeId: number) =>
+  apiDelete<OrtAntwort>(`${BASIS}/orte/${ortId}/aufdeckung/${gruppeId}`).then((r) => r.ort);
+
+export interface EintragDaten {
+  kategorie: EintragKategorie;
+  titel: string;
+  text: string;
+}
+
+export const legeEintragAn = (ortId: number, gruppe: Ansicht, daten: EintragDaten) =>
+  apiPost<OrtAntwort>(mitGruppe(`${BASIS}/orte/${ortId}/eintraege`, gruppe), daten).then((r) => r.ort);
+export const aendereEintrag = (
+  eintragId: number,
+  gruppe: Ansicht,
+  daten: Partial<EintragDaten & { fuerAlle: boolean }>,
+) => apiPatch<OrtAntwort>(mitGruppe(`${BASIS}/eintraege/${eintragId}`, gruppe), daten).then((r) => r.ort);
+export const loescheEintrag = (eintragId: number, gruppe: Ansicht) =>
+  apiDelete<OrtAntwort>(mitGruppe(`${BASIS}/eintraege/${eintragId}`, gruppe)).then((r) => r.ort);
+/** GM only: the full set of groups a GM entry is revealed to. */
+export const setzeEintragGruppen = (eintragId: number, gruppen: number[]) =>
+  apiPut<OrtAntwort>(`${BASIS}/eintraege/${eintragId}/gruppen`, { gruppen }).then((r) => r.ort);

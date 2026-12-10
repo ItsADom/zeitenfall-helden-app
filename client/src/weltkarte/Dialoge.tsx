@@ -1,0 +1,289 @@
+// The map's small dialogs, all on the app's shared <Dialog> (no prompt()).
+import { useEffect, useState } from 'react';
+import { EINTRAG_KATEGORIEN, ORT_TYPEN } from 'shared';
+import type { EintragKategorie, OrtTyp } from 'shared';
+import { Dialog } from '../components/Dialog';
+import type { EintragDaten } from './api';
+
+const GRENZEN = { name: 120, titel: 200, text: 20000 };
+
+/** New place, or renaming/retyping an existing one. */
+export function OrtDialog({
+  offen,
+  titel,
+  start,
+  hinweis,
+  onAbbrechen,
+  onSpeichern,
+}: {
+  offen: boolean;
+  titel: string;
+  start: { name: string; typ: OrtTyp };
+  hinweis?: string;
+  onAbbrechen: () => void;
+  onSpeichern: (d: { name: string; typ: OrtTyp }) => Promise<void>;
+}) {
+  const [name, setName] = useState(start.name);
+  const [typ, setTyp] = useState<OrtTyp>(start.typ);
+  const [laeuft, setLaeuft] = useState(false);
+  const [fehler, setFehler] = useState('');
+  useEffect(() => {
+    if (offen) {
+      setName(start.name);
+      setTyp(start.typ);
+      setFehler('');
+    }
+  }, [offen, start.name, start.typ]);
+
+  const speichern = async () => {
+    if (!name.trim()) return;
+    setLaeuft(true);
+    try {
+      await onSpeichern({ name: name.trim(), typ });
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Speichern fehlgeschlagen.');
+    } finally {
+      setLaeuft(false);
+    }
+  };
+  return (
+    <Dialog
+      open={offen}
+      onClose={onAbbrechen}
+      title={titel}
+      footer={
+        <>
+          <button type="button" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="primary" disabled={!name.trim() || laeuft} onClick={speichern}>
+            Speichern
+          </button>
+        </>
+      }
+    >
+      <form
+        className="wk-formular"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void speichern();
+        }}
+      >
+        <label>
+          Name
+          <input autoFocus value={name} maxLength={GRENZEN.name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          Ortstyp
+          <select value={typ} onChange={(e) => setTyp(e.target.value as OrtTyp)}>
+            {ORT_TYPEN.map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {hinweis && <p className="wk-dialog-hinweis">{hinweis}</p>}
+        {fehler && <p className="wk-fehler">{fehler}</p>}
+      </form>
+    </Dialog>
+  );
+}
+
+/** GM: reveal a place to a group, optionally under another name. */
+export function AufdeckenDialog({
+  offen,
+  gruppe,
+  ortName,
+  onAbbrechen,
+  onSpeichern,
+}: {
+  offen: boolean;
+  gruppe: string;
+  ortName: string;
+  onAbbrechen: () => void;
+  onSpeichern: (label: string) => Promise<void>;
+}) {
+  const [label, setLabel] = useState('');
+  const [fehler, setFehler] = useState('');
+  useEffect(() => {
+    if (offen) {
+      setLabel('');
+      setFehler('');
+    }
+  }, [offen]);
+  const speichern = async () => {
+    try {
+      await onSpeichern(label.trim());
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Speichern fehlgeschlagen.');
+    }
+  };
+  return (
+    <Dialog
+      open={offen}
+      onClose={onAbbrechen}
+      title={`Für ${gruppe} aufdecken`}
+      footer={
+        <>
+          <button type="button" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="primary" onClick={speichern}>Aufdecken</button>
+        </>
+      }
+    >
+      <form
+        className="wk-formular"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void speichern();
+        }}
+      >
+        <label>
+          Name, unter dem die Gruppe den Ort kennt
+          <input autoFocus value={label} maxLength={GRENZEN.name} placeholder={ortName} onChange={(e) => setLabel(e.target.value)} />
+        </label>
+        <p className="wk-dialog-hinweis">Leer lassen, damit der echte Name „{ortName}“ angezeigt wird.</p>
+        {fehler && <p className="wk-fehler">{fehler}</p>}
+      </form>
+    </Dialog>
+  );
+}
+
+/** Editing an existing entry. */
+export function EintragDialog({
+  offen,
+  start,
+  onAbbrechen,
+  onSpeichern,
+}: {
+  offen: boolean;
+  start: EintragDaten;
+  onAbbrechen: () => void;
+  onSpeichern: (d: EintragDaten) => Promise<void>;
+}) {
+  const [d, setD] = useState(start);
+  const [fehler, setFehler] = useState('');
+  useEffect(() => {
+    if (offen) {
+      setD(start);
+      setFehler('');
+    }
+    // start is a fresh object per render; the entry's fields are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offen, start.kategorie, start.titel, start.text]);
+  const leer = !d.titel.trim() && !d.text.trim();
+  const speichern = async () => {
+    if (leer) return;
+    try {
+      await onSpeichern({ kategorie: d.kategorie, titel: d.titel.trim(), text: d.text.trim() });
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Speichern fehlgeschlagen.');
+    }
+  };
+  return (
+    <Dialog
+      open={offen}
+      onClose={onAbbrechen}
+      title="Eintrag bearbeiten"
+      footer={
+        <>
+          <button type="button" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="primary" disabled={leer} onClick={speichern}>Speichern</button>
+        </>
+      }
+    >
+      <div className="wk-formular">
+        <label>
+          Kategorie
+          <select value={d.kategorie} onChange={(e) => setD({ ...d, kategorie: e.target.value as EintragKategorie })}>
+            {EINTRAG_KATEGORIEN.map((k) => (
+              <option key={k.key} value={k.key}>
+                {k.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Titel
+          <input autoFocus value={d.titel} maxLength={GRENZEN.titel} onChange={(e) => setD({ ...d, titel: e.target.value })} />
+        </label>
+        <label>
+          Text
+          <textarea rows={6} value={d.text} maxLength={GRENZEN.text} onChange={(e) => setD({ ...d, text: e.target.value })} />
+        </label>
+        {fehler && <p className="wk-fehler">{fehler}</p>}
+      </div>
+    </Dialog>
+  );
+}
+
+/** GM: create a map or replace its image. */
+export function KartenbildDialog({
+  offen,
+  neueKarte,
+  onAbbrechen,
+  onHochladen,
+}: {
+  offen: boolean;
+  neueKarte: boolean;
+  onAbbrechen: () => void;
+  onHochladen: (d: { name: string; datei: File }) => Promise<void>;
+}) {
+  const [name, setName] = useState('Weltkarte');
+  const [datei, setDatei] = useState<File | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  const [fehler, setFehler] = useState('');
+  useEffect(() => {
+    if (offen) {
+      setDatei(null);
+      setFehler('');
+    }
+  }, [offen]);
+  const zuGross = !!datei && datei.size > 16 * 1024 * 1024;
+  const hochladen = async () => {
+    if (!datei || zuGross) return;
+    setLaeuft(true);
+    setFehler('');
+    try {
+      await onHochladen({ name: name.trim() || 'Weltkarte', datei });
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Hochladen fehlgeschlagen.');
+    } finally {
+      setLaeuft(false);
+    }
+  };
+  return (
+    <Dialog
+      open={offen}
+      onClose={laeuft ? () => {} : onAbbrechen}
+      title={neueKarte ? 'Neue Karte anlegen' : 'Kartenbild ersetzen'}
+      footer={
+        <>
+          <button type="button" disabled={laeuft} onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="primary" disabled={!datei || zuGross || laeuft} onClick={hochladen}>
+            {laeuft ? 'Wird verarbeitet …' : 'Hochladen'}
+          </button>
+        </>
+      }
+    >
+      <div className="wk-formular">
+        {neueKarte && (
+          <label>
+            Name der Karte
+            <input value={name} maxLength={GRENZEN.name} onChange={(e) => setName(e.target.value)} />
+          </label>
+        )}
+        <label>
+          Bilddatei (PNG, JPEG oder WebP, höchstens 16 MB)
+          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setDatei(e.target.files?.[0] ?? null)} />
+        </label>
+        {!neueKarte && (
+          <p className="wk-dialog-hinweis">
+            Solange Orte gesetzt sind, muss das neue Bild dieselben Maße haben, sonst würden alle Orte verrutschen.
+          </p>
+        )}
+        {zuGross && <p className="wk-fehler">Die Datei ist größer als 16 MB.</p>}
+        {laeuft && <p className="wk-dialog-hinweis">Das Bild wird in Kacheln zerlegt. Das dauert einige Sekunden.</p>}
+        {fehler && <p className="wk-fehler">{fehler}</p>}
+      </div>
+    </Dialog>
+  );
+}

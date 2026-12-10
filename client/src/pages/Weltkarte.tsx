@@ -1,0 +1,579 @@
+// Weltkarte: the shared world map. The GM designs it, every group keeps its
+// own knowledge on it. Concept and decisions: docs/concepts/world-map.md.
+//
+// Each viewer looks through exactly ONE pair of eyes at a time (`ansicht`):
+// a player picks one of their fixed groups; the GM sees everything (null) or
+// previews a group read-only. The server filters by that, so this page never
+// holds anything the viewer may not see.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EINTRAG_KATEGORIEN, ORT_TYPEN } from 'shared';
+import type { KartenOrt, OrtTyp } from 'shared';
+import { useAuth } from '../App';
+import type { Ansicht, KarteInfo, KartenGruppe } from '../weltkarte/api';
+import { aendereOrt, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn } from '../weltkarte/api';
+import { farbeVon, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
+import { Detail } from '../weltkarte/Detail';
+import { KartenbildDialog, OrtDialog } from '../weltkarte/Dialoge';
+import { Glyphe } from '../weltkarte/glyphen';
+import type { KarteHandle, Punkt } from '../weltkarte/Karte';
+import { Karte } from '../weltkarte/Karte';
+import { useLive } from '../weltkarte/useLive';
+
+const SPEICHER = { ansicht: 'weltkarte.ansicht', leisteZu: 'weltkarte.leisteZu', filterZu: 'weltkarte.filterZu' };
+const schmal = () => window.matchMedia('(max-width: 47.5rem)').matches;
+function lies(k: string): string | null {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+}
+function schreib(k: string, v: string): void {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    // private mode: the setting just isn't remembered
+  }
+}
+
+type Werkzeug = null | 'ort' | 'verschieben';
+
+export default function Weltkarte() {
+  const { user } = useAuth();
+  const istGm = user.isGm;
+
+  const [gruppen, setGruppen] = useState<KartenGruppe[] | null>(null);
+  const [karten, setKarten] = useState<KarteInfo[] | null>(null);
+  const [ladeFehler, setLadeFehler] = useState('');
+  const [ansicht, setAnsicht] = useState<Ansicht | undefined>(undefined);
+  // The places together with the key they answer, so a stale response for
+  // another group/map can never be shown (CLAUDE.md: async state carries its identity).
+  const [geladen, setGeladen] = useState<{ schluessel: string; orte: KartenOrt[] } | null>(null);
+
+  const [fTypen, setFTypen] = useState<Set<string>>(new Set());
+  const [fHerkunft, setFHerkunft] = useState<Set<string>>(new Set());
+  const [fKategorien, setFKategorien] = useState<Set<string>>(new Set());
+  const [dKategorien, setDKategorien] = useState<Set<string>>(new Set());
+  const [suche, setSuche] = useState('');
+  const [gewaehlt, setGewaehlt] = useState<number | null>(null);
+  const [werkzeug, setWerkzeug] = useState<Werkzeug>(null);
+  const [neuerOrt, setNeuerOrt] = useState<Punkt | null>(null);
+  const [bildDialog, setBildDialog] = useState<null | 'neu' | 'ersetzen'>(null);
+  const [fehler, setFehler] = useState('');
+  const [leisteZu, setLeisteZu] = useState(() => schmal() || lies(SPEICHER.leisteZu) === '1');
+  const [filterZu, setFilterZu] = useState(() => lies(SPEICHER.filterZu) === '1');
+  const [ohneAnimation, setOhneAnimation] = useState(true);
+  const karteRef = useRef<KarteHandle>(null);
+  const leisteRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    // No slide while the remembered fold state is applied on load.
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setOhneAnimation(false)));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  // Groups and maps, once.
+  useEffect(() => {
+    let aktuell = true;
+    Promise.all([ladeGruppen(), ladeKarten()])
+      .then(([g, k]) => {
+        if (!aktuell) return;
+        setGruppen(g);
+        setKarten(k);
+        const gemerkt = lies(SPEICHER.ansicht);
+        const gemerktId = gemerkt && /^\d+$/.test(gemerkt) ? Number(gemerkt) : null;
+        if (istGm) setAnsicht(gemerktId !== null && g.some((x) => x.id === gemerktId) ? gemerktId : null);
+        else setAnsicht(g.find((x) => x.id === gemerktId)?.id ?? g[0]?.id ?? undefined);
+      })
+      .catch((e) => aktuell && setLadeFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen.'));
+    return () => {
+      aktuell = false;
+    };
+  }, [istGm]);
+
+  const karte = karten?.[0] ?? null; // MVP: one world map
+  const schluessel = karte && ansicht !== undefined ? `${karte.id}:${ansicht}` : null;
+  const orte = geladen && geladen.schluessel === schluessel ? geladen.orte : null;
+  const gmGesamt = istGm && ansicht === null;
+  const vorschau = istGm && ansicht !== null && ansicht !== undefined;
+
+  // Live refetch: the answer is applied only if it still describes what is
+  // on screen (the viewer may have switched groups meanwhile).
+  const schluesselRef = useRef(schluessel);
+  schluesselRef.current = schluessel;
+  const nachladen = useCallback(() => {
+    if (!karte || ansicht === undefined) return;
+    const key = `${karte.id}:${ansicht}`;
+    ladeOrte(karte.id, ansicht)
+      .then((o) => key === schluesselRef.current && setGeladen({ schluessel: key, orte: o }))
+      .catch((e) => key === schluesselRef.current && setFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen.'));
+  }, [karte, ansicht]);
+
+  useEffect(() => {
+    if (!karte || ansicht === undefined) return;
+    let aktuell = true;
+    const key = `${karte.id}:${ansicht}`;
+    ladeOrte(karte.id, ansicht)
+      .then((o) => aktuell && setGeladen({ schluessel: key, orte: o }))
+      .catch((e) => aktuell && setFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen.'));
+    return () => {
+      aktuell = false;
+    };
+  }, [karte, ansicht]);
+
+  useLive(karte?.id ?? null, ansicht, nachladen);
+
+  // Kartenwechsel durch Bild-Upload etc.: Karten neu holen.
+  const kartenNeu = useCallback(async () => setKarten(await ladeKarten()), []);
+
+  const ansichtWaehlen = (wert: string) => {
+    const a: Ansicht = wert === 'alle' ? null : Number(wert);
+    setAnsicht(a);
+    schreib(SPEICHER.ansicht, a === null ? 'alle' : String(a));
+    setFHerkunft(new Set()); // the classes differ per view
+    setGewaehlt(null);
+    setWerkzeug(null);
+  };
+
+  const leisteSetzen = (zu: boolean, merken = true) => {
+    setLeisteZu(zu);
+    if (merken && !schmal()) schreib(SPEICHER.leisteZu, zu ? '1' : '0');
+  };
+
+  // ── filtering ──────────────────────────────────────────────────────────
+  const q = suche.trim().toLocaleLowerCase('de');
+  const passt = useCallback(
+    (o: KartenOrt) => {
+      if (fTypen.size && !fTypen.has(o.typ)) return false;
+      if (fHerkunft.size && !fHerkunft.has(herkunftKey(o))) return false;
+      if (fKategorien.size && !o.eintraege.some((e) => fKategorien.has(e.kategorie))) return false;
+      if (!q) return true;
+      if (o.name.toLocaleLowerCase('de').includes(q)) return true;
+      return o.eintraege.some((e) => `${e.titel} ${e.text}`.toLocaleLowerCase('de').includes(q));
+    },
+    [fTypen, fHerkunft, fKategorien, q],
+  );
+  const gezeigt = useMemo(
+    () => (orte ?? []).filter(passt).sort((a, b) => a.name.localeCompare(b.name, 'de')),
+    [orte, passt],
+  );
+  const gewaehlterOrt = orte?.find((o) => o.id === gewaehlt) ?? null;
+  const aktiveFilter = fTypen.size + fHerkunft.size + fKategorien.size;
+
+  const waehle = (id: number | null, fliegen = false) => {
+    if (id !== gewaehlt) setDKategorien(new Set(fKategorien)); // the sidebar's entry filter carries over
+    setGewaehlt(id);
+    const o = orte?.find((x) => x.id === id);
+    if (fliegen && o) {
+      const links = !leisteZu && !schmal() ? (leisteRef.current?.offsetWidth ?? 0) : 0;
+      const rechts = Math.min(368, window.innerWidth * 0.6);
+      karteRef.current?.fliegeZu(o, links, rechts);
+    }
+  };
+
+  const nachSchreiben = (ort: KartenOrt | null, geloeschtId?: number) => {
+    setFehler('');
+    setGeladen((alt) => {
+      if (!alt) return alt;
+      let liste = alt.orte;
+      if (geloeschtId !== undefined) liste = liste.filter((o) => o.id !== geloeschtId);
+      if (ort) liste = liste.some((o) => o.id === ort.id) ? liste.map((o) => (o.id === ort.id ? ort : o)) : [...liste, ort];
+      return { ...alt, orte: liste };
+    });
+    if (geloeschtId !== undefined && gewaehlt === geloeschtId) setGewaehlt(null);
+  };
+
+  const kartenKlick = async (p: Punkt) => {
+    if (werkzeug === 'ort') {
+      setNeuerOrt(p);
+    } else if (werkzeug === 'verschieben' && gewaehlterOrt) {
+      setWerkzeug(null);
+      try {
+        nachSchreiben(await aendereOrt(gewaehlterOrt.id, ansicht ?? null, { x: p.x, y: p.y }));
+      } catch (e) {
+        setFehler(e instanceof Error ? e.message : 'Verschieben fehlgeschlagen.');
+      }
+    } else if (!werkzeug) {
+      setGewaehlt(null); // a click on empty map clears the selection
+    }
+  };
+
+  // Escape leaves a tool.
+  useEffect(() => {
+    if (!werkzeug) return;
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && setWerkzeug(null);
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [werkzeug]);
+
+  // ── rendering ──────────────────────────────────────────────────────────
+  const gruppenName = (id: number) => gruppen?.find((g) => g.id === id)?.name ?? '';
+
+  if (ladeFehler) return <div className="wk-seite"><p className="wk-hinweisseite">{ladeFehler}</p></div>;
+  if (!gruppen || !karten) return <div className="wk-seite"><p className="wk-hinweisseite muted">Lade Karte …</p></div>;
+
+  if (!istGm && gruppen.length === 0) {
+    return (
+      <div className="wk-seite">
+        <div className="wk-hinweisseite">
+          <h1>Weltkarte</h1>
+          <p>Die Weltkarte zeigt das Wissen einer festen Gruppe. Sie steht zur Verfügung, sobald ein Charakter einer Gruppe angehört.</p>
+        </div>
+      </div>
+    );
+  }
+  if (!karte) {
+    return (
+      <div className="wk-seite">
+        <div className="wk-hinweisseite">
+          <h1>Weltkarte</h1>
+          {istGm ? (
+            <>
+              <p>Es gibt noch keine Karte. Das Kartenbild wird beim Anlegen hochgeladen und in Kacheln zerlegt.</p>
+              <button type="button" className="primary" onClick={() => setBildDialog('neu')}>Karte anlegen</button>
+            </>
+          ) : (
+            <p>Die Spielleitung hat noch keine Karte angelegt.</p>
+          )}
+        </div>
+        <KartenbildDialog
+          offen={bildDialog === 'neu'}
+          neueKarte
+          onAbbrechen={() => setBildDialog(null)}
+          onHochladen={async ({ name, datei }) => {
+            const k = await legeKarteAn(name);
+            await ladeKartenbildHoch(k.id, datei);
+            await kartenNeu();
+            setBildDialog(null);
+          }}
+        />
+      </div>
+    );
+  }
+
+  const klassen = herkunftKlassen(gmGesamt, gruppen, ansicht ?? null);
+  const alleOrte = orte ?? [];
+  const sichtbareEintraege = alleOrte.flatMap((o) => o.eintraege);
+  const hinweis =
+    werkzeug === 'ort'
+      ? gmGesamt
+        ? 'Auf die Karte klicken: neuer Ort, zunächst nur für die Spielleitung sichtbar.'
+        : `Auf die Karte klicken: neuer Ort für ${gruppenName(ansicht ?? 0)}.`
+      : werkzeug === 'verschieben'
+        ? `Auf die Karte klicken: neue Position für ${gewaehlterOrt?.name ?? 'den Ort'}.`
+        : '';
+
+  const chipZeile = (
+    menge: Set<string>,
+    setzen: (s: Set<string>) => void,
+    optionen: { key: string; name: string; n: number; farbe?: string }[],
+    beiKategorie = false,
+  ) => {
+    const sichtbar = optionen.filter((o) => o.n > 0 || menge.has(o.key));
+    if (sichtbar.length === 0) return null;
+    return (
+    <div className="wk-chips">
+      {sichtbar
+        .map((o) => {
+          const an = menge.has(o.key);
+          return (
+            <button
+              key={o.key}
+              type="button"
+              className={`wk-chip${an ? ' wk-chip--an' : ''}`}
+              aria-pressed={an}
+              onClick={() => {
+                const s = new Set(menge);
+                if (an) s.delete(o.key);
+                else s.add(o.key);
+                setzen(s);
+                if (beiKategorie) setDKategorien(new Set(s));
+              }}
+            >
+              {o.farbe ? <span className="wk-farbpunkt" style={{ ['--c' as string]: o.farbe }} /> : <Glyphe k={o.key} />}
+              {o.name}
+              <span className="wk-anzahl">{o.n}</span>
+            </button>
+          );
+        })}
+    </div>
+    );
+  };
+
+  // A block without any option to pick (no places of that kind yet) is left out.
+  const filterBlock = (titel: string, menge: Set<string>, zuruecksetzen: () => void, inhalt: React.ReactNode) =>
+    inhalt === null ? null : (
+    <div className="wk-filterblock">
+      <div className="wk-filterkopf">
+        <span>{titel}</span>
+        {menge.size > 0 && (
+          <button type="button" className="wk-linkknopf" onClick={zuruecksetzen}>alle zeigen</button>
+        )}
+      </div>
+      {inhalt}
+    </div>
+  );
+
+  return (
+    <div className="wk-seite">
+      <div className={`wk-flaeche${leisteZu ? ' wk-leiste-zu' : ''}${ohneAnimation ? ' wk-ohne-animation' : ''}`}>
+        {!vorschau && (
+          <div className="wk-werkzeuge" role="toolbar" aria-label="Kartenwerkzeuge">
+            <button
+              type="button"
+              className={werkzeug === 'ort' ? 'wk-an' : ''}
+              aria-pressed={werkzeug === 'ort'}
+              title="Neuen Ort setzen"
+              onClick={() => setWerkzeug(werkzeug === 'ort' ? null : 'ort')}
+            >
+              📍 Ort setzen
+            </button>
+            {gmGesamt && (
+              <>
+                <span className="wk-trenner" />
+                <button type="button" title="Kartenbild ersetzen (Spielleitung)" onClick={() => setBildDialog('ersetzen')}>
+                  🖼 Kartenbild
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {hinweis && <div className="wk-hinweis">{hinweis} (Esc bricht ab)</div>}
+
+        <aside ref={leisteRef} className="wk-leiste" aria-label="Orte und Filter">
+          <div className="wk-leiste-kopf">
+            <div className="wk-leiste-titel">
+              <h1>{karte.name}</h1>
+              <button
+                type="button"
+                className="wk-einklappen"
+                title="Seitenleiste einklappen"
+                aria-label="Seitenleiste einklappen"
+                onClick={() => leisteSetzen(true)}
+              >
+                «
+              </button>
+            </div>
+            <label className="wk-ansicht">
+              <span className="wk-etikett">{istGm ? 'Ansicht' : 'Ansicht als Gruppe'}</span>
+              <select value={ansicht === null ? 'alle' : String(ansicht ?? '')} onChange={(e) => ansichtWaehlen(e.target.value)}>
+                {istGm && <option value="alle">Spielleitung: alles</option>}
+                {gruppen.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {istGm ? `Vorschau: ${g.name}` : g.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {vorschau && (
+              <div className="wk-vorschau-hinweis">Vorschau: so sieht diese Gruppe die Karte. Geheimes ist ausgeblendet.</div>
+            )}
+            <input
+              type="search"
+              value={suche}
+              placeholder="Ort oder Eintrag suchen …"
+              aria-label="Ort oder Eintrag suchen"
+              onChange={(e) => setSuche(e.target.value)}
+            />
+          </div>
+
+          <section className={`wk-sektion${filterZu ? ' wk-sektion--zu' : ''}`}>
+            <div className="wk-sektion-kopf">
+              <button
+                type="button"
+                className="wk-sektion-schalter"
+                aria-expanded={!filterZu}
+                onClick={() => {
+                  setFilterZu(!filterZu);
+                  schreib(SPEICHER.filterZu, filterZu ? '0' : '1');
+                }}
+              >
+                <span className="wk-pfeil">▾</span>Filter
+                {aktiveFilter > 0 && <span className="wk-zaehler">{aktiveFilter}</span>}
+              </button>
+              {aktiveFilter > 0 && (
+                <button
+                  type="button"
+                  className="wk-linkknopf"
+                  onClick={() => {
+                    setFTypen(new Set());
+                    setFHerkunft(new Set());
+                    setFKategorien(new Set());
+                    setDKategorien(new Set());
+                  }}
+                >
+                  zurücksetzen
+                </button>
+              )}
+            </div>
+            {!filterZu && (
+              <div className="wk-sektion-inhalt">
+                {filterBlock(
+                  'Ortstyp',
+                  fTypen,
+                  () => setFTypen(new Set()),
+                  chipZeile(
+                    fTypen,
+                    setFTypen,
+                    ORT_TYPEN.map((t) => ({ key: t.key, name: t.name, n: alleOrte.filter((o) => o.typ === t.key).length })),
+                  ),
+                )}
+                {filterBlock(
+                  'Einträge über',
+                  fKategorien,
+                  () => {
+                    setFKategorien(new Set());
+                    setDKategorien(new Set());
+                  },
+                  chipZeile(
+                    fKategorien,
+                    setFKategorien,
+                    EINTRAG_KATEGORIEN.map((k) => ({
+                      key: k.key,
+                      name: k.name,
+                      n: sichtbareEintraege.filter((e) => e.kategorie === k.key).length,
+                    })),
+                    true,
+                  ),
+                )}
+                {filterBlock(
+                  'Herkunft',
+                  fHerkunft,
+                  () => setFHerkunft(new Set()),
+                  chipZeile(
+                    fHerkunft,
+                    setFHerkunft,
+                    klassen.map((k) => ({ ...k, n: alleOrte.filter((o) => herkunftKey(o) === k.key).length })),
+                  ),
+                )}
+              </div>
+            )}
+          </section>
+
+          <section className="wk-sektion wk-sektion--liste">
+            <div className="wk-sektion-kopf">
+              <div className="wk-sektion-schalter wk-sektion-etikett">
+                Orte
+                <span className="wk-anzahl">
+                  {orte === null ? '' : gezeigt.length === alleOrte.length ? `(${alleOrte.length})` : `(${gezeigt.length} von ${alleOrte.length})`}
+                </span>
+              </div>
+            </div>
+            <div className="wk-liste">
+              {orte === null && <p className="wk-leer">Lade …</p>}
+              {orte !== null && gezeigt.length === 0 && (
+                <p className="wk-leer">{alleOrte.length ? 'Keine Orte passen zum Filter.' : 'Noch keine Orte.'}</p>
+              )}
+              {gezeigt.map((o) => {
+                let unter = typName(o.typ);
+                if (o.herkunft === 'gruppe' && gmGesamt && o.gruppeId !== null) unter += ` · ${gruppenName(o.gruppeId)}`;
+                else if (o.herkunft === 'geheim') unter += ' · geheim';
+                else if (o.herkunft === 'aufgedeckt') unter += ' · teilweise aufgedeckt';
+                const treffer = fKategorien.size ? o.eintraege.filter((e) => fKategorien.has(e.kategorie)) : [];
+                if (treffer.length) unter += ` · ${treffer.map((e) => e.titel || '…').join(', ')}`;
+                else if (o.eintraege.length) unter += ` · ${o.eintraege.length} ${o.eintraege.length === 1 ? 'Eintrag' : 'Einträge'}`;
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    className={`wk-zeile${o.id === gewaehlt ? ' wk-zeile--gewaehlt' : ''}`}
+                    onClick={() => {
+                      waehle(o.id, true);
+                      if (schmal()) leisteSetzen(true, false);
+                    }}
+                  >
+                    <span className={`wk-symbol${istGeheim(o) ? ' wk-symbol--geheim' : ''}`} style={{ ['--c' as string]: farbeVon(o) }}>
+                      <Glyphe k={o.typ} />
+                    </span>
+                    <span className="wk-zeile-text">
+                      <span className="wk-zeile-name">{o.name}</span>
+                      <span className="wk-zeile-unter">{unter}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </aside>
+
+        <section className={`wk-kartenbox${gewaehlterOrt ? ' wk-kartenbox--detail' : ''}`}>
+          {karte.kachelVersion > 0 ? (
+            <Karte
+              ref={karteRef}
+              karte={karte}
+              orte={gezeigt}
+              gewaehlt={gewaehlt}
+              fadenkreuz={!!werkzeug}
+              onOrtKlick={(id) => (werkzeug ? undefined : waehle(id))}
+              onKartenKlick={(p) => void kartenKlick(p)}
+            />
+          ) : (
+            <div className="wk-hinweisseite">
+              <p>Für diese Karte ist noch kein Bild hochgeladen.</p>
+              {gmGesamt && (
+                <button type="button" className="primary" onClick={() => setBildDialog('ersetzen')}>Kartenbild hochladen</button>
+              )}
+            </div>
+          )}
+          <button
+            type="button"
+            className="wk-griff"
+            title="Seitenleiste öffnen"
+            aria-label="Seitenleiste öffnen"
+            tabIndex={leisteZu ? 0 : -1}
+            onClick={() => leisteSetzen(false)}
+          >
+            »
+          </button>
+          {fehler && (
+            <div className="wk-fehlerleiste" role="alert">
+              {fehler}
+              <button type="button" className="wk-linkknopf" onClick={() => setFehler('')}>schließen</button>
+            </div>
+          )}
+          {gewaehlterOrt && (
+            <Detail
+              key={gewaehlterOrt.id}
+              ort={gewaehlterOrt}
+              ansicht={ansicht ?? null}
+              gmGesamt={gmGesamt}
+              vorschau={vorschau}
+              gruppen={gruppen}
+              dKategorien={dKategorien}
+              setDKategorien={setDKategorien}
+              onSchliessen={() => setGewaehlt(null)}
+              onAktualisiert={nachSchreiben}
+              onFehler={setFehler}
+              onVerschieben={() => setWerkzeug('verschieben')}
+            />
+          )}
+        </section>
+      </div>
+
+      <OrtDialog
+        offen={!!neuerOrt}
+        titel="Neuer Ort"
+        start={{ name: '', typ: 'sonstiges' as OrtTyp }}
+        hinweis={gmGesamt ? 'Der Ort ist zunächst nur für die Spielleitung sichtbar.' : `Der Ort gehört ${gruppenName(ansicht ?? 0)}.`}
+        onAbbrechen={() => setNeuerOrt(null)}
+        onSpeichern={async (d) => {
+          const o = await legeOrtAn(karte.id, ansicht ?? null, { ...neuerOrt!, ...d });
+          setNeuerOrt(null);
+          setWerkzeug(null);
+          nachSchreiben(o);
+          if (o) waehle(o.id);
+        }}
+      />
+      <KartenbildDialog
+        offen={bildDialog === 'ersetzen'}
+        neueKarte={false}
+        onAbbrechen={() => setBildDialog(null)}
+        onHochladen={async ({ datei }) => {
+          await ladeKartenbildHoch(karte.id, datei);
+          await kartenNeu();
+          setBildDialog(null);
+        }}
+      />
+    </div>
+  );
+}
