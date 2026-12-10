@@ -272,6 +272,55 @@ export function fuerBetrachter(orte: KartenOrtVoll[], b: KartenBetrachter): Kart
 }
 
 // ---------------------------------------------------------------------------
+// Live updates: who has to refetch
+// ---------------------------------------------------------------------------
+
+/** Groups that may notice a change: every fixed group, or exactly these. */
+export type BetroffeneGruppen = 'alle' | ReadonlySet<number>;
+
+/**
+ * Groups that see this place — or, with `eintragId`, that entry on it. An
+ * entry that isn't (or is no longer) on the place is seen by nobody.
+ */
+export function gruppenDieSehen(ort: KartenOrtVoll | undefined, eintragId?: number): BetroffeneGruppen {
+  if (!ort) return new Set();
+  const ortGruppen: BetroffeneGruppen =
+    ort.gruppeId !== null ? new Set([ort.gruppeId]) : ort.fuerAlle ? 'alle' : new Set(ort.aufgedeckt.map((a) => a.gruppeId));
+  if (eintragId === undefined) return ortGruppen;
+  const e = ort.eintraege.find((x) => x.id === eintragId);
+  if (!e) return new Set();
+  const eintragGruppen: BetroffeneGruppen =
+    e.gruppeId !== null ? new Set([e.gruppeId]) : e.fuerAlle ? 'alle' : new Set(e.gruppen);
+  if (ortGruppen === 'alle') return eintragGruppen;
+  if (eintragGruppen === 'alle') return ortGruppen;
+  return new Set([...ortGruppen].filter((g) => eintragGruppen.has(g)));
+}
+
+/**
+ * Groups whose view of a place may have changed between `vorher` and
+ * `nachher` (either may be missing: created, deleted). The union matters: a
+ * group that just LOST sight of something must refetch too, or its map keeps
+ * showing what it may no longer see.
+ */
+export function betroffeneGruppen(
+  vorher: KartenOrtVoll | undefined,
+  nachher: KartenOrtVoll | undefined,
+  eintragId?: number,
+): BetroffeneGruppen {
+  const a = gruppenDieSehen(vorher, eintragId);
+  const b = gruppenDieSehen(nachher, eintragId);
+  if (a === 'alle' || b === 'alle') return 'alle';
+  return new Set([...a, ...b]);
+}
+
+/** Whether a live viewer has to refetch. The GM's full view always does. */
+export function mussNachladen(betroffen: BetroffeneGruppen, b: KartenBetrachter): boolean {
+  if (istGmGesamt(b)) return true;
+  if (b.gruppeId === null) return false;
+  return betroffen === 'alle' || betroffen.has(b.gruppeId);
+}
+
+// ---------------------------------------------------------------------------
 // Travel
 // ---------------------------------------------------------------------------
 
@@ -341,4 +390,14 @@ export function berechneReise(etappen: readonly Etappe[], rastAlle = 0): Reiseer
   const rasttage =
     n > 0 && Number.isFinite(reisetage) && reisetage > 0 ? Math.max(0, Math.ceil(reisetage / n - 1e-9) - 1) : 0;
   return { km, stunden, reisetage, rasttage, tage: reisetage + rasttage, etappen: ergebnisse };
+}
+
+/**
+ * The only message on the map's live socket (/ws/weltkarte/<mapId>?gruppe=).
+ * Deliberately content-free: the client refetches over REST, where the
+ * visibility rules apply. A socket never carries place data.
+ */
+export interface WeltkarteLiveNachricht {
+  type: 'weltkarte.geaendert';
+  mapId: number;
 }

@@ -258,10 +258,14 @@ Work on `develop`, one commit per step. Each step leaves the app working.
    write re-checks with the shared `darf…` functions; a player can never
    widen visibility or touch GM content.
 5. **Live updates**: after each write, an invalidation ping
-   `weltkarte.geaendert { mapId }` over `ws.ts`. Who must receive it (the
-   affected group's sockets + GMs) and how a map page holds a socket without
-   joining a VTT room gets settled when building this step, by reading how
-   `ws.ts` binds sockets to rooms today.
+   `weltkarte.geaendert { mapId }`. Settled while building: the map has its
+   **own channel** `/ws/weltkarte/<mapId>?gruppe=<id>` (`weltkarte/live.ts`,
+   hooked into the upgrade handler in `ws.ts`), not the group rooms: those
+   carry dice, chat and presence, and the group a player looks at on the map
+   may differ from the table they sit at. Pings go only to viewers whose view
+   may have changed (`betroffeneGruppen`: groups that see the place or entry
+   before OR after the write, so losing sight also refreshes). A group can't
+   even tell when the GM works on another group's secrets.
 6. **Client page** `client/src/pages/Weltkarte.tsx` + `client/src/weltkarte/*`,
    route `/karte`, nav entry „Karte". New dependency `leaflet`
    (+ `@types/leaflet`). Its CSS and ours go into `client/src/styles/`

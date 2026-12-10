@@ -10,6 +10,7 @@
 import express, { Router } from 'express';
 import type { Request, Response } from 'express';
 import {
+  betroffeneGruppen,
   darfEintragAnlegen,
   darfEintragBearbeiten,
   darfOrtBearbeiten,
@@ -25,6 +26,7 @@ import { db } from '../db.js';
 import { karteInfo, ladeKarte, ladeOrteVoll, listeKarten, mapVonOrt, ortVonEintrag } from './daten.js';
 import type { KarteZeile } from './daten.js';
 import { KartenBildFehler, KartenMasseGeaendert, ladeKachel, speichereKartenbild } from './kacheln.js';
+import { meldeKartenAenderung } from './live.js';
 import { betrachterFuer, gruppeAusAnfrage, kartenGruppenFuer } from './zugriff.js';
 
 export const weltkarteApi = Router();
@@ -79,8 +81,20 @@ function ortAntwort(mapId: number, ortId: number, b: KartenBetrachter) {
   return { ort: fuerBetrachter(ladeOrteVoll(mapId, ortId), b)[0] ?? null };
 }
 
-/** Step 5 hooks the live invalidation ping in here. */
-function geaendert(_mapId: number): void {}
+/** Map-wide change (image, scale, name): every viewer refetches. */
+function karteGeaendert(mapId: number): void {
+  meldeKartenAenderung(mapId, 'alle');
+}
+
+/**
+ * A place (or one entry on it) changed. `vorher` is the full place as loaded
+ * before the write; the state after is loaded here. Only groups whose view
+ * may differ get a ping, including those that just lost sight of it.
+ */
+function ortGeaendert(mapId: number, vorher: KartenOrtVoll | undefined, ortId: number, eintragId?: number): void {
+  const nachher = ladeOrteVoll(mapId, ortId)[0];
+  meldeKartenAenderung(mapId, betroffeneGruppen(vorher, nachher, eintragId));
+}
 
 function beruehreOrt(ortId: number): void {
   db.prepare("UPDATE map_places SET updated_at = datetime('now') WHERE id = ?").run(ortId);
@@ -119,7 +133,7 @@ weltkarteApi.patch('/karten/:id', requireAuth, requireGm, (req, res) => {
     `UPDATE maps SET name = COALESCE(?, name), km_pro_px = CASE WHEN ? THEN ? ELSE km_pro_px END,
                      updated_at = datetime('now') WHERE id = ?`,
   ).run(name ?? null, km !== undefined ? 1 : 0, km ?? null, karte.id);
-  geaendert(karte.id);
+  karteGeaendert(karte.id);
   res.json({ karte: karteInfo(ladeKarte(karte.id)!) });
 });
 
@@ -143,7 +157,7 @@ weltkarteApi.put(
         id: u.id,
         name: u.displayName,
       });
-      geaendert(karte.id);
+      karteGeaendert(karte.id);
       res.json({ karte: karteInfo(ladeKarte(karte.id)!), kacheln: ergebnis.kacheln });
     } catch (err) {
       if (err instanceof KartenMasseGeaendert) return void res.status(409).json({ error: err.message });
@@ -204,7 +218,7 @@ weltkarteApi.post('/karten/:id/orte', requireAuth, (req, res) => {
       // GM places have no owner; a player's place belongs to the group they look as.
       .run(karte.id, x, y, typ, name, b.gruppeId, req.body?.fuerAlle ? 1 : 0, nutzer(req).id).lastInsertRowid,
   );
-  geaendert(karte.id);
+  ortGeaendert(karte.id, undefined, ortId);
   res.status(201).json(ortAntwort(karte.id, ortId, b));
 });
 
@@ -247,7 +261,7 @@ weltkarteApi.patch('/orte/:id', requireAuth, (req, res) => {
     `UPDATE map_places SET x = ?, y = ?, typ = ?, name = ?, fuer_alle = ?, updated_at = datetime('now')
       WHERE id = ?`,
   ).run(x, y, typ, name ?? ort.name, fuerAlle ? 1 : 0, ort.id);
-  geaendert(mapId);
+  ortGeaendert(mapId, ort, ort.id);
   res.json(ortAntwort(mapId, ort.id, b));
 });
 
@@ -259,7 +273,7 @@ weltkarteApi.delete('/orte/:id', requireAuth, (req, res) => {
   if (!darfOrtBearbeiten(ort, b)) return verboten(res);
   const mapId = mapVonOrt(ort.id)!;
   db.prepare("UPDATE map_places SET geloescht_at = datetime('now') WHERE id = ?").run(ort.id);
-  geaendert(mapId);
+  ortGeaendert(mapId, ort, ort.id);
   res.json({ ok: true });
 });
 
@@ -279,7 +293,7 @@ weltkarteApi.put('/orte/:id/aufdeckung/:gruppeId', requireAuth, requireGm, (req,
   ).run(ort.id, gruppeId, label || null);
   beruehreOrt(ort.id);
   const mapId = mapVonOrt(ort.id)!;
-  geaendert(mapId);
+  ortGeaendert(mapId, ort, ort.id);
   res.json(ortAntwort(mapId, ort.id, b));
 });
 
@@ -292,7 +306,7 @@ weltkarteApi.delete('/orte/:id/aufdeckung/:gruppeId', requireAuth, requireGm, (r
   db.prepare('DELETE FROM map_place_reveals WHERE place_id = ? AND group_id = ?').run(ort.id, gruppeId);
   beruehreOrt(ort.id);
   const mapId = mapVonOrt(ort.id)!;
-  geaendert(mapId);
+  ortGeaendert(mapId, ort, ort.id);
   res.json(ortAntwort(mapId, ort.id, b));
 });
 
@@ -311,13 +325,17 @@ weltkarteApi.post('/orte/:id/eintraege', requireAuth, (req, res) => {
   if (titel === null || text === null) return ungueltig(res, 'Titel oder Text ist zu lang.');
   if (!titel && !text) return ungueltig(res, 'Der Eintrag ist leer.');
   if (req.body?.fuerAlle !== undefined && !istGmGesamt(b)) return verboten(res);
-  db.prepare(
-    `INSERT INTO map_entries (place_id, kategorie, titel, text, owner_group_id, fuer_alle, autor_user_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(ort.id, kategorie, titel, text, b.gruppeId, req.body?.fuerAlle ? 1 : 0, nutzer(req).id);
+  const eintragId = Number(
+    db
+      .prepare(
+        `INSERT INTO map_entries (place_id, kategorie, titel, text, owner_group_id, fuer_alle, autor_user_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(ort.id, kategorie, titel, text, b.gruppeId, req.body?.fuerAlle ? 1 : 0, nutzer(req).id).lastInsertRowid,
+  );
   beruehreOrt(ort.id);
   const mapId = mapVonOrt(ort.id)!;
-  geaendert(mapId);
+  ortGeaendert(mapId, ort, ort.id, eintragId);
   res.status(201).json(ortAntwort(mapId, ort.id, b));
 });
 
@@ -360,7 +378,7 @@ weltkarteApi.patch('/eintraege/:id', requireAuth, (req, res) => {
       WHERE id = ?`,
   ).run(kategorie, neuTitel, neuText, (body.fuerAlle ?? eintrag.fuerAlle) ? 1 : 0, eintrag.id);
   beruehreOrt(ort.id);
-  geaendert(mapId);
+  ortGeaendert(mapId, ort, ort.id, eintrag.id);
   res.json(ortAntwort(mapId, ort.id, b));
 });
 
@@ -373,7 +391,7 @@ weltkarteApi.delete('/eintraege/:id', requireAuth, (req, res) => {
   if (!darfEintragBearbeiten(eintrag, ort, b)) return verboten(res);
   db.prepare("UPDATE map_entries SET geloescht_at = datetime('now') WHERE id = ?").run(eintrag.id);
   beruehreOrt(ort.id);
-  geaendert(mapId);
+  ortGeaendert(mapId, ort, ort.id, eintrag.id);
   res.json(ortAntwort(mapId, ort.id, b));
 });
 
@@ -397,6 +415,6 @@ weltkarteApi.put('/eintraege/:id/gruppen', requireAuth, requireGm, (req, res) =>
     db.prepare("UPDATE map_entries SET updated_at = datetime('now') WHERE id = ?").run(eintrag.id);
   })();
   beruehreOrt(ort.id);
-  geaendert(mapId);
+  ortGeaendert(mapId, ort, ort.id, eintrag.id);
   res.json(ortAntwort(mapId, ort.id, b));
 });

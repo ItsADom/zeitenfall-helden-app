@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   berechneReise,
+  betroffeneGruppen,
+  gruppenDieSehen,
+  mussNachladen,
   darfEintragAnlegen,
   darfEintragBearbeiten,
   darfOrtBearbeiten,
@@ -231,6 +234,46 @@ describe('edit rights', () => {
     const versteckt = ort({ eintraege: [] });
     const notiz = eintrag({ gruppeId: G1 });
     expect(darfEintragBearbeiten(notiz, versteckt, spieler(G1))).toBe(false);
+  });
+});
+
+describe('live updates: who refetches', () => {
+  const w = welt();
+  const menge = (x: ReturnType<typeof gruppenDieSehen>) => (x === 'alle' ? 'alle' : [...x].sort());
+  it('places: common -> all, GM secret -> revealed groups, group place -> its group', () => {
+    expect(menge(gruppenDieSehen(w.gareth))).toBe('alle');
+    expect(menge(gruppenDieSehen(w.turm))).toEqual([G1]);
+    expect(menge(gruppenDieSehen(w.bucht))).toEqual([]);
+    expect(menge(gruppenDieSehen(w.taverneG2))).toEqual([G2]);
+    expect(menge(gruppenDieSehen(undefined))).toEqual([]);
+  });
+  it('entries narrow it down to who sees both place and entry', () => {
+    const [frei, geheim, fuerG1, g1notiz, g2notiz] = w.gareth.eintraege;
+    expect(menge(gruppenDieSehen(w.gareth, frei.id))).toBe('alle');
+    expect(menge(gruppenDieSehen(w.gareth, geheim.id))).toEqual([]);
+    expect(menge(gruppenDieSehen(w.gareth, fuerG1.id))).toEqual([G1]);
+    expect(menge(gruppenDieSehen(w.gareth, g1notiz.id))).toEqual([G1]);
+    expect(menge(gruppenDieSehen(w.gareth, g2notiz.id))).toEqual([G2]);
+    expect(menge(gruppenDieSehen(w.turm, 999999))).toEqual([]);
+    // an entry revealed to G2 on a place only G1 sees: nobody else notices
+    const turm = ort({ aufgedeckt: [{ gruppeId: G1, label: null }], eintraege: [eintrag({ id: 777, gruppen: [G1, G2] })] });
+    expect(menge(gruppenDieSehen(turm, 777))).toEqual([G1]);
+  });
+  it('a group that loses sight must refetch too', () => {
+    const vorher = ort({ id: 5, aufgedeckt: [{ gruppeId: G1, label: null }, { gruppeId: G2, label: null }] });
+    const nachher = ort({ id: 5, aufgedeckt: [{ gruppeId: G2, label: null }] });
+    expect(menge(betroffeneGruppen(vorher, nachher))).toEqual([G1, G2]);
+    expect(menge(betroffeneGruppen(vorher, undefined))).toEqual([G1, G2]);
+    expect(menge(betroffeneGruppen(undefined, w.gareth))).toBe('alle');
+  });
+  it('a GM-only edit pings only the GM', () => {
+    const [, geheim] = w.gareth.eintraege;
+    const b = betroffeneGruppen(w.gareth, w.gareth, geheim.id);
+    expect(mussNachladen(b, SL)).toBe(true);
+    expect(mussNachladen(b, spieler(G1))).toBe(false);
+    expect(mussNachladen(b, vorschau(G1))).toBe(false);
+    expect(mussNachladen('alle', spieler(G3))).toBe(true);
+    expect(mussNachladen(new Set([G1]), vorschau(G1))).toBe(true);
   });
 });
 
