@@ -15,6 +15,8 @@ import './db.js';
 // Nach db.js: das Wiki-Schema greift auf denselben `db` zu und darf erst laufen,
 // wenn die Grundtabellen und ihre Migrationen durch sind.
 import './wiki/schema.js';
+// World map: same reason, same place (after db.js).
+import './weltkarte/schema.js';
 import { namensraeumeNachziehen } from './wiki/seiten.js';
 import { indexNachziehen } from './wiki/suche.js';
 import { seedSystemSeiten } from './wiki/seedSystemSeiten.js';

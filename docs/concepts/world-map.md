@@ -186,6 +186,12 @@ that group.
 
 ## Data model sketch
 
+Implemented in `server/src/weltkarte/schema.ts` (the source of truth for
+column names; the sketch below is the shape). Deleting a group never deletes
+what its players wrote: owner columns are `ON DELETE SET NULL`, which turns
+the group's places/entries into GM-only ones; only reveal/visibility rows
+cascade.
+
 ```
 maps                (id, name, width_px, height_px, km_per_px NULL,
                      image/tiles asset ref, parent_map_id NULL,
