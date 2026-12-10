@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   besitzerNeuerKarte,
+  darfEntwurfSetzen,
   darfKarteBearbeiten,
+  gruppenMitKarte,
   darfUnterkarteAnlegen,
   karteSichtbar,
   kartenPfad,
@@ -119,6 +121,15 @@ describe('karteSichtbar', () => {
   });
 });
 
+describe('gruppenMitKarte', () => {
+  it('lists the groups that see a map', () => {
+    const b = welt();
+    expect([...gruppenMitKarte(1, b, [G1, G2])]).toEqual([G1, G2]);
+    expect([...gruppenMitKarte(3, b, [G1, G2])]).toEqual([G1]);
+    expect([...gruppenMitKarte(4, b, [G1, G2])]).toEqual([]);
+  });
+});
+
 describe('kartenPfad', () => {
   it('lists the chain from the top', () => {
     expect(kartenPfad(4, welt())).toEqual([
@@ -148,6 +159,14 @@ describe('map rights', () => {
     expect(darfUnterkarteAnlegen(gm, vorschau(G1))).toBe(false);
     expect(darfUnterkarteAnlegen(gm, SL)).toBe(true);
     expect(darfUnterkarteAnlegen({ ...gm, geloescht: true }, SL)).toBe(false);
+  });
+
+  it('allows the draft flag on GM sub-maps in the full view only', () => {
+    expect(darfEntwurfSetzen({ gruppeId: null, ortId: 10 }, SL)).toBe(true);
+    expect(darfEntwurfSetzen({ gruppeId: null, ortId: null }, SL)).toBe(false);
+    expect(darfEntwurfSetzen({ gruppeId: G1, ortId: 10 }, SL)).toBe(false);
+    expect(darfEntwurfSetzen({ gruppeId: null, ortId: 10 }, vorschau(G1))).toBe(false);
+    expect(darfEntwurfSetzen({ gruppeId: G1, ortId: 10 }, spieler(G1))).toBe(false);
   });
 
   it('makes GM maps in the full view and group maps otherwise', () => {

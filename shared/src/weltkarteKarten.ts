@@ -74,6 +74,15 @@ export function karteSichtbar(id: number, baum: KartenBaum, b: KartenBetrachter)
   return false;
 }
 
+/**
+ * Groups (out of `gruppen`) whose players see map `id`: for live pings after
+ * a map changes. Call it before and after the change and ping the union, so
+ * a group that just lost the map refetches too.
+ */
+export function gruppenMitKarte(id: number, baum: KartenBaum, gruppen: readonly number[]): Set<number> {
+  return new Set(gruppen.filter((g) => karteSichtbar(id, baum, { istGm: false, gruppeId: g })));
+}
+
 /** The chain from the top-level map down to `id` (inclusive), for the breadcrumb. Empty if broken. */
 export function kartenPfad(id: number, baum: KartenBaum): { mapId: number; ortId: number | null }[] {
   const pfad: { mapId: number; ortId: number | null }[] = [];
@@ -110,6 +119,15 @@ export function darfUnterkarteAnlegen(ort: OrtKnoten, b: KartenBetrachter): bool
   if (istGmGesamt(b)) return true;
   if (b.istGm || b.gruppeId === null) return false;
   return ortSichtbar(ort, b.gruppeId);
+}
+
+/**
+ * May this viewer set a map's draft flag? GM full view, on GM sub-maps only:
+ * a group map has no draft state (its group sees it at once), and a draft
+ * top-level map would hide the whole world.
+ */
+export function darfEntwurfSetzen(k: Pick<KarteKnoten, 'gruppeId' | 'ortId'>, b: KartenBetrachter): boolean {
+  return istGmGesamt(b) && k.gruppeId === null && k.ortId !== null;
 }
 
 /** Owner of a map created by this viewer: the GM's full view makes GM maps, a player their group's. */

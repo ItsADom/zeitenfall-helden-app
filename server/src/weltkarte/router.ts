@@ -18,6 +18,11 @@ import {
   fuerBetrachter,
   istEintragKategorie,
   istOrtTyp,
+  besitzerNeuerKarte,
+  darfEntwurfSetzen,
+  darfKarteBearbeiten,
+  darfUnterkarteAnlegen,
+  gruppenMitKarte,
   karteSichtbar,
 } from 'shared';
 import type { KartenBetrachter, KartenOrtVoll } from 'shared';
@@ -105,9 +110,36 @@ function ortAntwort(mapId: number, ortId: number, b: KartenBetrachter) {
   return { ort: fuerBetrachter(ladeOrteVoll(mapId, ortId), b)[0] ?? null };
 }
 
-/** Map-wide change (image, scale, name): every viewer refetches. */
-function karteGeaendert(mapId: number): void {
+const festeGruppen = () => kartenGruppenFuer({ id: 0, isGm: true }).map((g) => g.id);
+
+/** Groups that see this map now; taken before a change, for karteGeaendert. */
+function gruppenVorher(mapId: number): Set<number> {
+  return gruppenMitKarte(mapId, ladeKartenBaum(), festeGruppen());
+}
+
+/**
+ * A map changed (image, scale, name, draft flag, order, created, deleted).
+ * Its own viewers refetch. A sub-map is also listed in its place's panel on
+ * the parent map, so the parent's viewers whose view may differ (the groups
+ * that saw it before or see it now) get a ping there, and subscribers who
+ * lost it are dropped.
+ */
+function karteGeaendert(mapId: number, vorher: Set<number> = new Set()): void {
   meldeKartenAenderung(mapId, 'alle');
+  const karte = db.prepare('SELECT ort_id FROM maps WHERE id = ?').get(mapId) as { ort_id: number | null } | undefined;
+  if (karte?.ort_id == null) return;
+  const eltern = mapVonOrt(karte.ort_id);
+  if (eltern !== undefined) {
+    const nachher = gruppenMitKarte(mapId, ladeKartenBaum(), festeGruppen());
+    meldeKartenAenderung(eltern, new Set([...vorher, ...nachher]));
+  }
+  pruefeAbos();
+}
+
+/** Parses a map's draft flag from a body; undefined = absent, null = invalid. */
+function wahrheitswert(v: unknown): boolean | undefined | null {
+  if (v === undefined) return undefined;
+  return typeof v === 'boolean' ? v : null;
 }
 
 /**
@@ -151,33 +183,65 @@ weltkarteApi.post('/karten', requireAuth, requireGm, (req, res) => {
   res.status(201).json({ karte: karteInfo(ladeKarte(id)!) });
 });
 
-weltkarteApi.patch('/karten/:id', requireAuth, requireGm, (req, res) => {
-  const karte = sichtbareKarte(idParam(req.params.id), { istGm: true, gruppeId: null });
+// Rename, scale, draft flag. The GM's full view edits every map; a group its
+// own sub-maps (shared notebook); a GM preview nothing.
+weltkarteApi.patch('/karten/:id', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const karte = sichtbareKarte(idParam(req.params.id), b);
   if (!karte) return nichtGefunden(res);
+  const knoten = { gruppeId: karte.gruppe_id, ortId: karte.ort_id };
+  if (!darfKarteBearbeiten(knoten, b)) return verboten(res);
   const name = textFeld(req.body?.name, GRENZEN.name, false);
   if (name === null || name === '') return ungueltig(res, 'Name fehlt oder ist zu lang.');
   const km = req.body?.kmProPx;
   if (km !== undefined && km !== null && !(typeof km === 'number' && Number.isFinite(km) && km > 0)) {
     return ungueltig(res, 'Ungültiger Maßstab.');
   }
+  // A plan's scale follows from its grid (1 field = 1 Schritt = 1 m).
+  if (km !== undefined && karte.art !== 'bild') return ungueltig(res, 'Ein Ortsplan hat einen festen Maßstab.');
+  const entwurf = wahrheitswert(req.body?.entwurf);
+  if (entwurf === null) return ungueltig(res, 'Ungültiger Entwurfsstatus.');
+  if (entwurf !== undefined && !darfEntwurfSetzen(knoten, b)) return verboten(res);
+  const vorher = gruppenVorher(karte.id);
   db.prepare(
     `UPDATE maps SET name = COALESCE(?, name), km_pro_px = CASE WHEN ? THEN ? ELSE km_pro_px END,
-                     updated_at = datetime('now') WHERE id = ?`,
-  ).run(name ?? null, km !== undefined ? 1 : 0, km ?? null, karte.id);
-  karteGeaendert(karte.id);
+                     entwurf = COALESCE(?, entwurf), updated_at = datetime('now') WHERE id = ?`,
+  ).run(name ?? null, km !== undefined ? 1 : 0, km ?? null, entwurf === undefined ? null : entwurf ? 1 : 0, karte.id);
+  karteGeaendert(karte.id, vorher);
   res.json({ karte: karteInfo(ladeKarte(karte.id)!) });
+});
+
+// A sub-map is deleted softly, like places: whatever hangs below it (its
+// places, their maps) disappears with it and comes back on a restore.
+// Top-level maps are not deleted through the API.
+weltkarteApi.delete('/karten/:id', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const karte = sichtbareKarte(idParam(req.params.id), b);
+  if (!karte) return nichtGefunden(res);
+  if (!darfKarteBearbeiten({ gruppeId: karte.gruppe_id }, b)) return verboten(res);
+  if (karte.ort_id === null) return ungueltig(res, 'Die Weltkarte selbst lässt sich nicht löschen.');
+  const vorher = gruppenVorher(karte.id);
+  db.prepare("UPDATE maps SET geloescht_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(karte.id);
+  karteGeaendert(karte.id, vorher);
+  res.json({ ok: true });
 });
 
 weltkarteApi.put(
   '/karten/:id/bild',
   requireAuth,
-  requireGm,
   // Own body parser like the other image uploads; a whole world map at full
   // resolution needs far more than the 3 MB of a wiki picture.
   express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '16mb' }),
   async (req, res) => {
-    const karte = sichtbareKarte(idParam(req.params.id), { istGm: true, gruppeId: null });
+    const b = betrachter(req, res);
+    if (!b) return;
+    const karte = sichtbareKarte(idParam(req.params.id), b);
     if (!karte) return nichtGefunden(res);
+    if (!darfKarteBearbeiten({ gruppeId: karte.gruppe_id }, b)) return verboten(res);
+    // A plan's picture is rendered from the plan (phase 2, step 7), not uploaded.
+    if (karte.art !== 'bild') return ungueltig(res, 'Das Bild eines Ortsplans entsteht aus dem Plan.');
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
       return ungueltig(res, 'Kein Bild erhalten (PNG, JPEG oder WebP).');
     }
@@ -187,7 +251,7 @@ weltkarteApi.put(
         id: u.id,
         name: u.displayName,
       });
-      karteGeaendert(karte.id);
+      karteGeaendert(karte.id, gruppenVorher(karte.id));
       res.json({ karte: karteInfo(ladeKarte(karte.id)!), kacheln: ergebnis.kacheln });
     } catch (err) {
       if (err instanceof KartenMasseGeaendert) return void res.status(409).json({ error: err.message });
@@ -338,6 +402,73 @@ weltkarteApi.delete('/orte/:id/aufdeckung/:gruppeId', requireAuth, requireGm, (r
   const mapId = mapVonOrt(ort.id)!;
   ortGeaendert(mapId, ort, ort.id);
   res.json(ortAntwort(mapId, ort.id, b));
+});
+
+// ── Sub-maps of a place ─────────────────────────────────────────────────────
+
+// A new picture map on a place (the image follows via PUT /karten/:id/bild).
+// The GM's full view makes a GM map, as a draft unless `entwurf: false`; a
+// player makes a map of the group they look as.
+weltkarteApi.post('/orte/:id/karten', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const ort = ortFuerSchreiben(req, res, b);
+  if (!ort) return;
+  const mapId = mapVonOrt(ort.id)!;
+  if (!darfUnterkarteAnlegen({ ...ort, mapId, geloescht: false }, b)) return verboten(res);
+  const name = textFeld(req.body?.name, GRENZEN.name, true);
+  if (!name) return ungueltig(res, 'Name fehlt oder ist zu lang.');
+  const entwurfRoh = wahrheitswert(req.body?.entwurf);
+  if (entwurfRoh === null) return ungueltig(res, 'Ungültiger Entwurfsstatus.');
+  const gruppeId = besitzerNeuerKarte(b);
+  if (entwurfRoh !== undefined && gruppeId !== null) return verboten(res);
+  const entwurf = gruppeId === null ? (entwurfRoh ?? true) : false;
+  const id = Number(
+    db
+      .prepare(
+        `INSERT INTO maps (name, ort_id, gruppe_id, art, entwurf, sort, erstellt_von)
+         VALUES (?, ?, ?, 'bild', ?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM maps WHERE ort_id = ?), ?)`,
+      )
+      .run(name, ort.id, gruppeId, entwurf ? 1 : 0, ort.id, nutzer(req).id).lastInsertRowid,
+  );
+  karteGeaendert(id);
+  res.status(201).json({ karte: karteInfo(ladeKarte(id)!) });
+});
+
+// Order of the maps on a place (floors). `ids` must name exactly the maps on
+// the place this viewer may edit; they swap among their own positions, so a
+// group reordering its maps never moves a GM map or one it can't see.
+weltkarteApi.put('/orte/:id/karten/reihenfolge', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const ort = ortFuerSchreiben(req, res, b);
+  if (!ort) return;
+  const roh: unknown = req.body?.ids;
+  if (!Array.isArray(roh) || !roh.every((i) => Number.isInteger(i) && i > 0) || new Set(roh).size !== roh.length) {
+    return ungueltig(res, 'Ungültige Reihenfolge.');
+  }
+  const ids = roh as number[];
+  const baum = ladeKartenBaum();
+  const alle = db
+    .prepare('SELECT id, gruppe_id FROM maps WHERE ort_id = ? AND geloescht_at IS NULL ORDER BY sort, id')
+    .all(ort.id) as { id: number; gruppe_id: number | null }[];
+  const eigene = alle.filter((k) => karteSichtbar(k.id, baum, b) && darfKarteBearbeiten({ gruppeId: k.gruppe_id }, b));
+  if (eigene.length === 0) return verboten(res);
+  const eigeneIds = new Set(eigene.map((k) => k.id));
+  if (ids.length !== eigeneIds.size || !ids.every((i) => eigeneIds.has(i))) {
+    return ungueltig(res, 'Die Liste passt nicht zu den Karten dieses Ortes.');
+  }
+  // Positions = the index in the full order (distinct even if old sort values
+  // collide); the viewer's own maps take their own positions in the new order.
+  const positionen = alle.map((k, i) => (eigeneIds.has(k.id) ? i : -1)).filter((i) => i >= 0);
+  const neu = new Map<number, number>(alle.map((k, i) => [k.id, i]));
+  ids.forEach((id, i) => neu.set(id, positionen[i]));
+  db.transaction(() => {
+    const setze = db.prepare('UPDATE maps SET sort = ? WHERE id = ?');
+    for (const [id, pos] of neu) setze.run(pos, id);
+  })();
+  for (const k of eigene) karteGeaendert(k.id, gruppenVorher(k.id));
+  res.json({ ok: true });
 });
 
 // ── Entries ─────────────────────────────────────────────────────────────────
