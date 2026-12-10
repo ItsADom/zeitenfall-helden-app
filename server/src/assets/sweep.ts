@@ -31,6 +31,9 @@ export function fegeVerwaisteBilder(): void {
     // Häuser behalten ihre id (manageHouses aktualisiert in place), sonst wäre
     // das hier ein Löschauftrag für jede Galerie nach jedem Speichern.
     fegeVerwaisteAssets('house', ids('SELECT id FROM group_houses'));
+    // Weltkarte: ALLE Zeilen, auch weich gelöschte — eine Karte, die sich
+    // wiederherstellen lässt, muss mit ihrem Bild zurückkommen.
+    fegeVerwaisteAssets('map', ids('SELECT id FROM maps'));
   } catch (err) {
     console.error('[assets] Aufräumen verwaister Bilder fehlgeschlagen:', err);
   }

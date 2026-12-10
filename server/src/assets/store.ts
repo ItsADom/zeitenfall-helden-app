@@ -23,7 +23,10 @@ import { bildMasse } from './masse.js';
 // weil manageHouses die Zeilen an Ort und Stelle aktualisiert, statt sie
 // zu löschen und neu einzufügen — mehrere Bilder pro Haus, wie beim Wiki über
 // den eigenen Slug (legeAssetAn/ladeAsset).
-export type OwnerTyp = 'wiki' | 'character' | 'group' | 'user' | 'board' | 'house';
+// 'map' (Weltkarte): owner_id ist maps.id. Hält das Original (rolle
+// 'original') und die Kachelpyramide (rolle 'kachel:<version>:<z>/<x>/<y>'),
+// siehe weltkarte/kacheln.ts.
+export type OwnerTyp = 'wiki' | 'character' | 'group' | 'user' | 'board' | 'house' | 'map';
 
 export interface AssetInfo {
   slug: string;
@@ -223,6 +226,23 @@ export function loescheAsset(slug: string): boolean {
   const db = assetsDb();
   if (!db) return false;
   return db.prepare('DELETE FROM assets WHERE slug = ?').run(slug).changes > 0;
+}
+
+/**
+ * Removes every asset of an owner whose role starts with `praefix`, except
+ * those starting with `ausser` — used to drop an old tile pyramid once the
+ * new one is in place. A prefix match, so `%`/`_` in it are escaped.
+ */
+export function loescheAssetsMitRolle(ownerType: OwnerTyp, ownerId: number, praefix: string, ausser?: string): number {
+  const db = assetsDb();
+  if (!db) return 0;
+  const like = (s: string) => s.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+  return db
+    .prepare(
+      `DELETE FROM assets WHERE owner_type = ? AND owner_id = ? AND rolle LIKE ? ESCAPE '\\'
+         AND (? IS NULL OR rolle NOT LIKE ? ESCAPE '\\')`,
+    )
+    .run(ownerType, ownerId, like(praefix), ausser ?? null, ausser ? like(ausser) : null).changes;
 }
 
 /**

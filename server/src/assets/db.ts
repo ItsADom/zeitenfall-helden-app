@@ -55,6 +55,9 @@ const SCHEMA = `
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_assets_owner ON assets (owner_type, owner_id, pos);
+  -- Lookup by role: a world map has hundreds of tiles per owner, each one
+  -- addressed as rolle 'kachel:<version>:<z>/<x>/<y>' (weltkarte/kacheln.ts).
+  CREATE INDEX IF NOT EXISTS idx_assets_rolle ON assets (owner_type, owner_id, rolle);
 `;
 
 /**
