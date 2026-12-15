@@ -20,6 +20,7 @@ import { usePersistedState } from '../components/persist';
 import { useVttToolbarHeight } from '../components/stickyChrome';
 import { PortraitView } from '../components/PortraitView';
 import VttRoster from '../components/VttRoster';
+import { VttOrtsplaene } from '../components/vttOrtsplaene';
 import { CELL_PX, gridLinesPath, KartenBoden, KartenDefs, kartenEbenen, KartenHervorhebungen, textureHref } from '../components/vttKartenEbene';
 
 // Phase 4: der Seitenrahmen. Phase 5 fügt
@@ -2581,16 +2582,16 @@ function MapCanvas({
         <button className="small" onClick={() => centerView(camera.x, camera.y, camera.zoom)} title="Die Ansicht aller auf die eigene zentrieren">
           Alle zentrieren
         </button>
-        {isGm && (
+        {(isGm || board.permPlans === 'all') && (
           <button
             className={`small${scenesOpen ? ' active' : ''}`}
             onClick={() => {
               setPickerOpen(false);
               setScenesOpen((v) => !v);
             }}
-            title="Szenen verwalten und wechseln"
+            title={isGm ? 'Szenen verwalten und wechseln, Ortspläne' : 'Ortspläne laden und speichern'}
           >
-            Szenen
+            {isGm ? 'Szenen' : 'Ortspläne'}
           </button>
         )}
         {isGm && (
@@ -2609,7 +2610,9 @@ function MapCanvas({
           Raue Kanten
         </button>
       </div>
-      {isGm && scenesOpen && !pickerOpen && <ScenePicker activeId={board.id} onClose={() => setScenesOpen(false)} />}
+      {(isGm || board.permPlans === 'all') && scenesOpen && !pickerOpen && (
+        <ScenePicker board={board} isGm={isGm} onClose={() => setScenesOpen(false)} />
+      )}
       {isGm && settingsOpen && <BoardSettingsPopover board={board} onClose={() => setSettingsOpen(false)} />}
       <InitiativeStrip
         entries={boardInitiative}
@@ -4675,14 +4678,16 @@ const GRID_SIZE_MAX = 1000;
 // Flyout wie TilePicker/MeasureKindPicker (siehe TODO.md, "flyouts over inline
 // button sprawl"). Wechseln gilt sofort für den ganzen Raum, deshalb ist die
 // aktive Szene hervorgehoben und ein Klick darauf ein No-op.
-function ScenePicker({ activeId, onClose }: { activeId: number; onClose: () => void }) {
+function ScenePicker({ board, isGm, onClose }: { board: BoardSettings; isGm: boolean; onClose: () => void }) {
+  const activeId = board.id;
   const { boardScenes, listScenes, createScene, renameScene, deleteScene, switchScene } = useDicePanel();
   const [newName, setNewName] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
   const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
   useEffect(() => {
-    listScenes();
+    // Players only get the place plan section (table right "Ortspläne"); the scene list is GM-only on the server too.
+    if (isGm) listScenes();
     // listScenes ist stabil (useCallback über sendMsg) — nur beim Öffnen laden.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -4697,82 +4702,87 @@ function ScenePicker({ activeId, onClose }: { activeId: number; onClose: () => v
   return (
     <div className="vtt-tile-picker vtt-scene-picker">
       <div className="vtt-token-editor-head">
-        <strong>Szenen</strong>
+        <strong>{isGm ? 'Szenen' : 'Ortspläne'}</strong>
         <button className="small" onClick={onClose} title="Schließen" aria-label="Schließen">
           ✕
         </button>
       </div>
-      <ul className="vtt-scene-list">
-        {boardScenes.map((sc) => (
-          <li key={sc.id} className={sc.id === activeId ? 'active' : ''}>
-            {editingId === sc.id ? (
-              <input
-                autoFocus
-                value={editName}
-                maxLength={60}
-                onChange={(e) => setEditName(e.target.value)}
-                onBlur={commitRename}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') commitRename();
-                  if (e.key === 'Escape') setEditingId(null);
-                }}
-              />
-            ) : (
-              <button
-                className="vtt-scene-name"
-                disabled={sc.id === activeId}
-                onClick={() => switchScene(sc.id)}
-                title={sc.id === activeId ? 'Aktuelle Szene' : 'Zu dieser Szene wechseln (für alle am Tisch)'}
-              >
-                <span>{sc.name}</span>
-                <span className="muted">
-                  {sc.cols} × {sc.rows}
-                </span>
-              </button>
-            )}
-            <button
-              className="small"
-              onClick={() => {
-                setEditingId(sc.id);
-                setEditName(sc.name);
+      {isGm && (
+        <>
+          <ul className="vtt-scene-list">
+            {boardScenes.map((sc) => (
+              <li key={sc.id} className={sc.id === activeId ? 'active' : ''}>
+                {editingId === sc.id ? (
+                  <input
+                    autoFocus
+                    value={editName}
+                    maxLength={60}
+                    onChange={(e) => setEditName(e.target.value)}
+                    onBlur={commitRename}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitRename();
+                      if (e.key === 'Escape') setEditingId(null);
+                    }}
+                  />
+                ) : (
+                  <button
+                    className="vtt-scene-name"
+                    disabled={sc.id === activeId}
+                    onClick={() => switchScene(sc.id)}
+                    title={sc.id === activeId ? 'Aktuelle Szene' : 'Zu dieser Szene wechseln (für alle am Tisch)'}
+                  >
+                    <span>{sc.name}</span>
+                    <span className="muted">
+                      {sc.cols} × {sc.rows}
+                    </span>
+                  </button>
+                )}
+                <button
+                  className="small"
+                  onClick={() => {
+                    setEditingId(sc.id);
+                    setEditName(sc.name);
+                  }}
+                  title="Umbenennen"
+                  aria-label="Umbenennen"
+                >
+                  ✎
+                </button>
+                <button
+                  className={`small${armedDeleteId === sc.id ? ' danger' : ''}`}
+                  disabled={boardScenes.length <= 1}
+                  onClick={() => {
+                    if (armedDeleteId === sc.id) {
+                      deleteScene(sc.id);
+                      setArmedDeleteId(null);
+                    } else setArmedDeleteId(sc.id);
+                  }}
+                  onBlur={() => setArmedDeleteId(null)}
+                  title={boardScenes.length <= 1 ? 'Die letzte Szene kann nicht gelöscht werden' : armedDeleteId === sc.id ? 'Nochmal klicken zum endgültigen Löschen' : 'Szene löschen'}
+                  aria-label="Löschen"
+                >
+                  {armedDeleteId === sc.id ? 'Sicher?' : '🗑'}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="vtt-tile-picker-row">
+            <input
+              value={newName}
+              maxLength={60}
+              placeholder="Name der neuen Szene"
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') submitNew();
               }}
-              title="Umbenennen"
-              aria-label="Umbenennen"
-            >
-              ✎
+            />
+            <button className="small" onClick={submitNew} title="Leere Szene anlegen und sofort dorthin wechseln">
+              + Neue Szene
             </button>
-            <button
-              className={`small${armedDeleteId === sc.id ? ' danger' : ''}`}
-              disabled={boardScenes.length <= 1}
-              onClick={() => {
-                if (armedDeleteId === sc.id) {
-                  deleteScene(sc.id);
-                  setArmedDeleteId(null);
-                } else setArmedDeleteId(sc.id);
-              }}
-              onBlur={() => setArmedDeleteId(null)}
-              title={boardScenes.length <= 1 ? 'Die letzte Szene kann nicht gelöscht werden' : armedDeleteId === sc.id ? 'Nochmal klicken zum endgültigen Löschen' : 'Szene löschen'}
-              aria-label="Löschen"
-            >
-              {armedDeleteId === sc.id ? 'Sicher?' : '🗑'}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="vtt-tile-picker-row">
-        <input
-          value={newName}
-          maxLength={60}
-          placeholder="Name der neuen Szene"
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') submitNew();
-          }}
-        />
-        <button className="small" onClick={submitNew} title="Leere Szene anlegen und sofort dorthin wechseln">
-          + Neue Szene
-        </button>
-      </div>
+          </div>
+        </>
+      )}
+      {(isGm || board.permPlans === 'all') && <VttOrtsplaene board={board} isGm={isGm} />}
     </div>
   );
 }
@@ -4802,6 +4812,7 @@ function BoardSettingsPopover({ board, onClose }: { board: BoardSettings; onClos
     { key: 'permTiles', label: 'Kacheln bemalen' },
     { key: 'permLabels', label: 'Beschriftungen' },
     { key: 'permImages', label: 'Bilder' },
+    { key: 'permPlans', label: 'Ortspläne' },
   ];
   return (
     <div className="vtt-settings-pop">

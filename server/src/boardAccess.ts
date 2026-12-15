@@ -42,6 +42,10 @@ export function canMoveToken(board: BoardRow, viewer: BoardViewer, groupId: numb
 export function canEditImages(board: BoardRow, viewer: BoardViewer, groupId: number): boolean {
   return checkPerm(board.permImages, viewer, groupId);
 }
+/** Table right "Ortspläne" (world map phase 2): load place plans as scenes, save scenes into plans. */
+export function canUsePlans(board: BoardRow, viewer: BoardViewer, groupId: number): boolean {
+  return checkPerm(board.permPlans, viewer, groupId);
+}
 export function canEditFog(viewer: BoardViewer): boolean {
   return viewer.isGm;
 }

@@ -17,8 +17,8 @@
 import { decodeCellSet, encodeCellSet, nebelFuerImport, planNachSpeichern } from 'shared';
 import type { PlanBeschriftung, PlanBild, PlanDaten, SzenenEbene } from 'shared';
 import { assetsDb } from '../assets/db.js';
-import { ladeAsset, legeAssetAn, loescheAsset } from '../assets/store.js';
-import { bumpRev, createScene, getBoardById, loadImages, loadOverlays } from '../board.js';
+import { einzelAsset, ladeAsset, legeAssetAn, loescheAsset } from '../assets/store.js';
+import { bumpRev, createImage, createScene, getBoardById, loadImages, loadOverlays, updateBoardSettings } from '../board.js';
 import type { BoardRow } from '../board.js';
 import { db } from '../db.js';
 
@@ -306,4 +306,55 @@ export function szeneNeuLaden(boardId: number, wer: Uploader): BoardRow {
   if (!plan) throw new PlanFehler('Der Ortsplan ist noch leer.');
   schreibePlanInSzene(board, plan, mapId, false, wer);
   return getBoardById(boardId)!;
+}
+
+/** Largest side, in fields, up to which a picture map comes to the table at its true scale. */
+const BILD_MAX_FELDER = 200;
+/** Width in fields of a picture map without a usable scale. */
+const BILD_STANDARD_FELDER = 40;
+
+/**
+ * A new scene of `groupId` with a picture map as its background image. At its
+ * true scale (1 field = 1 m) when the map has one and it fits; otherwise
+ * fitted to a 40-field-wide grid. Not linked: a picture map is no plan, so
+ * there is nothing to sync. Does NOT switch the table to it.
+ */
+export function szeneAusKartenbild(mapId: number, groupId: number, name: string, wer: Uploader): BoardRow {
+  const karte = db.prepare("SELECT breite, hoehe, km_pro_px, kachel_version, art FROM maps WHERE id = ? AND geloescht_at IS NULL").get(mapId) as
+    | { breite: number; hoehe: number; km_pro_px: number | null; kachel_version: number; art: string }
+    | undefined;
+  if (!karte || karte.art !== 'bild') throw new PlanFehler('Das ist keine Bildkarte.');
+  const original = karte.kachel_version > 0 ? einzelAsset('map', mapId, 'original') : null;
+  if (!original || karte.breite <= 0 || karte.hoehe <= 0) throw new PlanFehler('Diese Karte hat noch kein Bild.');
+
+  const meterProPx = karte.km_pro_px ? karte.km_pro_px * 1000 : 0;
+  let w = karte.breite * meterProPx;
+  let h = karte.hoehe * meterProPx;
+  if (!(w >= 1 && h >= 1 && w <= BILD_MAX_FELDER && h <= BILD_MAX_FELDER)) {
+    w = BILD_STANDARD_FELDER;
+    h = (BILD_STANDARD_FELDER * karte.hoehe) / karte.breite;
+  }
+  const cols = Math.max(1, Math.ceil(w - 1e-9));
+  const rows = Math.max(1, Math.ceil(h - 1e-9));
+
+  const board = createScene(groupId, name);
+  updateBoardSettings(board.id, { cols, rows });
+  const titel =
+    (assetsDb()?.prepare("SELECT titel FROM assets WHERE owner_type = 'map' AND owner_id = ? AND rolle = 'original'").get(mapId) as
+      | { titel: string }
+      | undefined)?.titel || 'Karte';
+  const slug = legeAssetAn({
+    ownerType: 'board',
+    ownerId: board.id,
+    titel,
+    mime: original.mime,
+    data: original.data,
+    breite: karte.breite,
+    hoehe: karte.hoehe,
+    uploaderUserId: wer.id,
+    uploaderName: wer.name,
+  });
+  if (!slug) throw new PlanFehler('Das Bild konnte nicht kopiert werden.');
+  createImage(board.id, { assetSlug: slug, modus: 'hintergrund', x: 0, y: 0, w, h, rotation: 0, opacity: 1 });
+  return getBoardById(board.id)!;
 }

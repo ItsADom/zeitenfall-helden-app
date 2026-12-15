@@ -119,7 +119,7 @@ function ortAntwort(mapId: number, ortId: number, b: KartenBetrachter) {
 const festeGruppen = () => kartenGruppenFuer({ id: 0, isGm: true }).map((g) => g.id);
 
 /** Groups that see this map now; taken before a change, for karteGeaendert. */
-function gruppenVorher(mapId: number): Set<number> {
+export function gruppenVorher(mapId: number): Set<number> {
   return gruppenMitKarte(mapId, ladeKartenBaum(), festeGruppen());
 }
 
@@ -130,7 +130,7 @@ function gruppenVorher(mapId: number): Set<number> {
  * that saw it before or see it now) get a ping there, and subscribers who
  * lost it are dropped.
  */
-function karteGeaendert(mapId: number, vorher: Set<number> = new Set()): void {
+export function karteGeaendert(mapId: number, vorher: Set<number> = new Set()): void {
   meldeKartenAenderung(mapId, 'alle');
   const karte = db.prepare('SELECT ort_id FROM maps WHERE id = ?').get(mapId) as { ort_id: number | null } | undefined;
   if (karte?.ort_id == null) return;

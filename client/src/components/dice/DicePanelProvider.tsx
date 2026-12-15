@@ -397,7 +397,7 @@ interface DicePanelCtxValue {
   /** Absolute values, not deltas — same idiom as setInitiativeBasis. Character tokens: owner/GM-only server-side, and a token with `wounds: null` never reaches anyone else in the first place. Marker tokens: public wounds, ordinary token-edit rights. */
   setTokenWounds: (tokenId: number, small: number, big: number) => void;
   updateBoardSettings: (
-    patch: Partial<Pick<BoardSettings, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'cols' | 'rows'>>,
+    patch: Partial<Pick<BoardSettings, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'permPlans' | 'cols' | 'rows'>>,
   ) => void;
   /** value '' erases that cell. Sent once per stroke/fill, same "render locally, sync on release" shape as a token drag. */
   paintTiles: (cells: Record<string, string>) => void;
@@ -1615,7 +1615,7 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
 
   const updateBoardSettingsAction = useCallback(
     (
-      patch: Partial<Pick<BoardSettings, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'cols' | 'rows'>>,
+      patch: Partial<Pick<BoardSettings, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'permPlans' | 'cols' | 'rows'>>,
     ) => {
       sendMsg({ type: 'board.settings.update', reqId: crypto.randomUUID(), patch });
     },

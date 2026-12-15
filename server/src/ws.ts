@@ -315,6 +315,8 @@ function toWireBoard(row: BoardRow): BoardSettings {
     permTokens: row.permTokens as 'gm' | 'all',
     permImages: row.permImages as 'gm' | 'all',
     permMove: row.permMove as 'gm' | 'all',
+    permPlans: row.permPlans as 'gm' | 'all',
+    planMapId: row.planMapId,
     round: row.round,
     turnIndex: row.turnIndex,
     rev: row.rev,
@@ -330,7 +332,7 @@ function sceneSummaries(groupId: number): BoardSceneSummary[] {
  * viewer exactly like the REST snapshot (fog, hidden tokens/images, wounds),
  * plus that viewer's OWN round trackers of this scene.
  */
-function broadcastScene(groupId: number): void {
+export function broadcastScene(groupId: number): void {
   const full = loadBoardSnapshot(groupId);
   const fog = [...fogSet(full.board)];
   broadcastBuilt(groupId, (viewer) => {
@@ -538,6 +540,11 @@ function broadcastUngefiltert(groupId: number, msg: ServerToClientMessage): void
   const room = rooms.get(groupId);
   if (!room) return;
   for (const ws of room) send(ws, msg);
+}
+
+/** The active scene's settings to the room (e.g. its place plan link changed over REST). */
+export function broadcastBoardSettings(groupId: number): void {
+  broadcastUngefiltert(groupId, { type: 'board.settings.updated', board: toWireBoard(getOrCreateBoard(groupId)) });
 }
 
 /**
@@ -1976,6 +1983,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       if (isPerm(p.permTokens)) patch.permTokens = p.permTokens;
       if (isPerm(p.permImages)) patch.permImages = p.permImages;
       if (isPerm(p.permMove)) patch.permMove = p.permMove;
+      if (isPerm(p.permPlans)) patch.permPlans = p.permPlans;
       if (isGridSize(p.cols)) patch.cols = p.cols;
       if (isGridSize(p.rows)) patch.rows = p.rows;
       const updated = updateBoardSettings(board.id, patch);

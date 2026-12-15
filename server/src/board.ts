@@ -48,6 +48,10 @@ export interface BoardRow {
   permTokens: string;
   permImages: string;
   permMove: string;
+  /** Table right "Ortspläne" (world map phase 2): import and save place plans. */
+  permPlans: string;
+  /** The place plan this scene was loaded from or saved into; null = not linked. */
+  planMapId: number | null;
   round: number;
   turnIndex: number;
   rev: number;
@@ -56,7 +60,7 @@ export interface BoardRow {
 
 const BOARD_COLS = `id, group_id AS groupId, name, cols, rows, tiles_json AS tilesJson, highlights_json AS highlightsJson, fog_json AS fogJson,
   seed, perm_tiles AS permTiles, perm_labels AS permLabels, perm_tokens AS permTokens,
-  perm_images AS permImages, perm_move AS permMove, round, turn_index AS turnIndex, rev, updated_at AS updatedAt`;
+  perm_images AS permImages, perm_move AS permMove, perm_plans AS permPlans, plan_map_id AS planMapId, round, turn_index AS turnIndex, rev, updated_at AS updatedAt`;
 
 /**
  * The room's CURRENT scene: whichever board groups.active_board_id points at.
@@ -541,7 +545,7 @@ export function setFog(boardId: number, delta: Record<string, boolean>): SetFogR
 }
 
 export type BoardSettingsPatch = Partial<
-  Pick<BoardRow, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'cols' | 'rows'>
+  Pick<BoardRow, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'permPlans' | 'cols' | 'rows'>
 >;
 
 export function updateBoardSettings(boardId: number, patch: BoardSettingsPatch): BoardRow {
@@ -552,12 +556,13 @@ export function updateBoardSettings(boardId: number, patch: BoardSettingsPatch):
     permTokens: patch.permTokens ?? (current.perm_tokens as string),
     permImages: patch.permImages ?? (current.perm_images as string),
     permMove: patch.permMove ?? (current.perm_move as string),
+    permPlans: patch.permPlans ?? (current.perm_plans as string),
     cols: patch.cols ?? (current.cols as number),
     rows: patch.rows ?? (current.rows as number),
   };
   db.prepare(
-    'UPDATE boards SET perm_tiles = ?, perm_labels = ?, perm_tokens = ?, perm_images = ?, perm_move = ?, cols = ?, rows = ? WHERE id = ?',
-  ).run(next.permTiles, next.permLabels, next.permTokens, next.permImages, next.permMove, next.cols, next.rows, boardId);
+    'UPDATE boards SET perm_tiles = ?, perm_labels = ?, perm_tokens = ?, perm_images = ?, perm_move = ?, perm_plans = ?, cols = ?, rows = ? WHERE id = ?',
+  ).run(next.permTiles, next.permLabels, next.permTokens, next.permImages, next.permMove, next.permPlans, next.cols, next.rows, boardId);
   bumpRev(boardId);
   return getBoardById(boardId)!;
 }

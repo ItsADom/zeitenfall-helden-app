@@ -20,6 +20,7 @@ import type { SessionUser } from './auth.js';
 import { createAttemptLimiter, clientIp } from './rateLimit.js';
 import { wikiApi } from './wiki/router.js';
 import { weltkarteApi } from './weltkarte/router.js';
+import { tischApi } from './weltkarte/tisch.js';
 import { assetsFuer, ladeAsset, legeAssetAn, loescheAsset, loescheAssetsFuer, setzeAssetTitel } from './assets/store.js';
 import { bildMasse } from './assets/masse.js';
 import {
@@ -171,6 +172,7 @@ api.use(instanceGate);
 // — statt diese Datei weiter wachsen zu lassen.
 api.use('/wiki', wikiApi);
 // Weltkarte: gleiches Muster, eigener Zugriffscheck (server/src/weltkarte/).
+api.use('/weltkarte/tisch', tischApi);
 api.use('/weltkarte', weltkarteApi);
 
 // Hinter einem HTTPS-Reverse-Proxy SECURE_COOKIES=1 setzen, damit das
