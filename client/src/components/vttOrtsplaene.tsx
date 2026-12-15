@@ -251,11 +251,11 @@ export function VttOrtsplaene({ board, isGm }: { board: BoardSettings; isGm: boo
           )}
           {modus === 'speichern' && (
             <p className="muted vtt-ortsplan-meldung">
-              Ein neuer Ort entsteht auf der{' '}
+              Ein Ortsplan gehört immer zu einem Ort. Fehlt der Ort noch, muss er zuerst auf der{' '}
               <Link to="/karte" target="_blank" rel="noopener">
                 Weltkarte
-              </Link>
-              ; zurück hier erscheint er in der Liste.
+              </Link>{' '}
+              gesetzt werden; danach erscheint er hier in der Liste.
             </p>
           )}
           {ladeFehler && <p className="vtt-ortsplan-meldung fehler">{ladeFehler}</p>}
