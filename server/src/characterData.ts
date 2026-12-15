@@ -2632,17 +2632,28 @@ export interface AbilityLists {
   kategorie: string[];
 }
 
+// Auto-complete suggestions for the freeform Element/Kategorie fields (and the
+// element picker of item bonuses): every value the character's entries use,
+// plus whatever is still stored in char_ability_lists from the time these
+// lists were managed by hand — kept as suggestions so nothing a player once
+// typed there disappears, but no longer edited anywhere.
 export function loadAbilityLists(sheetId: number): AbilityLists {
   const charId = dataOwner(sheetId, 'faehigkeiten');
   const rows = db
     .prepare('SELECT kind, name FROM char_ability_lists WHERE character_id = ? ORDER BY kind, pos, id')
     .all(charId) as { kind: string; name: string }[];
-  const out: AbilityLists = { element: [], kategorie: [] };
+  const element = new Set<string>();
+  const kategorie = new Set<string>();
   for (const r of rows) {
-    if (r.kind === 'element') out.element.push(r.name);
-    else if (r.kind === 'kategorie') out.kategorie.push(r.name);
+    if (r.kind === 'element') element.add(r.name);
+    else if (r.kind === 'kategorie') kategorie.add(r.name);
   }
-  return out;
+  for (const a of loadAbilities(sheetId)) {
+    if (a.element.trim()) element.add(a.element.trim());
+    for (const k of a.kategorien) if (k.trim()) kategorie.add(k.trim());
+  }
+  const sorted = (set: Set<string>) => [...set].filter(Boolean).sort((a, b) => a.localeCompare(b, 'de'));
+  return { element: sorted(element), kategorie: sorted(kategorie) };
 }
 
 // Eine der beiden Listen (element/kategorie) verwalten, MIT Kaskade auf die

@@ -139,6 +139,13 @@ export function AbilityTable({
   const canReorder = canEdit && !filtering && sort === '' && by === 'none';
   const cols = (magisch ? 7 : 6) + (canEdit ? 1 : 0);
   const editing = dlg?.uid ? data.abilities.find((a) => a.uid === dlg.uid) : undefined;
+  // Element and Kategorie are free text; suggestions = what the server sent
+  // (stored + in use at load time) plus whatever was typed since, over BOTH
+  // tabs, so a value entered a moment ago is offered for the next entry.
+  const suggest = (base: string[], used: string[]) =>
+    [...new Set([...base, ...used].map((v) => v.trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'de'));
+  const elementVorschlaege = suggest(data.abilityLists.element, data.abilities.map((a) => a.element));
+  const kategorieVorschlaege = suggest(data.abilityLists.kategorie, data.abilities.flatMap((a) => a.kategorien));
   const label = magisch ? 'Zauber' : 'Fähigkeit';
 
   const rowProps = (a: Ability, pinned?: boolean) => ({
@@ -320,8 +327,8 @@ export function AbilityTable({
         ability={editing}
         magisch={magisch}
         abilities={data.abilities}
-        elements={data.abilityLists.element}
-        kategorien={data.abilityLists.kategorie}
+        elements={elementVorschlaege}
+        kategorien={kategorieVorschlaege}
         onSave={(p) => dlg?.uid && patch(dlg.uid, p)}
         onAdd={addNew}
         onDelete={() => dlg?.uid && remove(dlg.uid)}
