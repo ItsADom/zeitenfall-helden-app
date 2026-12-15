@@ -158,8 +158,17 @@ export function isForm(characterId: number): boolean {
   return !!db.prepare('SELECT 1 FROM character_forms WHERE character_id = ?').get(characterId);
 }
 
-/** SQL-Fragment: schließt Form-Zeilen aus einer Charakter-Liste aus. `col` ist die id-Spalte. */
-export const NOT_A_FORM = (col = 'id') => `${col} NOT IN (SELECT character_id FROM character_forms)`;
+/**
+ * SQL fragment: drops every row that is not a standalone character — forms
+ * (character_forms) and companions (character_companions) — from a character
+ * list. `col` is the id column. Companions are shown under their owner instead.
+ */
+export const NOT_A_SUB_SHEET = (col = 'id') =>
+  `${col} NOT IN (SELECT character_id FROM character_forms) AND ${col} NOT IN (SELECT companion_id FROM character_companions)`;
+
+export function isCompanion(characterId: number): boolean {
+  return !!db.prepare('SELECT 1 FROM character_companions WHERE companion_id = ?').get(characterId);
+}
 
 // Schicksalspunkte gehören zum Charakter, stehen aber in char_meta (Bogen-Zeile).
 // Eine weitere Form liest sie aus der Grundform und schreibt sie nie selbst.
@@ -575,6 +584,20 @@ export function instantiateStandardSections(charId: number): void {
     seedItemCategories(charId);
   });
   tx();
+}
+
+// The animal/familiar companion template's extra table: „Unarten" (bad habits)
+// at the end of the Vorteile & Nachteile tab. Only called right after
+// instantiateStandardSections on a fresh companion, so the tab exists.
+export function addUnartenSection(charId: number): void {
+  const tab = db.prepare('SELECT id FROM char_tabs WHERE character_id = ? AND name = ?').get(charId, VORTEILE_TAB) as
+    | { id: number }
+    | undefined;
+  if (!tab) return;
+  createDynSection(charId, tab.id, 'Unarten', 'table', [
+    { key: 'name', label: 'Unart', type: 'text' },
+    { key: 'beschreibung', label: 'Beschreibung', type: 'text', width: 360 },
+  ]);
 }
 
 // Leere Standard-Tabs für einen weiteren Bogen (character_forms). Anders als
@@ -2944,7 +2967,7 @@ function removeTab(charId: number, tabId: number): void {
 // on a form is a copy of the base's, which this pass already handles.
 export function zauberAltReiterNachziehen(): void {
   const tabs = db
-    .prepare(`SELECT id, character_id AS charId FROM char_tabs WHERE name = ? AND ${NOT_A_FORM('character_id')}`)
+    .prepare(`SELECT id, character_id AS charId FROM char_tabs WHERE name = ? AND ${NOT_A_SUB_SHEET('character_id')}`)
     .all(ZAUBER_IMPORT_TAB) as { id: number; charId: number }[];
   for (const t of tabs) {
     const rows = (

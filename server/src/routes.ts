@@ -50,6 +50,17 @@ import {
   resolveSheet,
   setActiveSheet,
 } from './sheets.js';
+import {
+  companionGroupOf,
+  companionOf,
+  createCompanion,
+  deleteCompanion,
+  handCompanionsToGm,
+  listCompanions,
+  listOrphanCompanions,
+  setCompanionOwner,
+  syncCompanionUsers,
+} from './companions.js';
 import { isSheetDomain } from 'shared';
 import { canEditImages as canEditBoardImages } from './boardAccess.js';
 import { createImage as createBoardImage, getBoard, getImageByAssetSlug, getOrCreateBoard, updateImage as updateBoardImage, listBoardsForGroup, loadBoardSnapshot, loadRoundTrackers, redactSnapshotForViewer } from './board.js';
@@ -68,7 +79,7 @@ import {
   tagCatalogList,
   deletePortrait,
   savePortraitOriginal,
-  NOT_A_FORM,
+  NOT_A_SUB_SHEET,
   activeSheetId,
   displayName,
   identityOf,
@@ -237,7 +248,9 @@ function characterAccess(user: { id: number; isGm: boolean; isAdmin?: boolean },
   if (user.isGm || char.owner_user_id === user.id) return 'edit';
   if (user.isAdmin) return 'inspect';
   // Gruppenlose Charaktere (group_id NULL) sind für Nicht-Besitzer unsichtbar.
-  if (char.group_id != null && isGroupMember(user.id, char.group_id)) return 'summary';
+  // A companion keeps group_id NULL (no roster lists it); it plays in its owner's group.
+  const groupId = char.group_id ?? companionGroupOf(char.id);
+  if (groupId != null && isGroupMember(user.id, groupId)) return 'summary';
   return null;
 }
 
@@ -557,9 +570,9 @@ api.get('/overview', requireAuth, (req, res) => {
   // anderer Spieler umkonfigurieren kann.
   const allScope = user.isGm && req.query.mine !== '1';
   const characters = allScope
-    ? (db.prepare(`SELECT * FROM characters WHERE ${NOT_A_FORM()} ORDER BY name`).all() as { id: number; name: string }[])
+    ? (db.prepare(`SELECT * FROM characters WHERE ${NOT_A_SUB_SHEET()} ORDER BY name`).all() as { id: number; name: string }[])
     : (db
-        .prepare(`SELECT * FROM characters WHERE owner_user_id = ? AND ${NOT_A_FORM()} ORDER BY name`)
+        .prepare(`SELECT * FROM characters WHERE owner_user_id = ? AND ${NOT_A_SUB_SHEET()} ORDER BY name`)
         .all(user.id) as { id: number; name: string }[]);
   // is_temp = 0 für den GM-Rundumblick: diese Übersicht ist die feste
   // Gruppenverwaltung — Event-Gruppen haben ihre eigene Verwaltung
@@ -583,7 +596,9 @@ api.get('/overview', requireAuth, (req, res) => {
           .all(user.id, user.id)
   ) as { id: number; name: string; isTemp: number }[];
   res.json({
-    characters: characters.map((c) => ({ ...c, displayName: displayName(c.name, c.id) })),
+    characters: characters.map((c) => ({ ...c, displayName: displayName(c.name, c.id), companions: listCompanions(c.id) })),
+    // Begleiter, deren Besitzer gelöscht wurde: nur die Spielleitung sieht und vergibt sie neu.
+    ...(allScope ? { orphanCompanions: listOrphanCompanions() } : {}),
     groups: groups.map((g) => ({ ...g, isTemp: !!g.isTemp })),
   });
 });
@@ -1287,6 +1302,8 @@ api.get('/characters/:id', requireAuth, (req, res) => {
     // Mehrere Bögen: name bleibt der Name der Identität, displayName trägt den Form-Zusatz.
     displayName: displayName(char.name, char.id),
     activeSheetId: activeSheetId(char.id),
+    // Set only on a companion's sheet (Begleiter of another character).
+    companion: companionOf(char.id),
   };
   if (!access) {
     res.json({ character: info, access: null, viewAs });
@@ -1314,6 +1331,7 @@ api.get('/characters/:id', requireAuth, (req, res) => {
       sheets: listSheets(char.id),
       // Für den „Form anlegen"-Dialog: die selbst angelegten Reiter der Grundform.
       baseTabs: baseTabList(char.id),
+      companions: listCompanions(char.id),
     },
     access,
     data: loadFullCharacter(viewedSheetId, viewer.isGm),
@@ -2023,6 +2041,10 @@ function pushActiveSheetChange(char: CharRow): void {
 api.post('/characters/:id/forms', requireAuth, (req, res) => {
   const char = ownerChar(req, res);
   if (!char) return;
+  if (companionOf(char.id)) {
+    res.status(400).json({ error: 'Begleiter haben keine weiteren Formen' });
+    return;
+  }
   const { label, mode, plan } = (req.body ?? {}) as { label?: unknown; mode?: unknown; plan?: unknown };
   const result = createForm(char.id, label, mode === 'blank' ? 'blank' : 'copy', plan);
   if (!result.ok) {
@@ -2109,6 +2131,37 @@ api.delete('/characters/:id/forms/:formId', requireAuth, (req, res) => {
   }
   pushActiveSheetChange(char);
   res.json({ sheets: listSheets(char.id), displayName: displayName(char.name, char.id) });
+});
+
+// --- Begleiter (docs/concepts/companions.md) ---
+// Anlegen darf, wer den Charakter bearbeiten darf (Besitzer oder Spielleitung).
+// Besitzerwechsel und Löschen sind Sache der Spielleitung, wie bei Charakteren.
+api.post('/characters/:id/companions', requireAuth, (req, res) => {
+  const char = getChar(Number(req.params.id));
+  if (!char || characterAccess(req.user!, char) !== 'edit') {
+    res.status(404).json({ error: 'Charakter nicht gefunden' });
+    return;
+  }
+  const { name, template } = (req.body ?? {}) as { name?: unknown; template?: unknown };
+  const result = createCompanion(char.id, name, template);
+  if (!result.ok) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  res.json({ id: result.id, companions: listCompanions(char.id) });
+});
+
+api.put('/characters/:id/companion-owner', requireAuth, requireGm, (req, res) => {
+  const ownerId = Number((req.body ?? {}).ownerId);
+  if (!Number.isInteger(ownerId) || !setCompanionOwner(Number(req.params.id), ownerId)) {
+    res.status(400).json({ error: 'Besitzer kann nicht gesetzt werden' });
+    return;
+  }
+  res.json({ companion: companionOf(Number(req.params.id)) });
+});
+
+api.get('/companions/orphans', requireAuth, requireGm, (_req, res) => {
+  res.json(listOrphanCompanions());
 });
 
 // --- Porträt (Bild-Blob) ---
@@ -2526,11 +2579,21 @@ api.put('/characters/:id', requireAuth, requireGmOrAdmin, (req, res) => {
   db.prepare(
     `UPDATE characters SET name = ?, owner_user_id = ?, group_id = ?${clearRequest ? ', requested_group_id = NULL, requested_at = NULL' : ''} WHERE id = ?`,
   ).run(name ?? char.name, ownerUserId ?? char.owner_user_id, nextGroup, char.id);
+  syncCompanionUsers(char.id);
   res.json({ ok: true });
 });
 
 api.delete('/characters/:id', requireAuth, requireGmOrAdmin, (req, res) => {
   const id = Number(req.params.id);
+  if (deleteCompanion(id)) {
+    res.json({ ok: true });
+    return;
+  }
+  // Begleiter verschwinden nicht mit ihrem Besitzer: sie gehen an die Spielleitung.
+  const gm = req.user!.isGm
+    ? req.user!.id
+    : ((db.prepare('SELECT id FROM users WHERE is_gm = 1 ORDER BY id LIMIT 1').get() as { id: number } | undefined)?.id ?? req.user!.id);
+  handCompanionsToGm(id, gm);
   // Weitere Formen sind eigene characters-Zeilen und hängen nicht per Kaskade an
   // der Grundform; sie müssen mit, bevor die Grundform fällt.
   deleteAllForms(id);
@@ -2659,7 +2722,7 @@ api.delete('/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
     res.status(400).json({ error: 'Der letzte Admin kann nicht gelöscht werden' });
     return;
   }
-  const owned = db.prepare(`SELECT COUNT(*) AS n FROM characters WHERE owner_user_id = ? AND ${NOT_A_FORM()}`).get(id) as { n: number };
+  const owned = db.prepare(`SELECT COUNT(*) AS n FROM characters WHERE owner_user_id = ? AND ${NOT_A_SUB_SHEET()}`).get(id) as { n: number };
   if (owned.n > 0) {
     res.status(400).json({ error: 'Benutzer besitzt noch Charaktere' });
     return;
@@ -3138,7 +3201,7 @@ api.post('/admin/requests/:id/reject', requireAuth, requireGmOrAdmin, (req, res)
 // Bewusst getrennt von /overview (das die persönliche Charakter-Startseite
 // bedient), damit ein reiner Admin dort weiter nur seine eigenen sieht.
 api.get('/admin/characters', requireAuth, requireGmOrAdmin, (_req, res) => {
-  res.json(db.prepare(`SELECT id, name, owner_user_id, group_id FROM characters WHERE ${NOT_A_FORM()} ORDER BY name`).all());
+  res.json(db.prepare(`SELECT id, name, owner_user_id, group_id FROM characters WHERE ${NOT_A_SUB_SHEET()} ORDER BY name`).all());
 });
 
 api.post('/admin/characters', requireAuth, requireGmOrAdmin, (req, res) => {

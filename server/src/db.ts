@@ -1078,6 +1078,25 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_character_forms_base ON character_forms(base_character_id, position);
 `);
+// Companions (Begleiter: animals, familiars, squires; docs/concepts/companions.md).
+// Like a form, a companion is its own characters row with a full sheet, marked
+// here so every list can drop it with one filter (NOT_A_SUB_SHEET in
+// characterData.ts). Unlike a form it is its own identity, present at the same
+// time as its owner. Its characters.group_id stays NULL, exactly like a form's,
+// so no group member list ever picks it up; the group it plays in is its
+// owner's. owner_id NULL = handed to the GM (owner deleted); group_id then
+// remembers the owner's group for the GM. rolls_by: who rolls for it ('gm' |
+// 'player'), only the GM changes it.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS character_companions (
+    companion_id INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+    owner_id INTEGER REFERENCES characters(id) ON DELETE SET NULL,
+    group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
+    rolls_by TEXT NOT NULL DEFAULT 'gm',
+    position INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_character_companions_owner ON character_companions(owner_id, position);
+`);
 // Phase 2: welche Teile eines Bogens eine Form mit der Grundform teilt. Kein Eintrag
 // = eigene Zeilen (so verhalten sich alle Formen aus Phase 1 unverändert). Gibt es
 // einen Eintrag 'own', zeigt er nur, dass die Form dieses Teil ursprünglich verknüpft
@@ -1786,8 +1805,10 @@ if (hasTable('sec_techniken')) {
     const missing = db
       .prepare(
         // Weitere Formen (character_forms) haben keine eigenen Beutel: Geld gehört zum Charakter.
+        // Begleiter (character_companions) haben gar kein Geld.
         `SELECT c.id FROM characters c
          WHERE c.id NOT IN (SELECT character_id FROM character_forms)
+           AND c.id NOT IN (SELECT companion_id FROM character_companions)
            AND NOT EXISTS (SELECT 1 FROM char_pouches p WHERE p.owner_type = 'character' AND p.owner_id = c.id AND p.is_bank = 1)`,
       )
       .all() as { id: number }[];
