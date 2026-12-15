@@ -6,6 +6,7 @@ import { wikiSlug } from '@shared/wikiSlug';
 import { apiGet, apiPut } from '../api';
 import { useAuth } from '../App';
 import CharacterSidebar from '../components/CharacterSidebar';
+import { CompanionOwnerLine, SidebarCompanions } from '../components/Companions';
 import { LinkedBanner, SheetSwitcher, sheetLabel } from '../components/SheetSwitcher';
 import type { LinkedHint } from '../components/SheetSwitcher';
 import { tabKeyDomain } from '@shared/sheetDomains';
@@ -345,7 +346,7 @@ export default function CharacterPage() {
   };
 
   return (
-    <CharCtx.Provider value={{ charId, sheetId, groupId: info?.groupId ?? null, data, stats, catalogs, update, rollCtx, requestCtx }}>
+    <CharCtx.Provider value={{ charId, sheetId, groupId: info?.groupId ?? null, isCompanion: !!info?.companion, data, stats, catalogs, update, rollCtx, requestCtx }}>
       <TableLayoutProvider widths={data.tableWidths ?? {}} save={saveTableWidths}>
       <DisplayModeProvider mode={inspecting ? 'inspect' : editing ? 'edit' : 'readonly'}>
       <div className="screen-only">
@@ -398,8 +399,18 @@ export default function CharacterPage() {
             </div>
           }
           <span className="muted">
-            Spieler: {info.ownerName} · Gruppe:{' '}
-            {info.groupId ? <Link to={`/gruppe/${info.groupId}`}>{info.groupName}</Link> : info.groupName}
+            {info.companion ?
+              <CompanionOwnerLine
+                companionId={charId}
+                companion={info.companion}
+                isGm={!!user.isGm && !viewAs && !inspecting}
+                onChanged={() => void reload(true)}
+              />
+            : <>
+                Spieler: {info.ownerName} · Gruppe:{' '}
+                {info.groupId ? <Link to={`/gruppe/${info.groupId}`}>{info.groupName}</Link> : info.groupName}
+              </>
+            }
             {info.tempGroups.length > 0 && <> · Event: {info.tempGroups.map((g) => g.name).join(', ')}</>}
             {wikiZielTitel !== undefined && (
               <>
@@ -419,7 +430,8 @@ export default function CharacterPage() {
               </>
             )}
             {/* Der Bogen-Umschalter steht in der Meta-Zeile, damit die Kopfleiste nicht höher wird. */}
-            {((info.sheets?.length ?? 0) > 1 || (info.ownerUserId === user.id && !viewAs && !inspecting)) && (
+            {/* A companion has no further forms. */}
+            {!info.companion && ((info.sheets?.length ?? 0) > 1 || (info.ownerUserId === user.id && !viewAs && !inspecting)) && (
               <>
                 {' · '}
                 <SheetSwitcher
@@ -518,7 +530,13 @@ export default function CharacterPage() {
           builtinTab(shownKey)
         )}
           </div>
-          <CharacterSidebar />
+          <CharacterSidebar
+            extra={
+              !info.companion && (
+                <SidebarCompanions ownerId={charId} companions={info.companions ?? []} canCreate={access === 'edit' && !viewAs && !inspecting} />
+              )
+            }
+          />
         </div>
       </div>
       </DisplayModeProvider>

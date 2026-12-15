@@ -53,10 +53,13 @@ export default function CharacterSidebar({
   side = 'right',
   collapseKey = 'sidebar',
   standardZu = false,
+  extra,
 }: {
   side?: 'left' | 'right';
   collapseKey?: string;
   standardZu?: boolean;
+  /** Page-specific blocks at the end (the character page's Begleiter list). */
+  extra?: React.ReactNode;
 }) {
   const [collapsed, toggle] = useCollapsed(collapseKey, standardZu);
   const [width, setWidth] = usePersistedState<number>('sidebar-w', DEFAULT_W);
@@ -132,6 +135,7 @@ export default function CharacterSidebar({
           <SidebarTraining />
           <SidebarNotiz />
         </AlwaysEditable>
+        {extra}
       </div>
     </aside>
   );

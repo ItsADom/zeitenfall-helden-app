@@ -105,7 +105,7 @@ const META_FIELDS: [string, string][] = [
 ];
 
 export default function HeldenbriefTab() {
-  const { charId, sheetId, data, stats, catalogs, update } = useChar();
+  const { charId, sheetId, isCompanion, data, stats, catalogs, update } = useChar();
   const readOnly = useReadOnly();
   const { attributes, baseValues, resources, special, bio, meta, attrExtern, pouches } = data;
   // Item-Boni überlagert — NUR fürs Anzeigen/Rechnen. Editierbare Felder binden
@@ -725,7 +725,10 @@ export default function HeldenbriefTab() {
           </div>
         </div>
 
-        <GeldPanel pouches={pouches} systems={catalogs.currencies} setPouches={(next) => update('pouches', next)} />
+        {/* A companion has no money (docs/concepts/companions.md). */}
+        {!isCompanion && (
+          <GeldPanel pouches={pouches} systems={catalogs.currencies} setPouches={(next) => update('pouches', next)} />
+        )}
       </div>
     </>
   );

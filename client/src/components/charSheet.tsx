@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Attributes, BaseValueInputs, CharLanguage, CharTalent, ExternalAttrPoint, Resources, SpecialResource } from '@shared/types';
 import type { DynTab } from '@shared/dynamicSections';
 import type { SheetDomain } from '@shared/sheetDomains';
+import type { CompanionOf, CompanionSummary } from '@shared/companions';
 import type { Item, NaturalArmor, StatBoni } from '@shared/items';
 import { diffItems, wornBoni } from '@shared/items';
 import type { EquipmentPreset } from '@shared/equipmentPresets';
@@ -155,6 +156,10 @@ export interface CharacterInfo {
   sheets?: SheetInfo[];
   /** Die selbst angelegten Reiter der Grundform (für den „Form anlegen“-Dialog). */
   baseTabs?: { id: number; name: string; locked: boolean }[];
+  /** Set when this sheet IS a companion (docs/concepts/companions.md). */
+  companion?: CompanionOf;
+  /** This character's own companions (only with edit/inspect access). */
+  companions?: CompanionSummary[];
 }
 
 export interface SheetInfo {
@@ -179,6 +184,8 @@ interface CharCtxValue {
   /** Shared inventories: null = keine
    * Gruppe → der „Verschieben nach…"-Picker bietet nur noch den SL-Vorrat an. */
   groupId: number | null;
+  /** This sheet is a companion (Begleiter): no money, no further forms. */
+  isCompanion: boolean;
   data: FullData;
   /**
    * Boni aller getragenen Items, EINMAL aus data.items berechnet (wornBoni,
@@ -520,7 +527,7 @@ export function CharSheetProvider({ charId, children }: { charId: number; childr
     return <p className="muted">Lade…</p>;
   }
   const ctx: CharCtxValue = {
-    charId, sheetId: sheet.sheetId, groupId: sheet.info?.groupId ?? null, data: sheet.data, stats: sheet.stats, catalogs: sheet.catalogs, update: sheet.update,
+    charId, sheetId: sheet.sheetId, groupId: sheet.info?.groupId ?? null, isCompanion: !!sheet.info?.companion, data: sheet.data, stats: sheet.stats, catalogs: sheet.catalogs, update: sheet.update,
     rollCtx: sheet.rollCtx, requestCtx: sheet.requestCtx,
   };
   return <CharCtx.Provider value={ctx}>{children}</CharCtx.Provider>;

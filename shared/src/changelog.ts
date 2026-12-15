@@ -272,6 +272,17 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Neben dem Lernfortschritt von Zaubern und Fähigkeiten und neben dem TaW von Talenten erhöhen oder senken kleine Pfeile (▲/▼) den Wert um 1, ohne die Zahl neu zu tippen. In sehr schmalen Spalten werden die Pfeile ausgeblendet; die Pfeiltasten der Tastatur funktionieren dort weiterhin.',
         ],
       },
+      {
+        title: 'Begleiter',
+        added: [
+          'Charaktere können Begleiter haben: Tiere, Vertraute oder Gefolgsleute wie ein Knappe. Jeder Begleiter hat einen vollständigen eigenen Bogen mit Eigenschaften, Energien, Talenten, Fähigkeiten, Gegenständen und Wunden, aber kein Geld und keine Schicksalspunkte.',
+          'Angelegt werden Begleiter über „+ Begleiter“ in der Seitenleiste des eigenen Charakters. Eine Vorlage (Tier, Vertrauter, Gefolgsperson) füllt den neuen Bogen vor, etwa mit einer Tabelle für Unarten und Kategorien wie „Ausbildung“ für die Fähigkeiten.',
+          'Begleiter erscheinen unter ihrem Charakter (Seitenleiste und Charakterübersicht) und zählen nicht als eigene Gruppenmitglieder.',
+        ],
+        admin: [
+          '(Spielleiter) Ein Begleiter lässt sich auf seinem Bogen über „Besitzer ändern“ einem anderen Charakter übergeben. Wird ein Charakter gelöscht, gehen seine Begleiter an die Spielleitung und erscheinen in der Charakterübersicht unter „Begleiter ohne Besitzer“.',
+        ],
+      },
     ],
   },
   {

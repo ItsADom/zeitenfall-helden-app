@@ -1,6 +1,7 @@
 # Companions (Begleiter) — concept
 
-Status: concept agreed with the developer (2026-12-15), not built.
+Status: concept agreed with the developer (2026-12-15). Phase 1 (model + sheet)
+built; phases 2 (rolls) and 3 (VTT) open.
 Loose reference: the group's paper "Tierbrief" (Vertrauter/Haustier block and an
 animal block: Name, Art/Zucht, Ausbildung, Unarten, Vor-/Nachteile,
 Fertigkeiten, Kampffertigkeiten, Rüstung table). The hit-zone graphic in that
@@ -33,21 +34,26 @@ pattern as forms (side table + resolver), **not** the same table and **not** the
 
 ```
 character_companions(
-  companion_id INTEGER PRIMARY KEY REFERENCES characters(id),
-  owner_id     INTEGER NULL REFERENCES characters(id),   -- NULL = handed to the GM
+  companion_id INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+  owner_id     INTEGER NULL REFERENCES characters(id) ON DELETE SET NULL, -- NULL = handed to the GM
+  group_id     INTEGER NULL REFERENCES groups(id),       -- only while handed to the GM: the owner's last group
   rolls_by     TEXT NOT NULL DEFAULT 'gm',               -- 'gm' | 'player'
-  pos          INTEGER NOT NULL DEFAULT 0                -- order on the owner's sheet
+  position     INTEGER NOT NULL DEFAULT 0                -- order on the owner's sheet
 )
 ```
 
 - `characters.owner_user_id` of the companion = the owning player's user, so the
   ordinary edit permission check works unchanged. `owner_id` points at the
-  owning **character**.
-- `characters.group_id` of the companion = the owner's group, kept in step when
-  the owner changes group or the companion changes owner. It is needed for
-  room checks and for the "handed to the GM" case below. Because the companion
-  is *not* a group member, every member/roster query must exclude
-  `character_companions` (same gotcha as `character_forms`).
+  owning **character**. `syncCompanionUsers` keeps it in step when the
+  Verwaltung gives the owner to another user.
+- **Changed while building:** `characters.group_id` of a companion stays
+  **NULL**, like a form's. Every roster/member query keys on
+  `characters.group_id`, so they all skip companions without a filter each.
+  The group a companion plays in is resolved through its owner
+  (`companionGroupOf` in `server/src/companions.ts`; while handed to the GM,
+  the remembered `character_companions.group_id`). Group members get summary
+  access to a companion through that. Lists that select by anything else
+  use `NOT_A_SUB_SHEET()` (forms + companions).
 - Why a full `characters` row and not a lighter table: rolls, feed, abilities,
   items (`owner_type`/`owner_id`), tokens, wounds and portraits are all keyed on
   a character id. A separate pet table would need its own path through each.
@@ -56,9 +62,11 @@ character_companions(
 
 No fixed `kind` column. On creation the player picks a starting template
 (e.g. *Tier*, *Vertrauter*, *Gefolgsmann*) that only **pre-fills** the sheet:
-default tab set, ability lists such as *Ausbildung*, *Fertigkeiten*,
-*Kampffertigkeiten*, an *Unarten* section for animals. After creation it is
-ordinary data; nothing in the app branches on the template.
+Kategorie suggestions for abilities (*Ausbildung*, *Fertigkeit*,
+*Kampffertigkeit*; Kategorie is free text since the abilities rework) and an
+*Unarten* table for animals and familiars. After creation it is ordinary data;
+nothing in the app branches on the template (`COMPANION_TEMPLATES` in
+`shared/src/companions.ts`).
 
 ### Tierbrief fields → existing parts
 
@@ -112,8 +120,11 @@ Server changes this implies (`server/src/ws.ts`): `roll.probe` and friends
 currently accept only `owner_user_id = sender` and `charBelongsToRoom`. They
 need one shared check: *may this socket roll for this sheet?* =
 own non-companion character, or own companion with `rolls_by = 'player'`, or
-GM of the room for a companion with `rolls_by = 'gm'`. The room check for a
-companion goes through its `group_id` (or its owner's temp-group membership).
+GM of the room for a companion with `rolls_by = 'gm'`. `charBelongsToRoom`
+rejects a companion today (its `group_id` is NULL): the room check has to go
+through `companionGroupOf` (or the owner's temp-group membership). On the
+client, `rollCtx`/`requestCtx` are null on a companion's sheet for the same
+reason, so phase 1 shows no roll buttons there at all.
 
 ## Where companions show up
 
@@ -138,6 +149,9 @@ companion goes through its `group_id` (or its owner's temp-group membership).
    entries, bulk placement.
 
 ## Still open (decide while building, not blocking)
+
+- Phase 1 made owner change and deleting a companion **GM-only**, like for
+  characters. A player cannot undo a mis-created companion yet.
 
 - Talents on a companion: catalogue talents like any sheet, or should the
   animal template pre-select a few? (Tab always exists, empty at creation.)

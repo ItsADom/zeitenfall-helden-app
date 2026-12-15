@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
 import { apiGet, apiPost, apiPut } from '../api';
 import CharacterCard from '../components/CharacterCard';
@@ -141,7 +141,20 @@ export default function CharaktereePage() {
               // Gruppe erbitten oder die Anfrage zurückziehen. Die eigene Liste
               // (nicht-Spielleiter) enthält ohnehin nur eigene Charaktere.
               extra={
-                canCreate && !grouped ? (
+                c.companions?.length || (canCreate && !grouped) ? (
+                  <>
+                    {!!c.companions?.length && (
+                      <div className="card-companions">
+                        Begleiter:{' '}
+                        {c.companions.map((k, i) => (
+                          <span key={k.id}>
+                            {i > 0 && ', '}
+                            <Link to={`/charakter/${k.id}`}>{k.name}</Link>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {canCreate && !grouped && (
                   <select
                     value={c.requested_group_id ?? ''}
                     onChange={(e) => void changeRequest(c.id, e.target.value === '' ? null : Number(e.target.value))}
@@ -153,11 +166,31 @@ export default function CharaktereePage() {
                       </option>
                     ))}
                   </select>
+                    )}
+                  </>
                 ) : undefined
               }
             />
           );
         })}
+        {!!data.orphanCompanions?.length && (
+          <div className="card">
+            <h3>Begleiter ohne Besitzer</h3>
+            <span className="muted">Ihr Besitzer wurde gelöscht. Auf dem Bogen lässt sich ein neuer Besitzer wählen.</span>
+            <ul className="companion-list" style={{ marginTop: 8 }}>
+              {data.orphanCompanions.map((k) => (
+                <li key={k.id}>
+                  <Link to={`/charakter/${k.id}`}>
+                    {k.name}
+                    {k.groupId != null && data.groups.find((g) => g.id === k.groupId) && (
+                      <span className="muted"> ({data.groups.find((g) => g.id === k.groupId)!.name})</span>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {data.characters.length === 0 && (
           <p className="muted">
             Noch keine Charaktere.{' '}
