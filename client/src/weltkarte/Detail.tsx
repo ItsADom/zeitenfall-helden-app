@@ -76,6 +76,21 @@ export function Detail(p: Props) {
     setNeu({ kategorie: neu.kategorie, titel: '', text: '' });
   };
 
+  // Under "Für alle" every group chip shows as on, so a click on one hides the
+  // place from that group alone: the others get a reveal of their own first,
+  // then "Für alle" goes off (in that order, so a failed request never hides
+  // it from anyone). A group created later no longer sees it automatically.
+  const ortNurOhne = async (ohne: number) => {
+    for (const g of gruppen) {
+      if (g.id !== ohne && !ort.gm!.aufgedeckt.some((a) => a.gruppeId === g.id)) await deckeOrtAuf(ort.id, g.id, '');
+    }
+    return aendereOrt(ort.id, null, { fuerAlle: false });
+  };
+  const eintragNurOhne = async (e: KartenEintrag, ohne: number) => {
+    await setzeEintragGruppen(e.id, gruppen.map((g) => g.id).filter((id) => id !== ohne));
+    return aendereEintrag(e.id, null, { fuerAlle: false });
+  };
+
   // GM reveal toggles for the place itself.
   const ortSichtbarkeit = () => {
     if (!gmGesamt || !ort.gm) return null;
@@ -113,9 +128,15 @@ export function Detail(p: Props) {
                 type="button"
                 className={`wk-vis${an ? '' : ' wk-vis--aus'}`}
                 style={{ ['--c' as string]: gruppenFarbe(g.id) }}
-                aria-pressed={!!r}
-                title={r ? 'Aufdeckung zurücknehmen' : 'Für diese Gruppe aufdecken'}
-                onClick={() => (r ? ausfuehren(() => verbergeOrt(ort.id, g.id)) : setAufdecken(g))}
+                aria-pressed={an}
+                title={r ? 'Aufdeckung zurücknehmen' : fuerAlle ? 'Für diese Gruppe verbergen' : 'Für diese Gruppe aufdecken'}
+                onClick={() =>
+                  r
+                    ? ausfuehren(() => verbergeOrt(ort.id, g.id))
+                    : fuerAlle
+                      ? ausfuehren(() => ortNurOhne(g.id))
+                      : setAufdecken(g)
+                }
               >
                 {g.name}
                 {r?.label ? ` („${r.label}“)` : ''}
@@ -155,10 +176,13 @@ export function Detail(p: Props) {
                 type="button"
                 className={`wk-vis${g.fuerAlle || drin ? '' : ' wk-vis--aus'}`}
                 style={{ ['--c' as string]: gruppenFarbe(gr.id) }}
-                aria-pressed={drin}
+                aria-pressed={g.fuerAlle || drin}
+                title={g.fuerAlle || drin ? 'Für diese Gruppe verbergen' : 'Für diese Gruppe aufdecken'}
                 onClick={() =>
                   ausfuehren(() =>
-                    setzeEintragGruppen(e.id, drin ? g.gruppen.filter((x) => x !== gr.id) : [...g.gruppen, gr.id]),
+                    g.fuerAlle
+                      ? eintragNurOhne(e, gr.id)
+                      : setzeEintragGruppen(e.id, drin ? g.gruppen.filter((x) => x !== gr.id) : [...g.gruppen, gr.id]),
                   )
                 }
               >
