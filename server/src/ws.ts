@@ -2695,6 +2695,10 @@ export function attachWsServer(server: http.Server): void {
         if (m) othersBefore.set(m.userId, m.displayName);
       }
       room.add(ws);
+      // Another tab or device of the same user is already here: this is no
+      // arrival, so no announcement, and the user is not listed among the
+      // "others" in their own snapshot.
+      const schonDa = othersBefore.delete(user.id);
 
       // Nur für diesen einen, gerade verbundenen Nutzer sichtbar — siehe
       // presence.snapshot im Protokoll.
@@ -2702,10 +2706,11 @@ export function attachWsServer(server: http.Server): void {
 
       // „X ist beigetreten" an alle SCHON verbundenen — aber nur bei einer
       // echten Rückkehr, kein bloßes Reconnect-Aufflackern kurz nach dem
-      // eigenen letzten Verbindungsabbruch in diesem Raum (siehe RECONNECT_GRACE_MS).
+      // eigenen letzten Verbindungsabbruch in diesem Raum (siehe RECONNECT_GRACE_MS),
+      // und nicht, wenn die Person in einem anderen Tab schon verbunden ist.
       const key = leftKey(groupId, user.id);
       const leftAt = lastLeftRoom.get(key);
-      if (leftAt === undefined || Date.now() - leftAt >= RECONNECT_GRACE_MS) {
+      if (!schonDa && (leftAt === undefined || Date.now() - leftAt >= RECONNECT_GRACE_MS)) {
         for (const socket of room) {
           if (socket === ws) continue;
           send(socket, { type: 'presence.joined', name: user.displayName });
