@@ -21,7 +21,7 @@ import { namensraeumeNachziehen } from './wiki/seiten.js';
 import { indexNachziehen } from './wiki/suche.js';
 import { seedSystemSeiten } from './wiki/seedSystemSeiten.js';
 import './seed.js';
-import { haeuserNachziehen } from './characterData.js';
+import { haeuserNachziehen, zauberAltReiterNachziehen } from './characterData.js';
 
 // Namensräume nachziehen, BEVOR der Index gebaut wird: eine Spalte, die einer
 // bestehenden Datenbank hinzugefügt wird, steht auf ihrem Vorgabewert und nicht
@@ -32,6 +32,16 @@ namensraeumeNachziehen();
 // Häuser/Räume, die nur als Text an Gegenständen stehen, als echte Zeilen
 // anlegen (jedes Haus mit stabiler id). Bei jedem Start, siehe haeuserNachziehen().
 haeuserNachziehen();
+
+// The old dynamic „Zauber/Fähigkeiten" tab: copy it into the ability list
+// where that list is still empty, drop it where it has no rows, otherwise keep
+// it renamed and unlocked for the player (see zauberAltReiterNachziehen).
+// Guarded: a failure here must not stop the server from starting.
+try {
+  zauberAltReiterNachziehen();
+} catch (e) {
+  console.error('zauberAltReiterNachziehen failed', e);
+}
 
 // Suchindex nachziehen, falls er hinter den Seiten hängt — nach einer
 // Wiederherstellung aus einer Sicherung von vor dem Wiki etwa, oder nach einem

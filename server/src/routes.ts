@@ -75,7 +75,6 @@ import {
   importFullCharacter,
   instantiateStandardSections,
   loadAbilities,
-  loadAbilityLists,
   loadEquipmentPresets,
   loadFullCharacter,
   loadItemCategories,
@@ -95,7 +94,6 @@ import {
   loadTokenImage,
   saveTokenImage,
   deleteTokenImage,
-  manageAbilityList,
   migrateCharacterPeriphery,
   moveItem,
   loadItemMoveLog,
@@ -117,8 +115,6 @@ import {
   saveTableWidths,
   saveVisibility,
   saveWounds,
-  seedAbilitiesFromZauber,
-  retireOldZauberTab,
 } from './characterData.js';
 import {
   CHAR_DYN,
@@ -1916,37 +1912,6 @@ api.get('/characters/:id/abilities', requireAuth, requireGm, (req, res) => {
   const sheetId = sheetOr400(req, res, char);
   if (sheetId === null) return;
   res.json({ abilities: loadAbilities(sheetId) });
-});
-
-// Element- oder Kategorie-Liste verwalten (mit Kaskade auf die Einträge).
-// Body: { kind: 'element'|'kategorie', order, renames:[{from,to}], removes:[name] }.
-api.put('/characters/:id/ability-lists/manage', requireAuth, (req, res) => {
-  const char = editableChar(req, res);
-  if (!char) return;
-  const sheetId = sheetOr400(req, res, char);
-  if (sheetId === null) return;
-  const kind = String((req.body as { kind?: unknown })?.kind ?? 'kategorie');
-  res.json({ abilityLists: manageAbilityList(sheetId, kind, req.body) });
-});
-
-// Einmaliger Seed-Import aus dem alten dynamischen „Zauber/Fähigkeiten"-Reiter.
-// Löscht nichts (der alte Reiter bleibt bestehen); befüllt nur die leere
-// Stammliste vor. Läuft nur, wenn noch keine Einträge existieren.
-api.post('/characters/:id/abilities/seed', requireAuth, (req, res) => {
-  const char = editableChar(req, res);
-  if (!char) return;
-  const sheetId = sheetOr400(req, res, char);
-  if (sheetId === null) return;
-  const result = seedAbilitiesFromZauber(sheetId);
-  res.json({ ...result, abilities: loadAbilities(sheetId), abilityLists: loadAbilityLists(sheetId) });
-});
-
-api.post('/characters/:id/abilities/retire-old-tab', requireAuth, (req, res) => {
-  const char = editableChar(req, res);
-  if (!char) return;
-  const sheetId = sheetOr400(req, res, char);
-  if (sheetId === null) return;
-  res.json(retireOldZauberTab(sheetId));
 });
 
 // Farbwelt des Charakters (per-Charakter-Theme). Server speichert die Id als

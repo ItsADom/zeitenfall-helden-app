@@ -248,7 +248,7 @@ const FeedColumn = forwardRef<FeedColumnHandle>(function FeedColumn(_props, ref)
     };
   }, [showSuggestions, suggestCharId]);
 
-  // Würfel-Favoriten (📌 in Talente.tsx/AbilityManager.tsx) fürs 🎲-Flyout —
+  // Würfel-Favoriten (📌 in Talente.tsx/AbilityTable.tsx) fürs 🎲-Flyout —
   // unabhängig von den Tipp-Vorschlägen oben, lädt daher gleich beim
   // Charakterwechsel statt erst beim Tippen.
   useEffect(() => {

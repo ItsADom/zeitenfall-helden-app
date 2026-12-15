@@ -273,12 +273,6 @@ button.small:disabled:hover {
   border-color: transparent;
   background: transparent;
 }
-.werk-retire-confirm {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  flex-wrap: wrap;
-}
 button.small,
 a.small {
   display: inline-block;

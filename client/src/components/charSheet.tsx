@@ -58,9 +58,10 @@ export interface FullData {
   // reiner Client-Vorgang auf `items` (kein eigener Endpunkt, siehe dort) —
   // nur die gespeicherten Sets selbst laufen über ihre eigene Route.
   equipmentPresets: EquipmentPreset[];
-  // Zauber & Fähigkeiten (Cluster 6): ein Bestand, aus dem die Reiter „Zauber"
-  // und „Fähigkeiten" nur anzeigen. Gepflegt wird in der Werkstatt; im Reiter
-  // ändert sich einzig der Fortschritt. Speichert über eine eigene Route.
+  // Spells & abilities: one list behind both tabs („Zauber", „Fähigkeiten"),
+  // edited in place there (AbilityTable.tsx). Saved incrementally through
+  // /abilities/ops (see diffAbilities). abilityLists = auto-complete
+  // suggestions for Element/Kategorie (see loadAbilityLists).
   abilities: Ability[];
   abilityLists: { element: string[]; kategorie: string[] };
   // Geldbeutel (Geld-Umbau): eine Liste, jeder Beutel an ein Katalog-

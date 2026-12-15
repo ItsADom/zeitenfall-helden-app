@@ -71,9 +71,7 @@
 .tabm-fixed {
   width: 16em;
 }
-/* Umsortieren per Ziehen — Griff, Zieh- und Einfüge-Zustand wie in der
-   Zauber-&-Fähigkeiten-Werkstatt (.abil-grip/.abil-row), damit beide Listen
-   sich gleich anfühlen. */
+/* Umsortieren per Ziehen — Griff, Zieh- und Einfüge-Zustand. */
 .tabm-grip {
   cursor: grab;
   color: var(--muted);
@@ -81,12 +79,10 @@
   user-select: none;
   font-size: 1.05em;
 }
-.tabm-grip:active,
-.abil-grip:active {
+.tabm-grip:active {
   cursor: grabbing;
 }
-.tabm-grip.disabled,
-.abil-grip.disabled {
+.tabm-grip.disabled {
   opacity: 0.3;
   cursor: default;
 }

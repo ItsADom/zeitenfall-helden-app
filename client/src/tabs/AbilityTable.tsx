@@ -53,8 +53,7 @@ export function AbilityTable({
   const { data, update, stats } = useChar();
   const list = data.abilities.filter((a) => a.magisch === magisch);
   // Für die Grad-Anzeige (Ability.derivedFrom, siehe abilityGrade) — über den
-  // ganzen Bestand, nicht nur diesen Reiter, aus demselben Grund wie in der
-  // Werkstatt (AbilityManager.tsx).
+  // ganzen Bestand, nicht nur diesen Reiter: derivedFrom kann auf jede uid zeigen.
   const byUid = new Map(data.abilities.map((a) => [a.uid, a]));
   // Voreinstellung: keine Gruppierung — die Liste läuft flach durch. Wer aktiv
   // eine Gruppierung wählt, behält sie (persistiert je Nutzer).

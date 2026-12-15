@@ -1,5 +1,5 @@
 import { Suspense, createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { UserInfo } from '@shared/types';
 import { apiGet, apiPost, setUnauthorizedHandler } from './api';
 import LoginPage from './pages/Login';
@@ -37,7 +37,6 @@ const GroupOverviewPage = lazyPage(() => import('./pages/GroupOverview'));
 const VirtualTablePage = lazyPage(() => import('./pages/VirtualTable'));
 const ChangelogPage = lazyPage(() => import('./pages/Changelog'));
 const EinstellungenPage = lazyPage(() => import('./pages/Einstellungen'));
-const AbilityManagerPage = lazyPage(() => import('./pages/AbilityManager'));
 const WikiRoutes = lazyPage(() => import('./wiki/Routes'));
 const WeltkartePage = lazyPage(() => import('./pages/Weltkarte'));
 
@@ -307,7 +306,7 @@ export default function App() {
           <Route path="/event/:id/uebersicht" element={user.isGm ? <GroupOverviewPage /> : <Navigate to="/charaktere" />} />
           <Route path="/event/:id/tisch" element={<VirtualTablePage />} />
           <Route path="/charakter/:id" element={<CharacterPage />} />
-          <Route path="/charakter/:id/zauber-faehigkeiten" element={<AbilityManagerPage />} />
+          <Route path="/charakter/:id/zauber-faehigkeiten" element={<AbilityManagerRedirect />} />
           {/* Splat-Route: das Wiki bringt seine eigenen Unterrouten mit. Steht
               vor dem Auffang-* darunter. */}
           <Route path="/wiki/*" element={<WikiRoutes />} />
@@ -337,4 +336,16 @@ export default function App() {
       </ThemeControlsContext.Provider>
     </AuthContext.Provider>
   );
+}
+
+// The former „Zauber & Fähigkeiten verwalten" page is gone (spells and
+// abilities are edited in their tabs now); old links and bookmarks land on the
+// matching tab instead.
+function AbilityManagerRedirect() {
+  const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const params = new URLSearchParams({ tab: searchParams.get('from') === 'Fähigkeiten' ? 'Fähigkeiten' : 'Zauber' });
+  const sheet = searchParams.get('sheet');
+  if (sheet) params.set('sheet', sheet);
+  return <Navigate replace to={`/charakter/${id}?${params}`} />;
 }

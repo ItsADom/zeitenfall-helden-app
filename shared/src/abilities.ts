@@ -36,7 +36,7 @@ export interface Ability {
   effekt: string;
   fortschritt: number; // Lernfortschritt / investierte Punkte (im Reiter editierbar)
   notiz: string;
-  // Favorit fürs Würfel-Dock (📌 in AbilityManager/AbilityTable) — taucht dann
+  // Favorit fürs Würfel-Dock (📌 in AbilityTable) — taucht dann
   // zusätzlich in der Würfel-Favoriten-Flyout auf (ShortcutsFlyout.tsx).
   favorit: boolean;
   // Aufgewertete Fassung: uid der Fähigkeit/des Zaubers eine Stufe darunter,

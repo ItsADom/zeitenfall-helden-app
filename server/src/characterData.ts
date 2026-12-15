@@ -2908,39 +2908,60 @@ export function seedAbilitiesFromZauber(charId: number): AbilitySeedResult {
   return { skipped: false, zauber, faehigkeiten: faehig };
 }
 
-// Legt den alten dynamischen „Zauber/Fähigkeiten"-Reiter still: er wird samt
-// Sektionen/Zeilen gelöscht, sobald der Spieler seine Daten in die neue
-// Stammliste übernommen und geprüft hat. Einweg — die kuratierten Daten leben
-// in char_abilities weiter, die rohe alte Tabelle ist danach weg.
-export function retireOldZauberTab(charId: number): { retired: boolean } {
-  const tab = db.prepare('SELECT id FROM char_tabs WHERE character_id = ? AND name = ?').get(charId, ZAUBER_IMPORT_TAB) as
-    | { id: number }
-    | undefined;
-  if (!tab) return { retired: false };
-  // Sicherheit: nicht entfernen, solange die neue Stammliste leer ist — sonst
-  // ginge die einzige Kopie der Daten verloren.
-  const have = (db.prepare('SELECT COUNT(*) AS n FROM char_abilities WHERE character_id = ?').get(charId) as { n: number }).n;
-  if (have === 0) return { retired: false };
-  const tx = db.transaction(() => {
-    // Reiter samt Sektionen/Zeilen entfernen (ON DELETE CASCADE).
-    db.prepare('DELETE FROM char_tabs WHERE id = ?').run(tab.id);
-    // Den alten Schlüssel aus der gemerkten Reiter-Reihenfolge streichen (die
-    // eingebauten Zauber-/Fähigkeiten-Reiter stehen dort ohnehin schon).
-    const ord = db.prepare('SELECT keys FROM character_tab_order WHERE character_id = ?').get(charId) as { keys: string } | undefined;
-    if (ord) {
-      let keys: string[] = [];
-      try {
-        keys = JSON.parse(ord.keys) as string[];
-      } catch {
-        keys = [];
+// Old tabs that still hold rows after the boot pass below get this name and
+// lose their lock (the old tab was a Pflicht-Tab, so a player could not delete
+// it). The new name is also what makes the pass run once per tab: it only ever
+// matches ZAUBER_IMPORT_TAB exactly.
+const ZAUBER_ALT_TAB = 'Zauber/Fähigkeiten (alt)';
+
+function removeTab(charId: number, tabId: number): void {
+  // Sections and rows go with it (ON DELETE CASCADE).
+  db.prepare('DELETE FROM char_tabs WHERE id = ?').run(tabId);
+  // Drop its key from the stored tab order.
+  const ord = db.prepare('SELECT keys FROM character_tab_order WHERE character_id = ?').get(charId) as { keys: string } | undefined;
+  if (!ord) return;
+  let keys: string[] = [];
+  try {
+    keys = JSON.parse(ord.keys) as string[];
+  } catch {
+    keys = [];
+  }
+  const oldKey = dynTabKey(tabId);
+  db.prepare('UPDATE character_tab_order SET keys = ? WHERE character_id = ?').run(JSON.stringify(keys.filter((k) => k !== oldKey)), charId);
+}
+
+// Boot-time successor of the former manual "Aus der alten Tabelle übernehmen"
+// / "Alten Reiter entfernen" buttons, for every character (not forms) that
+// still has the old dynamic „Zauber/Fähigkeiten" tab:
+//  - empty new list → copy the old tab in (seedAbilitiesFromZauber: only
+//    adds, unmappable columns go into the note);
+//  - old tab without a single row → removed, nothing to lose;
+//  - otherwise the tab stays, renamed to ZAUBER_ALT_TAB and unlocked, so the
+//    player can compare and delete it. It is NEVER deleted automatically while
+//    it has rows: a character that already had entries before (seed skipped)
+//    may hold rows in it that exist nowhere else.
+// Forms are skipped: their abilities may follow the base form, and an old tab
+// on a form is a copy of the base's, which this pass already handles.
+export function zauberAltReiterNachziehen(): void {
+  const tabs = db
+    .prepare(`SELECT id, character_id AS charId FROM char_tabs WHERE name = ? AND ${NOT_A_FORM('character_id')}`)
+    .all(ZAUBER_IMPORT_TAB) as { id: number; charId: number }[];
+  for (const t of tabs) {
+    const rows = (
+      db
+        .prepare('SELECT COUNT(*) AS n FROM char_sections s JOIN char_section_rows r ON r.section_id = s.id WHERE s.tab_id = ?')
+        .get(t.id) as { n: number }
+    ).n;
+    const tx = db.transaction(() => {
+      if (rows === 0) {
+        removeTab(t.charId, t.id);
+        return;
       }
-      const oldKey = dynTabKey(tab.id);
-      keys = keys.filter((k) => k !== oldKey);
-      db.prepare('UPDATE character_tab_order SET keys = ? WHERE character_id = ?').run(JSON.stringify(keys), charId);
-    }
-  });
-  tx();
-  return { retired: true };
+      seedAbilitiesFromZauber(t.charId); // skips by itself when the list is not empty
+      db.prepare('UPDATE char_tabs SET name = ?, locked = 0 WHERE id = ?').run(ZAUBER_ALT_TAB, t.id);
+    });
+    tx();
+  }
 }
 
 // --- Porträt ---

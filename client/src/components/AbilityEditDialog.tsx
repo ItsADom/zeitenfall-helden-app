@@ -10,14 +10,12 @@ const num = (v: string): number => {
   return Number.isFinite(n) ? Math.max(0, n) : 0;
 };
 
-// Strukturierte Bearbeitung für „Zauber & Fähigkeiten verwalten" — ersetzt
-// das frühere Inline-/Aufklapp-Bearbeiten direkt in der Zeile (TODO.md
-// „Editing dialog for abilities"), nach demselben Muster wie AddItemDialog:
-// EIN Dialog für Anlegen (kein `ability`) und Bearbeiten (`ability` gesetzt),
-// flach statt als Assistent — der Feldsatz ist, anders als bei Gegenständen,
-// schon einheitlich genug für einen einzigen Bildschirm. Fortschritt und
-// Würfel-Favorit bleiben bewusst NUR im Reiter editierbar (AbilityTable.tsx);
-// hier geht es um die strukturellen Angaben, die selten wechseln.
+// Create/edit dialog for spells and abilities, opened from the Zauber/
+// Fähigkeiten tabs (AbilityTable.tsx), same shape as AddItemDialog: ONE
+// dialog for creating (no `ability`) and editing (`ability` set), flat rather
+// than a wizard. Lernfortschritt stays in the tab row, where it changes most
+// often. Element and Kategorie are free text; `elements`/`kategorien` are only
+// auto-complete suggestions.
 export function AbilityEditDialog({
   open,
   onClose,

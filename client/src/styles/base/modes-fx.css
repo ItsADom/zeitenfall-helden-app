@@ -49,8 +49,7 @@
   .einst-nav,
   .inv-equip-drop,
   .einst-head,
-  .abil-controls,
-  .werk-controls
+  .abil-controls
 ) {
   position: static;
 }
