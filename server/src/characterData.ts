@@ -3534,11 +3534,49 @@ export function buildGroupOverview(groupId: number) {
        WHERE tgm.temp_group_id = ?
        ORDER BY name`,
     )
-    .all(groupId, groupId) as { id: number; name: string; ownerUserId: number; ownerName: string }[];
-  return overviewForChars(chars);
+    .all(groupId, groupId) as OverviewRow[];
+  // Companions (docs/concepts/companions.md) are no group members, but the GM
+  // plays them here: each right after its owner, then those handed to the GM
+  // that last played in this group.
+  const companionSql = `SELECT c.id, c.name AS name, c.owner_user_id AS ownerUserId, u.display_name AS ownerName,
+       cc.owner_id AS companionOwnerId, COALESCE(o.name, '') AS companionOwnerName, cc.rolls_by AS rollsBy
+     FROM character_companions cc
+     JOIN characters c ON c.id = cc.companion_id
+     JOIN users u ON u.id = c.owner_user_id
+     LEFT JOIN characters o ON o.id = cc.owner_id`;
+  const companionsOf = db.prepare(`${companionSql} WHERE cc.owner_id = ? ORDER BY cc.position, c.id`);
+  const toRow = (r: CompanionOverviewSql): OverviewRow => ({
+    id: r.id,
+    name: r.name,
+    ownerUserId: r.ownerUserId,
+    ownerName: r.ownerName,
+    companion: { ownerId: r.companionOwnerId, ownerName: r.companionOwnerName, rollsBy: r.rollsBy },
+  });
+  const withCompanions = chars.flatMap((c) => [c, ...(companionsOf.all(c.id) as CompanionOverviewSql[]).map(toRow)]);
+  const orphans = (db.prepare(`${companionSql} WHERE cc.owner_id IS NULL AND cc.group_id = ? ORDER BY c.name`).all(groupId) as CompanionOverviewSql[]).map(
+    toRow,
+  );
+  return overviewForChars([...withCompanions, ...orphans]);
 }
 
-function overviewForChars(chars: { id: number; name: string; ownerUserId: number; ownerName: string }[]) {
+interface OverviewRow {
+  id: number;
+  name: string;
+  ownerUserId: number;
+  ownerName: string;
+  companion?: { ownerId: number | null; ownerName: string; rollsBy: string };
+}
+interface CompanionOverviewSql {
+  id: number;
+  name: string;
+  ownerUserId: number;
+  ownerName: string;
+  companionOwnerId: number | null;
+  companionOwnerName: string;
+  rollsBy: string;
+}
+
+function overviewForChars(chars: OverviewRow[]) {
   return chars.map((c) => {
     // c.id ist die Identität; angezeigt wird der aktive Bogen. Schicksalspunkte
     // gehören zum Charakter und kommen immer aus der Grundform.
@@ -3593,12 +3631,14 @@ function overviewForChars(chars: { id: number; name: string; ownerUserId: number
     // Schicksalspunkte: erlauben eine komplette Probe neu zu würfeln, wenn die
     // Spielleitung zustimmt (siehe DicePanel — Spieler verwalten sie dort selbst).
     // Chip hier ist reine Anzeige, damit die Übersicht den Stand jedes Charakters
-    // zeigt, ohne dessen Bogen zu öffnen.
-    vitals.push({
-      key: 'schicksalspunkte',
-      aktuell: meta.schicksalspunkteAktuell ?? 0,
-      max: meta.schicksalspunkteMax ?? 0,
-    });
+    // zeigt, ohne dessen Bogen zu öffnen. Companions have none.
+    if (!c.companion) {
+      vitals.push({
+        key: 'schicksalspunkte',
+        aktuell: meta.schicksalspunkteAktuell ?? 0,
+        max: meta.schicksalspunkteMax ?? 0,
+      });
+    }
 
     return {
       id: c.id,
@@ -3606,6 +3646,7 @@ function overviewForChars(chars: { id: number; name: string; ownerUserId: number
       // Für „Probe anfordern" auf der Übersicht: die Anfrage geht an den Besitzer.
       ownerUserId: c.ownerUserId,
       ownerName: c.ownerName,
+      ...(c.companion ? { companion: c.companion } : {}),
       // Abgeleitet wie auf dem Bogen (Heldenbrief), nicht aus der gespeicherten
       // Spalte stufe, die nichts mehr beschreibt.
       stufe: levelForAp(Number(meta.ap) || 0),

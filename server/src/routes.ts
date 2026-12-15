@@ -971,6 +971,18 @@ api.post('/groups/:id/schicksalspunkte/reset', requireAuth, requireGm, (req, res
        )
      )`,
   ).run(groupId, groupId);
+  // Companions of the group's characters (and those handed to the GM from this
+  // group) start a new day too: their training counter only, no Schicksalspunkte.
+  db.prepare(
+    `UPDATE char_meta SET trainingLeseHeute = 0
+     WHERE character_id IN (
+       SELECT companion_id FROM character_companions WHERE group_id = ? OR owner_id IN (
+         SELECT id FROM characters WHERE group_id = ?
+         UNION
+         SELECT character_id FROM temp_group_members WHERE temp_group_id = ?
+       )
+     )`,
+  ).run(groupId, groupId, groupId);
   // Reset passiert per REST in der GM-Session — die betroffenen Spieler
   // sitzen in ihrer eigenen Session und würden es sonst erst beim nächsten
   // Laden der Räume sehen (Dock-Buttons blieben bis dahin fälschlich aus).

@@ -125,6 +125,7 @@ export function setCompanionOwner(companionId: number, newOwnerId: number): bool
     const pos = (db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM character_companions WHERE owner_id = ?').get(newOwnerId) as { p: number }).p;
     db.prepare('UPDATE character_companions SET owner_id = ?, group_id = NULL, position = ? WHERE companion_id = ?').run(newOwnerId, pos, companionId);
     db.prepare('UPDATE characters SET owner_user_id = ? WHERE id = ?').run(owner.user, companionId);
+    syncTokenOwners();
   });
   tx();
   return true;
@@ -136,6 +137,7 @@ export function syncCompanionUsers(ownerId: number): void {
     `UPDATE characters SET owner_user_id = (SELECT owner_user_id FROM characters WHERE id = ?)
      WHERE id IN (SELECT companion_id FROM character_companions WHERE owner_id = ?)`,
   ).run(ownerId, ownerId);
+  syncTokenOwners();
 }
 
 /**
@@ -149,8 +151,22 @@ export function handCompanionsToGm(ownerId: number, gmUserId: number): void {
       `UPDATE characters SET owner_user_id = ? WHERE id IN (SELECT companion_id FROM character_companions WHERE owner_id = ?)`,
     ).run(gmUserId, ownerId);
     db.prepare('UPDATE character_companions SET owner_id = NULL, group_id = ? WHERE owner_id = ?').run(group?.g ?? null, ownerId);
+    syncTokenOwners();
   });
   tx();
+}
+
+/**
+ * A companion's board tokens carry its player as owner (who may move them);
+ * after an owner change they must follow, or the previous player keeps control.
+ * The server checks the stored owner, so this holds at once; an open table
+ * shows the new owner after its next board load.
+ */
+function syncTokenOwners(): void {
+  db.prepare(
+    `UPDATE board_tokens SET owner_user_id = (SELECT owner_user_id FROM characters WHERE id = board_tokens.character_id)
+     WHERE character_id IN (SELECT companion_id FROM character_companions)`,
+  ).run();
 }
 
 /** Delete a companion with the cleanups that have no DB cascade (items, pouches, images). Tokens and initiative cascade. */

@@ -1,7 +1,7 @@
 # Companions (Begleiter) — concept
 
-Status: concept agreed with the developer (2026-12-15). Phases 1 (model + sheet)
-and 2 (rolls) built; phase 3 (VTT) open.
+Status: concept agreed with the developer (2026-12-15). Phases 1 (model + sheet),
+2 (rolls) and 3 (VTT) built.
 Loose reference: the group's paper "Tierbrief" (Vertrauter/Haustier block and an
 animal block: Name, Art/Zucht, Ausbildung, Unarten, Vor-/Nachteile,
 Fertigkeiten, Kampffertigkeiten, Rüstung table). The hit-zone graphic in that
@@ -147,6 +147,21 @@ Spieler"); players see it read-only.
   re-homes a companion from its own sheet header.
 - **VTT:** own token per companion (the owning player may move it), own
   initiative entry. Placing several at once matters for the beast-master case.
+
+  **As built (phase 3):** the GM group overview (`buildGroupOverview`) lists
+  each companion right after its owner (plus those handed to the GM from that
+  group), marked `companion`; the GM overview page and the VTT roster
+  (`VttRoster.tsx`) show „Begleiter von …", hide the Schicksalspunkte chip and
+  reset, and hide „Probe anfordern" while the GM rolls. The roster places a
+  companion like any character („Auf Tisch stellen"), and the owner's card has
+  „n Begleiter aufstellen" for all not yet on the table. Token placement uses
+  the extended `charBelongsToRoom`; the token's `owner_user_id` is the
+  companion's player, so the ordinary owner bypass in `boardAccess.ts` lets
+  that player move (and edit) it. `syncTokenOwners` in
+  `server/src/companions.ts` rewrites those owners whenever a companion
+  changes hands. Initiative entries are per token and read the companion's
+  own stats, so nothing companion-specific was needed there. „Neuer Spieltag"
+  also resets the companions' daily training counter.
 - **Dice feed:** GM rolls appear as the GM; player-controlled companions appear
   under their own name.
 

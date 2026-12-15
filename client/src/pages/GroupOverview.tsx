@@ -51,6 +51,8 @@ interface OverviewChar {
   talents: { id: number; taw: number }[];
   tags: CharTag[];
   gmNotiz: string;
+  /** Set for a companion (Begleiter); it follows its owner in the list. */
+  companion?: { ownerId: number | null; ownerName: string; rollsBy: 'gm' | 'player' };
 }
 interface CatalogTalent {
   id: number;
@@ -364,7 +366,13 @@ export default function GroupOverviewPage() {
                   <h3>
                     <Link to={`/charakter/${c.id}`}>{c.name}</Link>
                   </h3>
-                  <span className="muted">{c.ownerName}</span>
+                  <span className="muted">
+                    {c.companion
+                      ? c.companion.ownerId != null
+                        ? `Begleiter von ${c.companion.ownerName}`
+                        : 'Begleiter ohne Besitzer'
+                      : c.ownerName}
+                  </span>
                 </div>
                 <span className="gm-stufe" title="Stufe">
                   Stufe {c.stufe}
@@ -376,13 +384,16 @@ export default function GroupOverviewPage() {
                 >
                   🔍
                 </button>
-                <button
-                  className="small gm-card-sp-reset"
-                  title="Setzt die Schicksalspunkte dieses Charakters auf sein Maximum zurück"
-                  onClick={() => void apiPost(`/api/characters/${c.id}/schicksalspunkte/reset`).then(() => loadOverview(true))}
-                >
-                  🍀
-                </button>
+                {/* Companions have no Schicksalspunkte. */}
+                {!c.companion && (
+                  <button
+                    className="small gm-card-sp-reset"
+                    title="Setzt die Schicksalspunkte dieses Charakters auf sein Maximum zurück"
+                    onClick={() => void apiPost(`/api/characters/${c.id}/schicksalspunkte/reset`).then(() => loadOverview(true))}
+                  >
+                    🍀
+                  </button>
+                )}
               </div>
 
               <div className="gm-chips">
@@ -486,7 +497,10 @@ export default function GroupOverviewPage() {
                 })()}
               </div>
 
-              <RequestProbePicker groupId={groupId} charId={c.id} targetUserId={c.ownerUserId} charName={c.name} />
+              {/* A GM-controlled companion is rolled by the GM from its sheet, never requested from its player. */}
+              {c.companion?.rollsBy !== 'gm' && (
+                <RequestProbePicker groupId={groupId} charId={c.id} targetUserId={c.ownerUserId} charName={c.name} />
+              )}
 
               <GmNoteField key={c.id} charId={c.id} initial={c.gmNotiz} />
             </div>

@@ -31,13 +31,13 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
 ## Mid-Prio
 
 - [ready] **Companion sheets (Begleiter: animals, familiars, squires)**: concept
-  in `docs/concepts/companions.md`. Phase 1 (model, create from the owner's
-  sheet, full companion sheet, GM owner change/delete, hand-over to the GM)
-  and phase 2 (rolls: GM-only `rolls_by` toggle, real GM roll buttons, shared
-  server-side roll check) are built. Remaining:
-   - Phase 3, VTT: own tokens, player may move own companions' tokens,
-     initiative entries, bulk placement.
-   - Listing companions in the group overview and the Verwaltung.
+  in `docs/concepts/companions.md`; phases 1–3 (sheet, rolls, VTT) are built.
+  Remaining:
+   - Listing companions in the Verwaltung (they show on the owner's sheet, the
+     character overview and the GM group overview / VTT roster).
+   - Open decisions from the concept doc: may players delete their own
+     companions; talents pre-selected by the animal template; item transfers
+     owner ↔ companion (via item ops); hit zones for non-humanoid bodies.
 - [ready] **Multiple sheets per character (shapeshifting)**: concept settled,
   see `docs/concepts/shapeshifting.md` ("Revised direction" and "Build plan").
   Phases 1 and 2 (separate sheets, active vs viewed, carry-over dialog, sync, detach

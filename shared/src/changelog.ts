@@ -278,10 +278,12 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Charaktere können Begleiter haben: Tiere, Vertraute oder Gefolgsleute wie ein Knappe. Jeder Begleiter hat einen vollständigen eigenen Bogen mit Eigenschaften, Energien, Talenten, Fähigkeiten, Gegenständen und Wunden, aber kein Geld und keine Schicksalspunkte.',
           'Angelegt werden Begleiter über „+ Begleiter“ in der Seitenleiste des eigenen Charakters. Eine Vorlage (Tier, Vertrauter, Gefolgsperson) füllt den neuen Bogen vor, etwa mit einer Tabelle für Unarten und Kategorien wie „Ausbildung“ für die Fähigkeiten.',
           'Begleiter erscheinen unter ihrem Charakter (Seitenleiste und Charakterübersicht) und zählen nicht als eigene Gruppenmitglieder.',
+          'Am Virtuellen Tisch hat jeder Begleiter eine eigene Marke und einen eigenen Platz in der Initiative. Die Marken der eigenen Begleiter lassen sich wie die des eigenen Charakters verschieben.',
           'Für Begleiter würfelt in der Regel die Spielleitung direkt von deren Bogen; im Feed steht der Wurf dann unter ihrem Namen. Auf dem Bogen des Begleiters ist angegeben, wer würfelt. Würfelt die Spielleitung, gibt es für den Spieler dort keine Würfel-Knöpfe.',
         ],
         admin: [
           '(Spielleiter) Auf dem Bogen eines Begleiters wird unter „Würfe“ festgelegt, ob die Spielleitung oder der Spieler würfelt, etwa für einen Knappen, den der Spieler selbst führt. Würfelt der Spieler, erscheint der Wurf unter dem Namen des Begleiters.',
+          '(Spielleiter) Gruppenübersicht und Gruppenleiste am Tisch zeigen Begleiter direkt unter ihrem Charakter. „Begleiter aufstellen“ stellt alle Begleiter eines Charakters auf einmal auf den Tisch. „Neuer Spieltag“ setzt auch das Training der Begleiter zurück.',
           '(Spielleiter) Ein Begleiter lässt sich auf seinem Bogen über „Besitzer ändern“ einem anderen Charakter übergeben. Wird ein Charakter gelöscht, gehen seine Begleiter an die Spielleitung und erscheinen in der Charakterübersicht unter „Begleiter ohne Besitzer“.',
         ],
       },
