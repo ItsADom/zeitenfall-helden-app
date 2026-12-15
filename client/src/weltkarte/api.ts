@@ -58,6 +58,8 @@ export const loescheKarte = (id: number, gruppe: Ansicht) => apiDelete(mitGruppe
 export const legeUnterkarteAn = (ortId: number, gruppe: Ansicht, name: string) =>
   apiPost<{ karte: KarteInfo }>(mitGruppe(`${BASIS}/orte/${ortId}/karten`, gruppe), { name }).then((r) => r.karte);
 /** New order of the maps on a place that this view may edit. */
+/** GM only: the order of the top-level maps (continents, planes, …); names all of them. */
+export const ordneHauptkarten = (ids: number[]) => apiPut(`${BASIS}/karten/reihenfolge`, { ids });
 export const ordneKarten = (ortId: number, gruppe: Ansicht, ids: number[]) =>
   apiPut(mitGruppe(`${BASIS}/orte/${ortId}/karten/reihenfolge`, gruppe), { ids });
 

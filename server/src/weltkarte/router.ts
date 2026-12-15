@@ -192,8 +192,15 @@ weltkarteApi.get('/karten', requireAuth, (req, res) => {
 weltkarteApi.post('/karten', requireAuth, requireGm, (req, res) => {
   const name = textFeld(req.body?.name, GRENZEN.name, true);
   if (!name) return ungueltig(res, 'Name fehlt oder ist zu lang.');
+  // A new top-level map (continent, plane, …) goes to the end of the order.
+  // Never a draft: top-level maps are visible to every group at once.
   const id = Number(
-    db.prepare('INSERT INTO maps (name, erstellt_von) VALUES (?, ?)').run(name, nutzer(req).id).lastInsertRowid,
+    db
+      .prepare(
+        `INSERT INTO maps (name, erstellt_von, sort)
+         VALUES (?, ?, (SELECT COALESCE(MAX(sort) + 1, 0) FROM maps WHERE ort_id IS NULL AND geloescht_at IS NULL))`,
+      )
+      .run(name, nutzer(req).id).lastInsertRowid,
   );
   res.status(201).json({ karte: karteInfo(ladeKarte(id)!) });
 });
@@ -227,16 +234,22 @@ weltkarteApi.patch('/karten/:id', requireAuth, (req, res) => {
   res.json({ karte: karteInfo(ladeKarte(karte.id)!) });
 });
 
-// A sub-map is deleted softly, like places: whatever hangs below it (its
+// A map is deleted softly, like places: whatever hangs below it (its
 // places, their maps) disappears with it and comes back on a restore.
-// Top-level maps are not deleted through the API.
+// A top-level map goes too, as long as another one is left.
 weltkarteApi.delete('/karten/:id', requireAuth, (req, res) => {
   const b = betrachter(req, res);
   if (!b) return;
   const karte = sichtbareKarte(idParam(req.params.id), b);
   if (!karte) return nichtGefunden(res);
   if (!darfKarteBearbeiten({ gruppeId: karte.gruppe_id }, b)) return verboten(res);
-  if (karte.ort_id === null) return ungueltig(res, 'Die Weltkarte selbst lässt sich nicht löschen.');
+  if (karte.ort_id === null) {
+    if (!istGmGesamt(b)) return verboten(res);
+    const andere = db
+      .prepare('SELECT COUNT(*) AS n FROM maps WHERE ort_id IS NULL AND geloescht_at IS NULL AND id != ?')
+      .get(karte.id) as { n: number };
+    if (andere.n === 0) return ungueltig(res, 'Die letzte Karte lässt sich nicht löschen.');
+  }
   const vorher = gruppenVorher(karte.id);
   db.prepare("UPDATE maps SET geloescht_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(karte.id);
   karteGeaendert(karte.id, vorher);
@@ -531,6 +544,28 @@ weltkarteApi.post('/orte/:id/karten', requireAuth, (req, res) => {
   );
   karteGeaendert(id);
   res.status(201).json({ karte: karteInfo(ladeKarte(id)!) });
+});
+
+// Order of the top-level maps (GM's full view): `ids` names all of them.
+weltkarteApi.put('/karten/reihenfolge', requireAuth, requireGm, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  if (!istGmGesamt(b)) return verboten(res);
+  const roh: unknown = req.body?.ids;
+  if (!Array.isArray(roh) || !roh.every((i) => Number.isInteger(i) && i > 0) || new Set(roh).size !== roh.length) {
+    return ungueltig(res, 'Ungültige Reihenfolge.');
+  }
+  const ids = roh as number[];
+  const alle = new Set(
+    (db.prepare('SELECT id FROM maps WHERE ort_id IS NULL AND geloescht_at IS NULL').all() as { id: number }[]).map((k) => k.id),
+  );
+  if (ids.length !== alle.size || !ids.every((i) => alle.has(i))) return ungueltig(res, 'Die Liste passt nicht zu den Karten.');
+  db.transaction(() => {
+    const setze = db.prepare('UPDATE maps SET sort = ? WHERE id = ?');
+    ids.forEach((id, i) => setze.run(i, id));
+  })();
+  for (const id of ids) karteGeaendert(id, gruppenVorher(id));
+  res.json({ ok: true });
 });
 
 // Order of the maps on a place (floors). `ids` must name exactly the maps on

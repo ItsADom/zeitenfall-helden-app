@@ -230,11 +230,14 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Reiserechner: Eine Route aus Wegpunkten (ein Klick auf einen Ort rastet dort ein) wird in Etappen mit eigener Reiseart, eigenem Tempo, Reisestunden pro Tag und Gelände aufgeteilt, auf Wunsch mit Rasttagen. Ergebnis sind Strecke, Stunden in Bewegung und Reisetage. Strecken lassen sich auch von Hand eintragen, und ein Maßstab unten links zeigt die Entfernungen.',
           'Karten an Orten: Ein Ort kann eigene Karten haben, etwa einen Stadtplan oder die Stockwerke eines Gebäudes, und auch darauf lassen sich wieder Orte setzen. Gruppen können eigene Karten anlegen, die nur sie sehen.',
           'Ortspläne: Eine Szene am Virtuellen Tisch lässt sich als Plan an einem Ort speichern und erscheint dann auf der Weltkarte. Umgekehrt wird ein Plan zur neuen Szene. Verborgenes bleibt dabei verborgen. Für Spielende gibt es dafür das neue Tisch-Recht „Ortspläne“.',
+          'Von der Karte eines Ortes führt ein Knopf in der Werkzeugleiste zurück zur Karte darüber, dort ist der Ort gleich ausgewählt.',
+          'Mehrere Karten: Über die Kartenauswahl in der Werkzeugleiste lässt sich zwischen Kontinenten, Ebenen oder anderen Welten wechseln, jede mit eigenen Orten. Beim nächsten Öffnen erscheint die zuletzt gezeigte Karte.',
         ],
         admin: [
           '(Spielleiter) Die Spielleitung lädt das Kartenbild hoch und setzt eigene Orte und Einträge, die zunächst nur für sie sichtbar sind. Beides lässt sich einzeln für bestimmte Gruppen oder für alle aufdecken, ein Ort auf Wunsch je Gruppe unter einem eigenen Namen. Die Notizen aller Gruppen sind für die Spielleitung einsehbar.',
           '(Spielleiter) Die Ansicht „Vorschau“ zeigt die Karte genau so, wie eine Gruppe sie sieht. Der Maßstab wird einmalig über eine gemessene Strecke mit bekannter Länge festgelegt.',
           '(Spielleiter) Neue Karten der Spielleitung an Orten sind zunächst Entwürfe und werden erst nach dem Freigeben für Gruppen sichtbar.',
+          '(Spielleiter) Weitere Karten wie Kontinente oder Ebenen werden in der Kartenauswahl angelegt, sortiert und gelöscht. Sie sind sofort für alle Gruppen sichtbar, ihre Orte wie gewohnt erst nach dem Aufdecken.',
         ],
       },
       {

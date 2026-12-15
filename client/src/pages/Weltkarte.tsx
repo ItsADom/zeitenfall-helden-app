@@ -12,18 +12,20 @@ import { streckeInPx } from 'shared';
 import type { KartenOrt, OrtTyp } from 'shared';
 import { useAuth } from '../App';
 import type { Ansicht, KarteInfo, KartenGruppe } from '../weltkarte/api';
-import { aendereKarte, aendereOrt, erneuerePlanbild, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn } from '../weltkarte/api';
+import { aendereKarte, aendereOrt, erneuerePlanbild, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn, loescheKarte, ordneHauptkarten } from '../weltkarte/api';
 import { farbeVon, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
 import { Detail } from '../weltkarte/Detail';
 import { KartenbildDialog, MassstabDialog, NameDialog, OrtDialog } from '../weltkarte/Dialoge';
 import { Glyphe } from '../weltkarte/glyphen';
+import { KartenWahl } from '../weltkarte/KartenWahl';
 import type { KarteHandle, Linie, Punkt } from '../weltkarte/Karte';
 import { Karte } from '../weltkarte/Karte';
 import type { EtappenPlan } from '../weltkarte/Reise';
 import { ETAPPEN_FARBEN, neueEtappe, Reise } from '../weltkarte/Reise';
 import { useLive } from '../weltkarte/useLive';
 
-const SPEICHER = { ansicht: 'weltkarte.ansicht', leisteZu: 'weltkarte.leisteZu', filterZu: 'weltkarte.filterZu' };
+// karte: the top-level map (continent …) last shown in this browser; /karte opens it.
+const SPEICHER = { ansicht: 'weltkarte.ansicht', leisteZu: 'weltkarte.leisteZu', filterZu: 'weltkarte.filterZu', karte: 'weltkarte.karte' };
 const schmal = () => window.matchMedia('(max-width: 47.5rem)').matches;
 function lies(k: string): string | null {
   try {
@@ -129,7 +131,11 @@ export default function Weltkarte() {
     };
   }, [ansicht]);
 
-  const weltkarte = karten?.find((k) => k.ortId === null) ?? null;
+  // Top-level maps (continents, planes …) in the GM's order; /karte opens the
+  // one this browser showed last, else the first.
+  const hauptkarten = karten?.filter((k) => k.ortId === null) ?? [];
+  const gemerkteKarte = Number(lies(SPEICHER.karte));
+  const weltkarte = hauptkarten.find((k) => k.id === gemerkteKarte) ?? hauptkarten[0] ?? null;
   // A map named in the URL that this view can't see stays null: the server
   // never listed it, so there is nothing to show (and nothing was sent).
   const karte = idParam === undefined ? weltkarte : (karten?.find((k) => k.id === karteIdAusUrl) ?? null);
@@ -190,6 +196,14 @@ export default function Weltkarte() {
     if (karteId !== null) kartenNeu().catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on a map change
   }, [karteId]);
+
+  // Remember the top-level map the shown map belongs to (for /karte).
+  useEffect(() => {
+    if (!karte || !karten) return;
+    let k: KarteInfo | undefined = karte;
+    for (let i = 0; k && k.elternId !== null && i < 32; i++) k = karten.find((x) => x.id === k!.elternId);
+    if (k && k.ortId === null) schreib(SPEICHER.karte, String(k.id));
+  }, [karte, karten]);
 
   const ansichtWaehlen = (wert: string) => {
     const a: Ansicht = wert === 'alle' ? null : Number(wert);
@@ -395,9 +409,11 @@ export default function Weltkarte() {
     if (k.elternId === null) break;
   }
   const kartenAmOrt = (ortId: number) => karten.filter((k) => k.ortId === ortId);
-  const kartenLink = (k: KarteInfo) => (k.ortId === null ? '/karte' : `/karte/${k.id}`);
+  const kartenLink = (k: KarteInfo) => `/karte/${k.id}`;
   // The map one level up, with the place this map hangs on.
   const obere = pfad.length > 1 ? pfad[pfad.length - 2] : null;
+  // On a top-level map: switch to another one (the GM also manages them here).
+  const zeigeWahl = !unterkarte && (hauptkarten.length > 1 || gmGesamt);
   const planKarte = karte.art === 'plan';
   const bildErneuern = async () => {
     setPlanBildLaeuft(true);
@@ -485,8 +501,30 @@ export default function Weltkarte() {
   return (
     <div className="wk-seite">
       <div className={`wk-flaeche${leisteZu ? ' wk-leiste-zu' : ''}${ohneAnimation ? ' wk-ohne-animation' : ''}`}>
-        {(!vorschau || obere) && (
+        {(!vorschau || obere || zeigeWahl) && (
           <div className="wk-werkzeuge" role="toolbar" aria-label="Kartenwerkzeuge">
+            {zeigeWahl && (
+              <>
+                <KartenWahl
+                  karten={hauptkarten}
+                  aktuell={karte.id}
+                  verwalten={gmGesamt}
+                  onWaehlen={(id) => navigate(`/karte/${id}`)}
+                  onNeu={() => setBildDialog('neu')}
+                  onOrdnen={async (ids) => {
+                    await ordneHauptkarten(ids);
+                    await kartenNeu();
+                  }}
+                  onLoeschen={async (id) => {
+                    await loescheKarte(id, null);
+                    await kartenNeu();
+                    if (id === karte.id) navigate(`/karte/${hauptkarten.find((k) => k.id !== id)!.id}`);
+                  }}
+                  onFehler={setFehler}
+                />
+                {!vorschau && <span className="wk-trenner" />}
+              </>
+            )}
             {obere && (
               <>
                 <button
@@ -548,11 +586,9 @@ export default function Weltkarte() {
                     {planBildLaeuft ? '⏳ Wird gezeichnet …' : '🖼 Bild erneuern'}
                   </button>
                 )}
-                {unterkarte && (
-                  <button type="button" title="Karte umbenennen" onClick={() => setUmbenennen(true)}>
-                    ✏ Umbenennen
-                  </button>
-                )}
+                <button type="button" title="Karte umbenennen" onClick={() => setUmbenennen(true)}>
+                  ✏ Umbenennen
+                </button>
               </>
             )}
               </>
@@ -862,6 +898,19 @@ export default function Weltkarte() {
           await aendereKarte(karte.id, ansicht ?? null, { kmProPx });
           await kartenNeu();
           setWerkzeug(null);
+        }}
+      />
+      <KartenbildDialog
+        offen={bildDialog === 'neu'}
+        neueKarte
+        startName=""
+        onAbbrechen={() => setBildDialog(null)}
+        onHochladen={async ({ name, datei }) => {
+          const k = await legeKarteAn(name);
+          await ladeKartenbildHoch(k.id, null, datei);
+          await kartenNeu();
+          setBildDialog(null);
+          navigate(`/karte/${k.id}`);
         }}
       />
       <KartenbildDialog
