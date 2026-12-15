@@ -123,11 +123,17 @@ export default function EinstellungenPage() {
   };
 
   useEffect(() => {
-    apiGet<{ characters: CharLite[] }>('/api/overview?mine=1')
+    apiGet<{ characters: (CharLite & { companions?: CharLite[] })[] }>('/api/overview?mine=1')
       .then((d) => {
-        setChars(d.characters);
-        const wanted = paramChar && d.characters.some((c) => c.id === paramChar) ? paramChar : null;
-        setSelId((prev) => prev ?? wanted ?? d.characters[0]?.id ?? null);
+        // Companions (Begleiter) have their own tabs and theme too; the overview
+        // only lists them under their owner, so they are listed right after it.
+        const all = d.characters.flatMap((c) => [
+          { id: c.id, name: c.name },
+          ...(c.companions ?? []).map((k) => ({ id: k.id, name: `${k.name} (Begleiter von ${c.name})` })),
+        ]);
+        setChars(all);
+        const wanted = paramChar && all.some((c) => c.id === paramChar) ? paramChar : null;
+        setSelId((prev) => prev ?? wanted ?? all[0]?.id ?? null);
       })
       .catch(() => {});
   }, [paramChar]);

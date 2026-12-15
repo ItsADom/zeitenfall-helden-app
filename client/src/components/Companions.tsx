@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { COMPANION_TEMPLATES, MAX_COMPANIONS } from "@shared/companions";
-import type { CompanionOf, CompanionSummary } from "@shared/companions";
-import { apiGet, apiPost, apiPut } from "../api";
-import { Dialog } from "./Dialog";
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { COMPANION_TEMPLATES, MAX_COMPANIONS } from '@shared/companions';
+import type { CompanionOf, CompanionSummary } from '@shared/companions';
+import { apiDelete, apiGet, apiPost, apiPut } from '../api';
+import { Dialog } from './Dialog';
 
 // Companions (Begleiter), docs/concepts/companions.md: the owner's list in the
 // sheet sidebar, the „+ Begleiter" dialog, and the owner line on a companion's
@@ -38,32 +38,20 @@ export function SidebarCompanions({
           + Begleiter
         </button>
       )}
-      <CreateCompanionDialog
-        open={open}
-        ownerId={ownerId}
-        onClose={() => setOpen(false)}
-      />
+      <CreateCompanionDialog open={open} ownerId={ownerId} onClose={() => setOpen(false)} />
     </div>
   );
 }
 
-function CreateCompanionDialog({
-  open,
-  ownerId,
-  onClose,
-}: {
-  open: boolean;
-  ownerId: number;
-  onClose: () => void;
-}) {
+function CreateCompanionDialog({ open, ownerId, onClose }: { open: boolean; ownerId: number; onClose: () => void }) {
   const navigate = useNavigate();
-  const [name, setName] = useState("");
+  const [name, setName] = useState('');
   const [template, setTemplate] = useState(COMPANION_TEMPLATES[0].key);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const close = () => {
-    setName("");
+    setName('');
     setTemplate(COMPANION_TEMPLATES[0].key);
     setError(null);
     onClose();
@@ -74,10 +62,7 @@ function CreateCompanionDialog({
     setBusy(true);
     setError(null);
     try {
-      const r = await apiPost<{ id: number }>(
-        `/api/characters/${ownerId}/companions`,
-        { name: name.trim(), template },
-      );
+      const r = await apiPost<{ id: number }>(`/api/characters/${ownerId}/companions`, { name: name.trim(), template });
       close();
       navigate(`/charakter/${r.id}`);
     } catch (e) {
@@ -97,11 +82,7 @@ function CreateCompanionDialog({
           <button className="small" onClick={close}>
             Abbrechen
           </button>
-          <button
-            className="primary"
-            disabled={!name.trim() || busy}
-            onClick={() => void create()}
-          >
+          <button className="primary" disabled={!name.trim() || busy} onClick={() => void create()}>
             Anlegen
           </button>
         </>
@@ -116,7 +97,7 @@ function CreateCompanionDialog({
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void create();
+              if (e.key === 'Enter') void create();
             }}
           />
         </label>
@@ -124,12 +105,7 @@ function CreateCompanionDialog({
           <legend>Vorlage</legend>
           {COMPANION_TEMPLATES.map((t) => (
             <label key={t.key} className="companion-template">
-              <input
-                type="radio"
-                name="companion-template"
-                checked={template === t.key}
-                onChange={() => setTemplate(t.key)}
-              />
+              <input type="radio" name="companion-template" checked={template === t.key} onChange={() => setTemplate(t.key)} />
               <span>
                 <strong>{t.label}</strong>
                 <span className="muted"> {t.hint}</span>
@@ -138,10 +114,8 @@ function CreateCompanionDialog({
           ))}
         </fieldset>
         <p className="muted">
-          Die Vorlage füllt nur den neuen Bogen vor. Ein Begleiter hat einen
-          vollständigen eigenen Bogen, aber kein Geld und keine
-          Schicksalspunkte. Würfe für Begleiter übernimmt in der Regel die
-          Spielleitung.
+          Die Vorlage füllt nur den neuen Bogen vor. Ein Begleiter hat einen vollständigen eigenen Bogen, aber kein Geld und keine
+          Schicksalspunkte. Würfe für Begleiter übernimmt in der Regel die Spielleitung.
         </p>
         {error && <p className="error">{error}</p>}
       </div>
@@ -161,17 +135,24 @@ export function CompanionOwnerLine({
   isGm: boolean;
   onChanged: () => void;
 }) {
-  const [choices, setChoices] = useState<{ id: number; name: string }[] | null>(
-    null,
-  );
+  const [choices, setChoices] = useState<{ id: number; name: string }[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const navigate = useNavigate();
+
+  const remove = async () => {
+    try {
+      await apiDelete(`/api/characters/${companionId}`);
+      navigate(companion.ownerId != null ? `/charakter/${companion.ownerId}` : '/charaktere');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const startChange = async () => {
     setError(null);
     try {
-      setChoices(
-        await apiGet<{ id: number; name: string }[]>("/api/admin/characters"),
-      );
+      setChoices(await apiGet<{ id: number; name: string }[]>('/api/admin/characters'));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -193,18 +174,15 @@ export function CompanionOwnerLine({
     <>
       {companion.ownerId != null ? (
         <>
-          Begleiter von{" "}
-          <Link to={`/charakter/${companion.ownerId}`}>
-            {companion.ownerName}
-          </Link>
+          Begleiter von <Link to={`/charakter/${companion.ownerId}`}>{companion.ownerName}</Link>
         </>
       ) : (
-        "Begleiter ohne Besitzer (bei der Spielleitung)"
+        'Begleiter ohne Besitzer (bei der Spielleitung)'
       )}
       {isGm &&
         (choices ? (
           <>
-            {" "}
+            {' '}
             <select
               autoFocus
               value=""
@@ -225,16 +203,26 @@ export function CompanionOwnerLine({
           </>
         ) : (
           <>
-            {" "}
-            <button
-              className="small"
-              onClick={() => void startChange()}
-              title="Begleiter an einen anderen Charakter übergeben"
-            >
+            {' '}
+            <button className="small" onClick={() => void startChange()} title="Begleiter an einen anderen Charakter übergeben">
               Besitzer ändern
             </button>
           </>
         ))}
+      {isGm &&
+        (confirmDelete ?
+          <>
+            {' '}
+            <button className="small danger" onClick={() => void remove()} onBlur={() => setConfirmDelete(false)} autoFocus>
+              Wirklich löschen?
+            </button>
+          </>
+        : <>
+            {' '}
+            <button className="small" onClick={() => setConfirmDelete(true)} title="Begleiter samt Bogen und Gegenständen löschen">
+              Löschen
+            </button>
+          </>)}
       {error && <span className="error"> {error}</span>}
     </>
   );

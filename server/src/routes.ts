@@ -1487,6 +1487,11 @@ api.put('/characters/:id/request', requireAuth, (req, res) => {
     res.status(400).json({ error: 'Charakter ist bereits einer Gruppe zugeordnet' });
     return;
   }
+  // A companion plays in its owner's group and must never become a group member itself.
+  if (companionOf(char.id)) {
+    res.status(400).json({ error: 'Begleiter gehören zur Gruppe ihres Charakters' });
+    return;
+  }
   const raw = ((req.body ?? {}) as { requestedGroupId?: unknown }).requestedGroupId;
   let requestedGroupId: number | null = null;
   if (raw != null && raw !== '') {

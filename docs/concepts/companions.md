@@ -131,7 +131,11 @@ reason, so phase 1 shows no roll buttons there at all.
 - **Owner's sheet:** a „Begleiter" list (sidebar or tab) with a chip per
   companion that opens its sheet, plus „+ Begleiter".
 - **Roster, group overview, Verwaltung:** listed under their owner, never as
-  top-level characters or group members.
+  top-level characters or group members. Phase 1 lists them only in the
+  owner's sidebar, on the character overview (`/charaktere`, plus the GM's
+  „Begleiter ohne Besitzer") and in the settings page's character picker; the
+  group overview and the Verwaltung do not show them yet. The GM deletes and
+  re-homes a companion from its own sheet header.
 - **VTT:** own token per companion (the owning player may move it), own
   initiative entry. Placing several at once matters for the beast-master case.
 - **Dice feed:** GM rolls appear as the GM; player-controlled companions appear

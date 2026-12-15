@@ -30,12 +30,17 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
 
 ## Mid-Prio
 
-- [sketch] **Animal/pet companion sheets**: a character owning a trained animal
-  or mount with its own small sheet (attributes, maybe a handful of
-  talents/skills). Not concepted at all yet: how much a pet sheet shares with
-  a full character sheet, how it's linked to its owner, whether it's a
-  separate `characters` row or something lighter, is all still open.
-   - topic is related to shapeshifting: a sheet that belongs to a specific character instead of being a standalone character
+- [ready] **Companion sheets (Begleiter: animals, familiars, squires)**: concept
+  in `docs/concepts/companions.md`. Phase 1 (model, create from the owner's
+  sheet, full companion sheet, GM owner change/delete, hand-over to the GM) is
+  built. Remaining:
+   - Phase 2, rolls: `rolls_by` toggle (GM only), GM roll buttons on companion
+     sheets, the shared server-side "may roll for this sheet" check. Until then
+     nobody can roll from a companion's sheet, so the „Begleiter" changelog
+     block should not be released before this.
+   - Phase 3, VTT: own tokens, player may move own companions' tokens,
+     initiative entries, bulk placement.
+   - Listing companions in the group overview and the Verwaltung.
 - [ready] **Multiple sheets per character (shapeshifting)**: concept settled,
   see `docs/concepts/shapeshifting.md` ("Revised direction" and "Build plan").
   Phases 1 and 2 (separate sheets, active vs viewed, carry-over dialog, sync, detach
@@ -53,8 +58,8 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
      The actual statuses can be hardcoded, no need for settings.
 - [sketch] **Ability bonus list (deferred from the ability-editing-dialog build)**:
   abilities now have their own `AbilityEditDialog`
-  (`client/src/components/AbilityEditDialog.tsx`, opened from
-  `AbilityManager.tsx`), mirroring `AddItemDialog`'s create/edit-in-one-
+  (`client/src/components/AbilityEditDialog.tsx`, opened from the
+  Zauber/Fähigkeiten tabs in `AbilityTable.tsx`), mirroring `AddItemDialog`'s create/edit-in-one-
   component shape — but deliberately shipped WITHOUT an item-bonus-style
   repeatable effect list. Explicitly deferred, not forgotten: **user
   feedback when deferring — such a list would only ever make sense on
