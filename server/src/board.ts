@@ -231,7 +231,7 @@ export function getTokenByCharacter(boardId: number, characterId: number): Board
   return row && toToken(row);
 }
 
-function bumpRev(boardId: number): void {
+export function bumpRev(boardId: number): void {
   db.prepare('UPDATE boards SET rev = rev + 1, updated_at = ? WHERE id = ?').run(Date.now(), boardId);
 }
 

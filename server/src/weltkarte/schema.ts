@@ -147,3 +147,54 @@ db.exec(`
     UPDATE maps SET entwurf = 1 WHERE ort_id = OLD.id;
   END;
 `);
+
+// ── Phase 2: place plans (Ortspläne) ─────────────────────────────────────────
+//
+// A plan is a VTT scene's map layer kept at a place: grid, painted tiles,
+// highlights, labels and images. Play state (tokens, fog, initiative,
+// measurements) stays with the scene. One row per plan map (maps.art = 'plan').
+// labels_json holds PlanBeschriftung[] (shared/src/weltkarteKarten.ts),
+// including labels that were secret (`verborgen`) when the GM saved.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS map_plans (
+    map_id INTEGER PRIMARY KEY REFERENCES maps(id) ON DELETE CASCADE,
+    cols INTEGER NOT NULL,
+    rows INTEGER NOT NULL,
+    seed INTEGER NOT NULL DEFAULT 0,
+    tiles_json TEXT NOT NULL DEFAULT '{}',
+    highlights_json TEXT NOT NULL DEFAULT '{}',
+    labels_json TEXT NOT NULL DEFAULT '[]',
+    aktualisiert_von INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  -- A plan's images, in field coordinates like board_images. The bytes are
+  -- their own copy in helden-assets.db (owner_type 'map', owner_id = map_id,
+  -- rolle 'plan:bild'), never shared with a scene: a scene's image can be
+  -- deleted at the table without touching the plan, and the other way round.
+  CREATE TABLE IF NOT EXISTS map_plan_images (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    map_id INTEGER NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+    asset_slug TEXT NOT NULL,
+    modus TEXT NOT NULL DEFAULT 'objekt',
+    x REAL NOT NULL DEFAULT 0,
+    y REAL NOT NULL DEFAULT 0,
+    w REAL NOT NULL DEFAULT 1,
+    h REAL NOT NULL DEFAULT 1,
+    rotation REAL NOT NULL DEFAULT 0,
+    opacity REAL NOT NULL DEFAULT 1,
+    z INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_map_plan_images_map ON map_plan_images(map_id);
+`);
+
+// Scenes: the plan a scene was created from (copy-and-link, explicit sync),
+// and the table right for players to import/save plans ('gm' | 'all', like
+// the other perm_* columns). Links and settings, so the DEFAULT is right for
+// every existing scene (unlinked, GM only).
+{
+  const spalten = new Set((db.prepare('PRAGMA table_info(boards)').all() as { name: string }[]).map((c) => c.name));
+  if (!spalten.has('plan_map_id')) db.exec('ALTER TABLE boards ADD COLUMN plan_map_id INTEGER REFERENCES maps(id) ON DELETE SET NULL');
+  if (!spalten.has('perm_plans')) db.exec("ALTER TABLE boards ADD COLUMN perm_plans TEXT NOT NULL DEFAULT 'gm'");
+}
