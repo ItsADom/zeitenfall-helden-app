@@ -63,6 +63,9 @@ interface TischOrt {
   id: number;
   name: string;
   typ: OrtTyp;
+  /** As the world map colours the marker (its origin as this viewer sees it, and the owner group). */
+  herkunft: KartenOrt['herkunft'];
+  gruppeId: number | null;
   /** Map the place lies on (for the world map link). */
   mapId: number;
   /** Breadcrumb down to the place's map: map and place names, top first. */
@@ -174,6 +177,8 @@ tischApi.get('/:gruppe/auswahl', requireAuth, (req, res) => {
         id: o.id,
         name: o.name,
         typ: o.typ,
+        herkunft: o.herkunft,
+        gruppeId: o.gruppeId,
         mapId: k.id,
         pfad,
         karten: (kartenAmOrt.get(o.id) ?? []).map((m) => ({

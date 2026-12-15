@@ -9,9 +9,9 @@ import type { KartenGruppe } from './api';
 export const gruppenFarbe = (gruppeId: number) => `var(--wk-gruppe-${gruppeId % 6})`;
 
 /** GM-only classes: a place no group or only some groups know of. */
-export const istGeheim = (o: KartenOrt) => o.herkunft === 'geheim' || o.herkunft === 'aufgedeckt';
+export const istGeheim = (o: Pick<KartenOrt, 'herkunft'>) => o.herkunft === 'geheim' || o.herkunft === 'aufgedeckt';
 
-export function farbeVon(o: KartenOrt): string {
+export function farbeVon(o: Pick<KartenOrt, 'herkunft' | 'gruppeId'>): string {
   if (o.herkunft === 'gruppe' && o.gruppeId !== null) return gruppenFarbe(o.gruppeId);
   // A player only ever gets 'bekannt' here: a place revealed to them looks
   // exactly like common knowledge, the GM's secret colour never reaches them.

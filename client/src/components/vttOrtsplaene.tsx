@@ -13,11 +13,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { BoardSettings } from '@shared/boardProtocol';
-import type { KartenArt, OrtTyp } from 'shared';
+import type { KartenArt, KartenOrt, OrtTyp } from 'shared';
 import { ApiError, apiGet, apiPost } from '../api';
 import { useDicePanel } from './dice/DicePanelProvider';
 import { erneuerePlanbild, type KarteInfo } from '../weltkarte/api';
-import { typName } from '../weltkarte/darstellung';
+import { farbeVon, typName } from '../weltkarte/darstellung';
+import { Glyphe } from '../weltkarte/glyphen';
 
 interface TischKarte {
   id: number;
@@ -34,6 +35,8 @@ interface TischOrt {
   id: number;
   name: string;
   typ: OrtTyp;
+  herkunft: KartenOrt['herkunft'];
+  gruppeId: number | null;
   mapId: number;
   pfad: string[];
   karten: TischKarte[];
@@ -63,6 +66,12 @@ export function VttOrtsplaene({ board, isGm }: { board: BoardSettings; isGm: boo
   const [ladeFehler, setLadeFehler] = useState('');
   const [modus, setModus] = useState<Modus>(null);
   const [suche, setSuche] = useState('');
+  // A linked scene's picker starts on its own place (other floors one click away); this widens it.
+  const [alleOrte, setAlleOrte] = useState(false);
+  const oeffne = (m: Exclude<Modus, null>) => {
+    setModus((jetzt) => (jetzt === m ? null : m));
+    setAlleOrte(false);
+  };
   const [nebelKomplett, setNebelKomplett] = useState(false);
   const [neuOrtId, setNeuOrtId] = useState<number | null>(null);
   const [neuName, setNeuName] = useState('');
@@ -155,7 +164,7 @@ export function VttOrtsplaene({ board, isGm }: { board: BoardSettings; isGm: boo
       : `Szene „${r.szene.name}“ ist bereitgelegt; die Spielleitung kann zu ihr wechseln.`;
   };
 
-  const sichtbareOrte = useMemo(() => {
+  const passendeOrte = useMemo(() => {
     if (!auswahl || !modus) return [];
     const s = suche.trim().toLocaleLowerCase('de');
     return auswahl.orte.filter((o) => {
@@ -164,6 +173,9 @@ export function VttOrtsplaene({ board, isGm }: { board: BoardSettings; isGm: boo
       return modus === 'laden' ? o.karten.some(ladbar) : o.darfPlanAnlegen || o.karten.some((k) => k.darfSpeichern);
     });
   }, [auswahl, modus, suche]);
+  // Only the linked place, until a search or "Alle Orte" widens it (and only if it is in the list at all).
+  const nurVerbundener = !!verbunden && !alleOrte && !suche.trim() && passendeOrte.some((o) => o.id === verbunden.ort.id);
+  const sichtbareOrte = nurVerbundener ? passendeOrte.filter((o) => o.id === verbunden!.ort.id) : passendeOrte;
 
   // Grouped under their breadcrumb, in list order.
   const gruppen = useMemo(() => {
@@ -225,14 +237,14 @@ export function VttOrtsplaene({ board, isGm }: { board: BoardSettings; isGm: boo
       <div className="vtt-tile-picker-row">
         <button
           className={`small${modus === 'laden' ? ' active' : ''}`}
-          onClick={() => setModus((m) => (m === 'laden' ? null : 'laden'))}
+          onClick={() => oeffne('laden')}
           title="Eine Karte von der Weltkarte als neue Szene laden"
         >
           + Aus Ortsplan …
         </button>
         <button
           className={`small${modus === 'speichern' ? ' active' : ''}`}
-          onClick={() => setModus((m) => (m === 'speichern' ? null : 'speichern'))}
+          onClick={() => oeffne('speichern')}
           title="Die Karte dieser Szene (ohne Marken, Nebel und Messungen) als Ortsplan an einem Ort speichern"
         >
           Als Ortsplan speichern …
@@ -260,6 +272,11 @@ export function VttOrtsplaene({ board, isGm }: { board: BoardSettings; isGm: boo
           )}
           {ladeFehler && <p className="vtt-ortsplan-meldung fehler">{ladeFehler}</p>}
           {!auswahl && !ladeFehler && <p className="muted">Lade …</p>}
+          {nurVerbundener && (
+            <button className="small vtt-ortsplan-alle" onClick={() => setAlleOrte(true)}>
+              Alle Orte zeigen
+            </button>
+          )}
           {auswahl && gruppen.length === 0 && (
             <p className="muted">{modus === 'laden' ? 'Keine Orte mit Karten gefunden.' : 'Keine Orte gefunden.'}</p>
           )}
@@ -269,9 +286,12 @@ export function VttOrtsplaene({ board, isGm }: { board: BoardSettings; isGm: boo
               <ul className="vtt-ortsplan-liste">
                 {orte.map((o) => (
                   <li key={o.id}>
-                    <div className="vtt-ortsplan-ort">
+                    <div className="vtt-ortsplan-ort" title={typName(o.typ)}>
+                      {/* The world map's marker: type glyph in the place's colour. */}
+                      <span className="vtt-ortsplan-glyphe" style={{ color: farbeVon(o) }}>
+                        <Glyphe k={o.typ} />
+                      </span>
                       <span>{o.name}</span>
-                      <span className="muted">{typName(o.typ)}</span>
                     </div>
                     <div className="vtt-ortsplan-karten">
                       {o.karten
