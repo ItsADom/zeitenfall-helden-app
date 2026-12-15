@@ -1,0 +1,148 @@
+# Companions (Begleiter) — concept
+
+Status: concept agreed with the developer (2026-12-15), not built.
+Loose reference: the group's paper "Tierbrief" (Vertrauter/Haustier block and an
+animal block: Name, Art/Zucht, Ausbildung, Unarten, Vor-/Nachteile,
+Fertigkeiten, Kampffertigkeiten, Rüstung table). The hit-zone graphic in that
+document is deliberately out of scope for now.
+
+## What a companion is
+
+A character-like sheet that **belongs to another character**: an animal, a
+familiar, a squire. Not a full PC, not an independent NPC.
+
+- **Full sheet.** Attributes, base values, resources, energies and special
+  energies, talents (tab always present, empty at creation), abilities,
+  Vor-/Nachteile, items, wounds, portrait, token image. Nothing is "reduced".
+- **Not a form.** Forms are mutually exclusive versions of one identity
+  (`docs/concepts/shapeshifting.md`); companions are present **at the same time**
+  as their owner and each other (a beast master may have six out at once). Each
+  companion is its own identity: own token, own initiative entry, own items.
+- **Shares nothing with its owner.** No money, no pouches, no Schicksalspunkte
+  (none at all for companions), no sync domains.
+- **Several per character**, and a companion **can change owner** (sold,
+  inherited, given away).
+- **Not a group member.** It does not appear in group member lists, group roll
+  requests, or coop pools.
+
+## Data model
+
+A companion is a hidden `characters` row, marked in a side table — the same
+pattern as forms (side table + resolver), **not** the same table and **not** the
+"active form" mechanic:
+
+```
+character_companions(
+  companion_id INTEGER PRIMARY KEY REFERENCES characters(id),
+  owner_id     INTEGER NULL REFERENCES characters(id),   -- NULL = handed to the GM
+  rolls_by     TEXT NOT NULL DEFAULT 'gm',               -- 'gm' | 'player'
+  pos          INTEGER NOT NULL DEFAULT 0                -- order on the owner's sheet
+)
+```
+
+- `characters.owner_user_id` of the companion = the owning player's user, so the
+  ordinary edit permission check works unchanged. `owner_id` points at the
+  owning **character**.
+- `characters.group_id` of the companion = the owner's group, kept in step when
+  the owner changes group or the companion changes owner. It is needed for
+  room checks and for the "handed to the GM" case below. Because the companion
+  is *not* a group member, every member/roster query must exclude
+  `character_companions` (same gotcha as `character_forms`).
+- Why a full `characters` row and not a lighter table: rolls, feed, abilities,
+  items (`owner_type`/`owner_id`), tokens, wounds and portraits are all keyed on
+  a character id. A separate pet table would need its own path through each.
+
+### Starting templates, not kinds
+
+No fixed `kind` column. On creation the player picks a starting template
+(e.g. *Tier*, *Vertrauter*, *Gefolgsmann*) that only **pre-fills** the sheet:
+default tab set, ability lists such as *Ausbildung*, *Fertigkeiten*,
+*Kampffertigkeiten*, an *Unarten* section for animals. After creation it is
+ordinary data; nothing in the app branches on the template.
+
+### Tierbrief fields → existing parts
+
+| Tierbrief | Where it lives |
+|---|---|
+| Name, Art/Zucht | Name; Art in bio/race like any character |
+| Ausbildung (e.g. „Kommunikation III") | Passive abilities in an ability list; the level is just part of the name. No catalogue, no level field |
+| Unarten | A dynamic-table section seeded by the animal template |
+| Vor-/Nachteile | The existing `vorteile`/`nachteile` sections (they get structured bonuses for free once that TODO is built) |
+| Fertigkeiten / Kampffertigkeiten | Ability lists (`char_ability_lists` + `char_abilities`), same as spells/abilities |
+| Rüstung (Stück/RS/BE) | Worn items + natural armour, as on any sheet |
+
+## Lifecycle
+
+- **Create:** the player creates companions from their own character's sheet
+  („+ Begleiter"), choosing a template.
+- **Change owner:** update `owner_id`, `characters.owner_user_id` and
+  `characters.group_id`. Items, wounds, portrait travel with the companion
+  because they are its own.
+- **Owner deleted:** companions are **handed to the GM**, not deleted:
+  `owner_id = NULL`, `owner_user_id` = the group's GM, `group_id` kept. The GM
+  sees them in a „Begleiter ohne Besitzer" list and can reassign them.
+- **Companion deleted:** the usual delete path plus the manual cleanups that
+  have no cascade: `char_items` by owner, `loescheAssetsFuer()`, board tokens,
+  initiative entries.
+- Every boot-time loop over `characters` must decide explicitly whether it
+  includes companions (bank-pouch repair must not give them a pouch: they have
+  no money).
+
+## Rolls
+
+The key rule: **companions are generally rolled by the GM**, because the owning
+player does not fully control them.
+
+- `rolls_by` per companion, default `'gm'`; **only the GM can change it**
+  (e.g. to `'player'` for a squire the player plays themselves).
+- `rolls_by = 'gm'`: the player gets **no roll button** on the companion's sheet
+  (probe buttons, weapon/damage buttons, ability roll buttons all hidden). The
+  server enforces the same: `roll.probe` etc. from the owning player for that
+  companion are rejected, not just hidden.
+- The GM rolls from the companion's sheet with a **real roll button**, not the
+  „request from player" button (`ProbeRollButton`'s `requestCtx` path) that GM
+  sees on other players' sheets today. The probe number is computed server-side
+  from the **companion's** data (`computeProbeForCharacter(companion.id, …)`).
+- **Feed author is simply the GM.** Who acted in-game is the GM's storytelling;
+  no „Rex (Begleiter von Aldo)" authorship needed.
+- `rolls_by = 'player'`: behaves like the player's own character, with roll
+  buttons and the player as author.
+
+Server changes this implies (`server/src/ws.ts`): `roll.probe` and friends
+currently accept only `owner_user_id = sender` and `charBelongsToRoom`. They
+need one shared check: *may this socket roll for this sheet?* =
+own non-companion character, or own companion with `rolls_by = 'player'`, or
+GM of the room for a companion with `rolls_by = 'gm'`. The room check for a
+companion goes through its `group_id` (or its owner's temp-group membership).
+
+## Where companions show up
+
+- **Owner's sheet:** a „Begleiter" list (sidebar or tab) with a chip per
+  companion that opens its sheet, plus „+ Begleiter".
+- **Roster, group overview, Verwaltung:** listed under their owner, never as
+  top-level characters or group members.
+- **VTT:** own token per companion (the owning player may move it), own
+  initiative entry. Placing several at once matters for the beast-master case.
+- **Dice feed:** GM rolls appear as the GM; player-controlled companions appear
+  under their own name.
+
+## Build plan
+
+1. **Model + sheet.** Side table, resolver/exclusion in all listings and
+   boot loops, create from the owner's sheet with templates, full companion
+   sheet, owner list, delete + hand-over-to-GM, owner change.
+2. **Rolls.** `rolls_by` (GM-only toggle), hidden buttons for the player,
+   real GM roll buttons on companion sheets, the shared server-side
+   "may roll for this sheet" check.
+3. **VTT.** Tokens, player may move own companions' tokens, initiative
+   entries, bulk placement.
+
+## Still open (decide while building, not blocking)
+
+- Talents on a companion: catalogue talents like any sheet, or should the
+  animal template pre-select a few? (Tab always exists, empty at creation.)
+- Item transfers between owner and companion go through item ops (never a
+  whole-list save, see CLAUDE.md) — reuse whatever the cross-owner transfer
+  work settles on.
+- Hit zones for non-humanoid bodies (the Tierbrief's horse graphic) — left out
+  on purpose for now.
