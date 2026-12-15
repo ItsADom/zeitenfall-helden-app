@@ -6,7 +6,7 @@
 // previews a group read-only. The server filters by that, so this page never
 // holds anything the viewer may not see.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { darfEntwurfSetzen, darfKarteBearbeiten, EINTRAG_KATEGORIEN, massstabStufe, ORT_TYPEN } from 'shared';
 import { streckeInPx } from 'shared';
 import type { KartenOrt, OrtTyp } from 'shared';
@@ -48,6 +48,10 @@ export default function Weltkarte() {
   // /karte = the world map, /karte/:id = any map (phase 2: maps of places).
   const { id: idParam } = useParams();
   const navigate = useNavigate();
+  // Coming up from a sub-map: the place it hangs on gets selected and centred.
+  const location = useLocation();
+  const zielOrt = (location.state as { ort?: unknown } | null)?.ort;
+  const zielErledigt = useRef<string | null>(null);
   const karteIdAusUrl = idParam && /^\d+$/.test(idParam) ? Number(idParam) : null;
 
   const [gruppen, setGruppen] = useState<KartenGruppe[] | null>(null);
@@ -227,6 +231,13 @@ export default function Weltkarte() {
     const o = orte?.find((x) => x.id === id);
     if (fliegen && o) fliegeZu(o);
   };
+  // Once per navigation, as soon as this map's places are there.
+  useEffect(() => {
+    if (typeof zielOrt !== 'number' || !orte || zielErledigt.current === location.key) return;
+    zielErledigt.current = location.key;
+    if (orte.some((o) => o.id === zielOrt)) waehle(zielOrt, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the places arrive, not on every selection
+  }, [orte, zielOrt, location.key]);
   const fliegeZu = (o: Punkt) => {
     const links = !leisteZu && !schmal() ? (leisteRef.current?.offsetWidth ?? 0) : 0;
     const rechts = Math.min(368, window.innerWidth * 0.6);
@@ -384,6 +395,9 @@ export default function Weltkarte() {
     if (k.elternId === null) break;
   }
   const kartenAmOrt = (ortId: number) => karten.filter((k) => k.ortId === ortId);
+  const kartenLink = (k: KarteInfo) => (k.ortId === null ? '/karte' : `/karte/${k.id}`);
+  // The map one level up, with the place this map hangs on.
+  const obere = pfad.length > 1 ? pfad[pfad.length - 2] : null;
   const planKarte = karte.art === 'plan';
   const bildErneuern = async () => {
     setPlanBildLaeuft(true);
@@ -471,8 +485,22 @@ export default function Weltkarte() {
   return (
     <div className="wk-seite">
       <div className={`wk-flaeche${leisteZu ? ' wk-leiste-zu' : ''}${ohneAnimation ? ' wk-ohne-animation' : ''}`}>
-        {!vorschau && (
+        {(!vorschau || obere) && (
           <div className="wk-werkzeuge" role="toolbar" aria-label="Kartenwerkzeuge">
+            {obere && (
+              <>
+                <button
+                  type="button"
+                  title={`Zurück zu „${obere.name}“, dort ist ${karte.ortName ? `„${karte.ortName}“` : 'der Ort'} ausgewählt`}
+                  onClick={() => navigate(kartenLink(obere), { state: { ort: karte.ortId } })}
+                >
+                  ↑ {obere.name}
+                </button>
+                {!vorschau && <span className="wk-trenner" />}
+              </>
+            )}
+            {!vorschau && (
+              <>
             <button
               type="button"
               className={werkzeug === 'ort' ? 'wk-an' : ''}
@@ -527,6 +555,8 @@ export default function Weltkarte() {
                 )}
               </>
             )}
+              </>
+            )}
           </div>
         )}
         {hinweis && <div className="wk-hinweis">{hinweis} (Esc bricht ab)</div>}
@@ -535,9 +565,11 @@ export default function Weltkarte() {
           <div className="wk-leiste-kopf">
             {pfad.length > 1 && (
               <nav className="wk-pfad" aria-label="Kartenpfad">
-                {pfad.slice(0, -1).map((k) => (
+                {pfad.slice(0, -1).map((k, i) => (
                   <span key={k.id}>
-                    <Link to={k.ortId === null ? '/karte' : `/karte/${k.id}`}>{k.name}</Link>
+                    <Link to={kartenLink(k)} state={{ ort: pfad[i + 1].ortId }}>
+                      {k.name}
+                    </Link>
                     <span aria-hidden="true"> › </span>
                   </span>
                 ))}

@@ -466,8 +466,16 @@ button.wk-zeile--gewaehlt:hover {
 .wk-werkzeuge {
   position: absolute;
   top: 0.75rem;
-  left: 50%;
+  /* Centred in the map area the open sidebar leaves free, and never wider
+     than it: otherwise its first buttons slide under the sidebar. Too many
+     buttons scroll as one row. */
+  left: calc(var(--wk-leiste-b) + (100% - var(--wk-leiste-b)) / 2);
+  max-width: calc(100% - var(--wk-leiste-b) - 1.5rem);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   transform: translateX(-50%);
+  transition: left 0.22s ease, max-width 0.22s ease;
   z-index: 500;
   display: flex;
   gap: 0.25rem;
@@ -476,6 +484,9 @@ button.wk-zeile--gewaehlt:hover {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow);
   padding: 0.25rem;
+}
+.wk-werkzeuge::-webkit-scrollbar {
+  display: none;
 }
 .wk-werkzeuge button {
   border: 0;
@@ -954,6 +965,14 @@ button.wk-vis--aus:hover {
 .wk-leiste-zu .wk-massstab {
   left: 0.75rem;
 }
+.wk-leiste-zu .wk-werkzeuge {
+  /* Same, right of the sidebar's handle (1.875rem plus a gap). */
+  left: calc(2.5rem + (100% - 2.5rem) / 2);
+  max-width: calc(100% - 3.25rem);
+}
+.wk-ohne-animation .wk-werkzeuge {
+  transition: none !important;
+}
 .wk-massstab-balken {
   height: 0.35rem;
   margin-top: 0.15rem;
@@ -961,7 +980,8 @@ button.wk-vis--aus:hover {
   border-top: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .wk-massstab {
+  .wk-massstab,
+  .wk-werkzeuge {
     transition: none;
   }
 }
@@ -976,6 +996,8 @@ button.wk-vis--aus:hover {
   }
   .wk-werkzeuge {
     top: 0.5rem;
+    left: 50%;
+    max-width: calc(100% - 1rem);
   }
   /* The panel spans almost the whole width here; start it below the toolbar. */
   .wk-detail {
