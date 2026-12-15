@@ -916,6 +916,7 @@ function MapCanvas({
   members,
   scenesOpen,
   setScenesOpen,
+  canPlans,
 }: {
   groupId: number;
   board: BoardSettings;
@@ -942,6 +943,8 @@ function MapCanvas({
   /** Lives in the page, not here: MapCanvas remounts on every scene switch (key = board id), which would otherwise close the picker the GM is working in. */
   scenesOpen: boolean;
   setScenesOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
+  /** Place plans (world map): GM, or players with the table right "Ortspläne" at a fixed group's table. */
+  canPlans: boolean;
 }) {
   const { cols, rows } = board;
   const totalW = cols * CELL_PX;
@@ -2582,7 +2585,7 @@ function MapCanvas({
         <button className="small" onClick={() => centerView(camera.x, camera.y, camera.zoom)} title="Die Ansicht aller auf die eigene zentrieren">
           Alle zentrieren
         </button>
-        {(isGm || board.permPlans === 'all') && (
+        {(isGm || canPlans) && (
           <button
             className={`small${scenesOpen ? ' active' : ''}`}
             onClick={() => {
@@ -2610,8 +2613,8 @@ function MapCanvas({
           Raue Kanten
         </button>
       </div>
-      {(isGm || board.permPlans === 'all') && scenesOpen && !pickerOpen && (
-        <ScenePicker board={board} isGm={isGm} onClose={() => setScenesOpen(false)} />
+      {(isGm || canPlans) && scenesOpen && !pickerOpen && (
+        <ScenePicker board={board} isGm={isGm} canPlans={canPlans} onClose={() => setScenesOpen(false)} />
       )}
       {isGm && settingsOpen && <BoardSettingsPopover board={board} onClose={() => setSettingsOpen(false)} />}
       <InitiativeStrip
@@ -4678,7 +4681,7 @@ const GRID_SIZE_MAX = 1000;
 // Flyout wie TilePicker/MeasureKindPicker (siehe TODO.md, "flyouts over inline
 // button sprawl"). Wechseln gilt sofort für den ganzen Raum, deshalb ist die
 // aktive Szene hervorgehoben und ein Klick darauf ein No-op.
-function ScenePicker({ board, isGm, onClose }: { board: BoardSettings; isGm: boolean; onClose: () => void }) {
+function ScenePicker({ board, isGm, canPlans, onClose }: { board: BoardSettings; isGm: boolean; canPlans: boolean; onClose: () => void }) {
   const activeId = board.id;
   const { boardScenes, listScenes, createScene, renameScene, deleteScene, switchScene } = useDicePanel();
   const [newName, setNewName] = useState('');
@@ -4782,7 +4785,7 @@ function ScenePicker({ board, isGm, onClose }: { board: BoardSettings; isGm: boo
           </div>
         </>
       )}
-      {(isGm || board.permPlans === 'all') && <VttOrtsplaene board={board} isGm={isGm} />}
+      {canPlans && <VttOrtsplaene board={board} isGm={isGm} />}
     </div>
   );
 }
@@ -5259,6 +5262,7 @@ export default function VirtualTable() {
           members={meta.members}
           scenesOpen={scenesOpen}
           setScenesOpen={setScenesOpen}
+          canPlans={user.isGm || (boardSettings.permPlans === 'all' && !meta.group.isTemp)}
         />
 
         {chatCollapsed ? (
