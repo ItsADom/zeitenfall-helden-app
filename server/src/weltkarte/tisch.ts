@@ -23,7 +23,7 @@ import {
   kartenPfad,
   karteSichtbar,
 } from 'shared';
-import type { KartenArt, KartenBetrachter, KartenOrt, OrtTyp } from 'shared';
+import type { KartenArt, KartenBetrachter, KartenOrt, KartenOrtVoll, OrtTyp } from 'shared';
 import { requireAuth } from '../auth.js';
 import type { SessionUser } from '../auth.js';
 import { getOrCreateBoard, setActiveScene } from '../board.js';
@@ -121,12 +121,25 @@ function sichtbareKarte(id: number | null, b: KartenBetrachter): KarteZeile | un
 }
 
 /** The place as this viewer knows it, if visible and on a visible map. */
-function sichtbarerOrt(ortId: number | null, b: KartenBetrachter): { ort: KartenOrt; mapId: number } | undefined {
+function sichtbarerOrt(
+  ortId: number | null,
+  b: KartenBetrachter,
+): { ort: KartenOrt; voll: KartenOrtVoll; mapId: number } | undefined {
   if (ortId === null) return undefined;
   const mapId = mapVonOrt(ortId);
   if (mapId === undefined || !sichtbareKarte(mapId, b)) return undefined;
-  const ort = fuerBetrachter(ladeOrteVoll(mapId, ortId), b)[0];
-  return ort ? { ort, mapId } : undefined;
+  const voll = ladeOrteVoll(mapId, ortId)[0];
+  const ort = voll ? fuerBetrachter([voll], b)[0] : undefined;
+  return ort && voll ? { ort, voll, mapId } : undefined;
+}
+
+/**
+ * May this viewer add a plan on the place? Built from the place's own row:
+ * ladeKartenBaum() only holds places that already have a map, so a fresh
+ * place would always look forbidden there.
+ */
+function darfPlanAnlegen(voll: KartenOrtVoll, mapId: number, b: KartenBetrachter): boolean {
+  return darfUnterkarteAnlegen({ ...voll, mapId, geloescht: false }, b);
 }
 
 function fehler(res: Response, err: unknown): void {
@@ -151,9 +164,12 @@ tischApi.get('/:gruppe/auswahl', requireAuth, (req, res) => {
 
   // Places as this viewer knows them, per visible map.
   const orteJeKarte = new Map<number, KartenOrt[]>();
+  const vollJeOrt = new Map<number, KartenOrtVoll>();
   const ortName = new Map<number, string>();
   for (const k of karten) {
-    const orte = fuerBetrachter(ladeOrteVoll(k.id), z.b);
+    const alleVoll = ladeOrteVoll(k.id);
+    for (const v of alleVoll) vollJeOrt.set(v.id, v);
+    const orte = fuerBetrachter(alleVoll, z.b);
     orteJeKarte.set(k.id, orte);
     for (const o of orte) ortName.set(o.id, o.name);
   }
@@ -191,10 +207,7 @@ tischApi.get('/:gruppe/auswahl', requireAuth, (req, res) => {
           gruppenKarte: m.gruppe_id !== null,
           darfSpeichern: m.art === 'plan' && darfKarteBearbeiten({ gruppeId: m.gruppe_id }, z.b),
         })),
-        darfPlanAnlegen: (() => {
-          const knoten = baum.orte.get(o.id);
-          return !!knoten && darfUnterkarteAnlegen(knoten, z.b);
-        })(),
+        darfPlanAnlegen: darfPlanAnlegen(vollJeOrt.get(o.id)!, k.id, z.b),
       });
     }
   }
@@ -252,8 +265,7 @@ tischApi.post('/:gruppe/speichern', requireAuth, (req, res) => {
   } else {
     const gefunden = sichtbarerOrt(idParam(req.body?.ortId), z.b);
     if (!gefunden) return res.status(404).json({ error: 'Ort nicht gefunden' });
-    const knoten = ladeKartenBaum().orte.get(gefunden.ort.id);
-    if (!knoten || !darfUnterkarteAnlegen(knoten, z.b)) return res.status(403).json({ error: 'Keine Berechtigung' });
+    if (!darfPlanAnlegen(gefunden.voll, gefunden.mapId, z.b)) return res.status(403).json({ error: 'Keine Berechtigung' });
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
     if (!name || name.length > NAME_MAX) return res.status(400).json({ error: 'Name fehlt oder ist zu lang.' });
     const gruppeId = besitzerNeuerKarte(z.b);
