@@ -8,6 +8,7 @@
 // Status codes: something the viewer may not see -> 404 (never confirm it
 // exists); something visible but not editable -> 403.
 import express, { Router } from 'express';
+import sharp from 'sharp';
 import type { Request, Response } from 'express';
 import {
   betroffeneGruppen,
@@ -24,6 +25,9 @@ import {
   darfUnterkarteAnlegen,
   gruppenMitKarte,
   karteSichtbar,
+  kmProPxFuerPlan,
+  planFuerWeltkarte,
+  planPxProFeld,
 } from 'shared';
 import type { KartenBetrachter, KartenOrtVoll } from 'shared';
 import { requireAuth, requireGm } from '../auth.js';
@@ -33,6 +37,8 @@ import { karteInfo, ladeKarte, ladeKartenBaum, ladeOrteVoll, listeKarten, mapVon
 import type { KarteZeile } from './daten.js';
 import { KartenBildFehler, KartenMasseGeaendert, ladeKachel, speichereKartenbild } from './kacheln.js';
 import { meldeKartenAenderung, pruefeAbos } from './live.js';
+import { ladeAsset } from '../assets/store.js';
+import { ladePlan } from './plaene.js';
 import { betrachterFuer, gruppeAusAnfrage, kartenGruppenFuer } from './zugriff.js';
 
 export const weltkarteApi = Router();
@@ -286,6 +292,89 @@ weltkarteApi.get('/karten/:id/kacheln/:v/:z/:x/:y', requireAuth, (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable');
   res.send(daten);
 });
+
+// ── Place plans (phase 2) ───────────────────────────────────────────────────
+//
+// What the world map shows of a plan: player-visible data only (no hidden
+// images, no secret labels), for everyone who may see the map. The browser
+// renders the picture from it (client/src/weltkarte/planBild.ts); the same
+// data gives the same picture whoever renders it.
+
+/** A visible plan map, or undefined (answer 404). */
+function sichtbarerPlan(req: Request, b: KartenBetrachter): KarteZeile | undefined {
+  const karte = sichtbareKarte(idParam(req.params.id), b);
+  return karte?.art === 'plan' ? karte : undefined;
+}
+
+weltkarteApi.get('/karten/:id/plan', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const karte = sichtbarerPlan(req, b);
+  if (!karte) return nichtGefunden(res);
+  const plan = ladePlan(karte.id);
+  res.json({
+    plan: plan ? planFuerWeltkarte(plan) : null,
+    pxProFeld: plan ? planPxProFeld(plan.cols, plan.rows) : null,
+  });
+});
+
+// The bytes of a plan image, for the renderer. Only images of this plan that
+// the picture shows (never a hidden one), only for viewers of the map.
+weltkarteApi.get('/karten/:id/plan/bilder/:slug', requireAuth, (req, res) => {
+  const b = betrachter(req, res);
+  if (!b) return;
+  const karte = sichtbarerPlan(req, b);
+  const slug = String(req.params.slug);
+  const zeile = karte
+    ? (db.prepare('SELECT hidden FROM map_plan_images WHERE map_id = ? AND asset_slug = ?').get(karte.id, slug) as
+        | { hidden: number }
+        | undefined)
+    : undefined;
+  const asset = zeile && !zeile.hidden ? ladeAsset(slug) : null;
+  if (!asset || asset.ownerType !== 'map' || asset.ownerId !== karte!.id) return nichtGefunden(res);
+  res.set('Content-Type', asset.mime);
+  res.set('Cache-Control', 'private, max-age=31536000, immutable');
+  res.send(asset.data);
+});
+
+// "Bild erneuern": the rendered picture of a plan. Editors of the map only
+// (a viewer could otherwise replace a GM plan's picture with anything). The
+// size must match the plan's grid at its fixed px per field, so the scale is
+// exact and set here, not calibrated.
+weltkarteApi.put(
+  '/karten/:id/planbild',
+  requireAuth,
+  express.raw({ type: ['image/png', 'image/webp'], limit: '32mb' }),
+  async (req, res) => {
+    const b = betrachter(req, res);
+    if (!b) return;
+    const karte = sichtbarerPlan(req, b);
+    if (!karte) return nichtGefunden(res);
+    if (!darfKarteBearbeiten({ gruppeId: karte.gruppe_id }, b)) return verboten(res);
+    const plan = ladePlan(karte.id);
+    if (!plan) return ungueltig(res, 'Der Ortsplan ist noch leer.');
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) return ungueltig(res, 'Kein Bild erhalten.');
+    const pxProFeld = planPxProFeld(plan.cols, plan.rows);
+    const soll = { breite: plan.cols * pxProFeld, hoehe: plan.rows * pxProFeld };
+    const ist = await sharp(req.body).metadata().catch(() => null);
+    if (!ist || ist.width !== soll.breite || ist.height !== soll.hoehe) {
+      return ungueltig(res, `Das Bild muss ${soll.breite}×${soll.hoehe} Bildpunkte groß sein.`);
+    }
+    try {
+      const u = nutzer(req);
+      const vorher = gruppenVorher(karte.id);
+      await speichereKartenbild(karte.id, req.body, String(req.headers['content-type']), { id: u.id, name: u.displayName }, {
+        kmProPx: kmProPxFuerPlan(pxProFeld),
+      });
+      karteGeaendert(karte.id, vorher);
+      res.json({ karte: karteInfo(ladeKarte(karte.id)!) });
+    } catch (err) {
+      if (err instanceof KartenBildFehler) return ungueltig(res, err.message);
+      console.error('[weltkarte] Planbild fehlgeschlagen:', err);
+      res.status(500).json({ error: 'Das Bild konnte nicht verarbeitet werden.' });
+    }
+  },
+);
 
 // ── Places ──────────────────────────────────────────────────────────────────
 

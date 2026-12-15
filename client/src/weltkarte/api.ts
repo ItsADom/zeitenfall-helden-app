@@ -3,7 +3,7 @@
 // Every place-level call carries the group the viewer LOOKS AS (`gruppe`):
 // a player always names one; the GM names one for the read-only preview and
 // none for the full view. The server decides from that what to send.
-import type { EintragKategorie, KartenOrt, OrtTyp } from 'shared';
+import type { EintragKategorie, KartenOrt, OrtTyp, PlanDaten } from 'shared';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api';
 
 export interface KartenGruppe {
@@ -114,3 +114,30 @@ export const loescheEintrag = (eintragId: number, gruppe: Ansicht) =>
 /** GM only: the full set of groups a GM entry is revealed to. */
 export const setzeEintragGruppen = (eintragId: number, gruppen: number[]) =>
   apiPut<OrtAntwort>(`${BASIS}/eintraege/${eintragId}/gruppen`, { gruppen }).then((r) => r.ort);
+
+// ── Place plans (phase 2) ────────────────────────────────────────────────────
+
+/** A plan as the world map shows it (no hidden images, no secret labels); null = never saved. */
+export const ladePlanDaten = (karteId: number, gruppe: Ansicht) =>
+  apiGet<{ plan: PlanDaten | null; pxProFeld: number | null }>(mitGruppe(`${BASIS}/karten/${karteId}/plan`, gruppe));
+
+export const planBildUrl = (karteId: number, gruppe: Ansicht, slug: string) =>
+  mitGruppe(`${BASIS}/karten/${karteId}/plan/bilder/${encodeURIComponent(slug)}`, gruppe);
+
+/** Renders the plan's picture here and uploads it ("Bild erneuern"). Editors of the map only. */
+export async function erneuerePlanbild(karteId: number, gruppe: Ansicht): Promise<KarteInfo> {
+  const { plan, pxProFeld } = await ladePlanDaten(karteId, gruppe);
+  if (!plan || !pxProFeld) throw new Error('Der Ortsplan ist noch leer. Er entsteht am Spieltisch über „Als Ortsplan speichern“.');
+  // Loaded on demand: the renderer pulls in the VTT's map layer.
+  const { renderePlanbild } = await import('./planBild');
+  const bild = await renderePlanbild(plan, pxProFeld, (slug) => planBildUrl(karteId, gruppe, slug));
+  const res = await fetch(mitGruppe(`${BASIS}/karten/${karteId}/planbild`, gruppe), {
+    method: 'PUT',
+    headers: { 'Content-Type': bild.type },
+    body: bild,
+    credentials: 'same-origin',
+  });
+  const body = (await res.json().catch(() => ({}))) as { karte?: KarteInfo; error?: string };
+  if (!res.ok || !body.karte) throw new ApiError(res.status, body.error ?? res.statusText, body);
+  return body.karte;
+}

@@ -12,7 +12,7 @@ import { streckeInPx } from 'shared';
 import type { KartenOrt, OrtTyp } from 'shared';
 import { useAuth } from '../App';
 import type { Ansicht, KarteInfo, KartenGruppe } from '../weltkarte/api';
-import { aendereKarte, aendereOrt, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn } from '../weltkarte/api';
+import { aendereKarte, aendereOrt, erneuerePlanbild, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn } from '../weltkarte/api';
 import { farbeVon, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
 import { Detail } from '../weltkarte/Detail';
 import { KartenbildDialog, MassstabDialog, NameDialog, OrtDialog } from '../weltkarte/Dialoge';
@@ -72,6 +72,7 @@ export default function Weltkarte() {
   const [neuerOrt, setNeuerOrt] = useState<Punkt | null>(null);
   const [bildDialog, setBildDialog] = useState<null | 'neu' | 'ersetzen'>(null);
   const [umbenennen, setUmbenennen] = useState(false);
+  const [planBildLaeuft, setPlanBildLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
   const [leisteZu, setLeisteZu] = useState(() => schmal() || lies(SPEICHER.leisteZu) === '1');
   const [filterZu, setFilterZu] = useState(() => lies(SPEICHER.filterZu) === '1');
@@ -383,6 +384,19 @@ export default function Weltkarte() {
     if (k.elternId === null) break;
   }
   const kartenAmOrt = (ortId: number) => karten.filter((k) => k.ortId === ortId);
+  const planKarte = karte.art === 'plan';
+  const bildErneuern = async () => {
+    setPlanBildLaeuft(true);
+    setFehler('');
+    try {
+      await erneuerePlanbild(karte.id, ansicht ?? null);
+      await kartenNeu();
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Das Bild konnte nicht erneuert werden.');
+    } finally {
+      setPlanBildLaeuft(false);
+    }
+  };
   const alleOrte = orte ?? [];
   const sichtbareEintraege = alleOrte.flatMap((o) => o.eintraege);
   const hinweis =
@@ -495,6 +509,16 @@ export default function Weltkarte() {
                       🖼 Kartenbild
                     </button>
                   </>
+                )}
+                {planKarte && (
+                  <button
+                    type="button"
+                    title="Das Bild des Ortsplans neu zeichnen"
+                    disabled={planBildLaeuft}
+                    onClick={() => void bildErneuern()}
+                  >
+                    {planBildLaeuft ? '⏳ Wird gezeichnet …' : '🖼 Bild erneuern'}
+                  </button>
                 )}
                 {unterkarte && (
                   <button type="button" title="Karte umbenennen" onClick={() => setUmbenennen(true)}>
@@ -713,7 +737,12 @@ export default function Weltkarte() {
             />
           ) : (
             <div className="wk-hinweisseite">
-              <p>Für diese Karte ist noch kein Bild hochgeladen.</p>
+              <p>{planKarte ? 'Für diesen Ortsplan gibt es noch kein Bild.' : 'Für diese Karte ist noch kein Bild hochgeladen.'}</p>
+              {darfBearbeiten && planKarte && (
+                <button type="button" className="primary" disabled={planBildLaeuft} onClick={() => void bildErneuern()}>
+                  {planBildLaeuft ? 'Wird gezeichnet …' : 'Bild erneuern'}
+                </button>
+              )}
               {darfBearbeiten && bildKarte && (
                 <button type="button" className="primary" onClick={() => setBildDialog('ersetzen')}>Kartenbild hochladen</button>
               )}

@@ -108,18 +108,21 @@ export function KartenDefs({
   rows,
   seed,
   rauschkante,
+  hintergrund = 'var(--map-outer, var(--surface-sunken))',
 }: {
   ebenen: KartenEbenen;
   cols: number;
   rows: number;
   seed: number;
   rauschkante: boolean;
+  /** Field background; a fixed colour where CSS variables don't exist (a rendered picture). */
+  hintergrund?: string;
 }) {
   const { usedMaterialKeys, materialCells } = ebenen;
   return (
     <>
       <pattern id="vtt-grid" width={CELL_PX} height={CELL_PX} patternUnits="userSpaceOnUse">
-        <rect width={CELL_PX} height={CELL_PX} fill="var(--map-outer, var(--surface-sunken))" />
+        <rect width={CELL_PX} height={CELL_PX} fill={hintergrund} />
       </pattern>
       {/* Texturen hängen an Zell-Einheiten, nicht Brett-Pixeln — sie
           werden nur innerhalb der skalierten <g> unten referenziert

@@ -140,6 +140,12 @@ export async function speichereKartenbild(
   bild: Buffer,
   mime: string,
   uploader: { id: number; name: string },
+  /**
+   * Place plans (phase 2): the picture is rendered from the plan at a fixed
+   * px per field, so a grown grid keeps every place where it was (the origin
+   * is the top-left field) and the size may change; the scale comes with it.
+   */
+  plan?: { kmProPx: number },
 ): Promise<{ breite: number; hoehe: number; maxZoom: number; kachelVersion: number; kacheln: number }> {
   if (laufend.has(mapId)) throw new KartenBildFehler('Für diese Karte läuft schon ein Upload.');
   laufend.add(mapId);
@@ -153,7 +159,7 @@ export async function speichereKartenbild(
 
     const hatOrte = !!db.prepare('SELECT 1 FROM map_places WHERE map_id = ? AND geloescht_at IS NULL LIMIT 1').get(mapId);
     const masseAnders = karte.breite > 0 && (karte.breite !== pyramide.breite || karte.hoehe !== pyramide.hoehe);
-    if (hatOrte && masseAnders) {
+    if (hatOrte && masseAnders && !plan) {
       throw new KartenMasseGeaendert(
         { breite: karte.breite, hoehe: karte.hoehe },
         { breite: pyramide.breite, hoehe: pyramide.hoehe },
@@ -196,8 +202,8 @@ export async function speichereKartenbild(
     // 2. Point the map at them.
     db.prepare(
       `UPDATE maps SET breite = ?, hoehe = ?, max_zoom = ?, kachel_groesse = ?, kachel_version = ?,
-                       updated_at = datetime('now') WHERE id = ?`,
-    ).run(pyramide.breite, pyramide.hoehe, pyramide.maxZoom, KACHEL_GROESSE, version, mapId);
+                       km_pro_px = CASE WHEN ? THEN ? ELSE km_pro_px END, updated_at = datetime('now') WHERE id = ?`,
+    ).run(pyramide.breite, pyramide.hoehe, pyramide.maxZoom, KACHEL_GROESSE, version, plan ? 1 : 0, plan?.kmProPx ?? null, mapId);
 
     // 3. Only now drop older pyramids.
     loescheAssetsMitRolle('map', mapId, 'kachel:', `kachel:${version}:`);

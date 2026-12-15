@@ -82,6 +82,7 @@ export function OrtKarten({
                   </span>
                 )}
                 {k.gruppeId === null && !gmGesamt && !vorschau && <span className="wk-vis wk-vis--sl">Spielleitung</span>}
+                {k.art === 'plan' && <span className="wk-vis">Ortsplan</span>}
                 {k.kachelVersion === 0 && <span className="muted">ohne Bild</span>}
                 {darfEntwurfSetzen(k, b) ? (
                   <button
