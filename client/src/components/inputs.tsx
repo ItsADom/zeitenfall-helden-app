@@ -42,6 +42,7 @@ export function NumInput({
   min,
   className,
   onEnter,
+  stepper,
 }: {
   value: number;
   onChange: (v: number) => void;
@@ -60,6 +61,13 @@ export function NumInput({
   className?: string;
   /** Enter im Feld — z. B. AktuellFeld's Betragsfeld wirkt wie der Standard-Knopf. */
   onEnter?: () => void;
+  /**
+   * Small ▲/▼ buttons next to the field for +1/−1 — for values that mostly
+   * grow in small steps (TaW, Lernfortschritt). Not the browser's native
+   * spinner: tables hide that one because it clips the digits in narrow
+   * columns (see forms.css). Respects min/max like typing does.
+   */
+  stepper?: boolean;
 }) {
   const readOnly = useReadOnly();
   // Was gerade im Feld STEHT, solange getippt wird — nicht was der Charakter
@@ -87,7 +95,15 @@ export function NumInput({
     if (v !== typed) setDraft(null);
   };
 
-  return (
+  const step = (delta: 1 | -1) => {
+    let v = safe + delta;
+    if (max !== undefined) v = Math.min(v, max);
+    if (min !== undefined) v = Math.max(v, min);
+    setDraft(null);
+    if (v !== safe) onChange(v);
+  };
+
+  const input = (
     <input
       type="number"
       className={className}
@@ -116,6 +132,21 @@ export function NumInput({
           : undefined
       }
     />
+  );
+  if (!stepper || disabled) return input;
+  return (
+    <span className="num-step">
+      {input}
+      {/* tabIndex -1: the field itself already steps with the arrow keys. */}
+      <span className="num-step-btns">
+        <button type="button" tabIndex={-1} title="+1" disabled={max !== undefined && safe >= max} onClick={() => step(1)}>
+          ▲
+        </button>
+        <button type="button" tabIndex={-1} title="−1" disabled={min !== undefined && safe <= min} onClick={() => step(-1)}>
+          ▼
+        </button>
+      </span>
+    </span>
   );
 }
 

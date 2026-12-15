@@ -157,6 +157,73 @@ table.sheet input[type='number'] {
   -moz-appearance: textfield;
 }
 
+/* NumInput with `stepper`: the field plus a narrow column of ▲/▼ for ±1.
+   Replaces the native spinner, which is hidden in tables (above) because it
+   clips the digits; this one sits beside the number instead of over it. */
+.num-step {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0.125rem;
+  width: 100%;
+  min-width: 0;
+  /* The buttons only show where the cell leaves room for the number next to
+     them (see the container query below). In a narrow column (Kampftalente's
+     TaW at a half-width window) they would squeeze the field until the number
+     vanishes; there the field's own arrow keys still step. */
+  container-type: inline-size;
+}
+.num-step > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.num-step-btns {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+}
+.num-step-btns button {
+  flex: 1 1 0;
+  width: 0.875rem;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.num-step-btns button + button {
+  margin-top: 1px;
+}
+.num-step-btns button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--input-bg);
+}
+.num-step-btns button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+@container (max-width: 3.25rem) {
+  .num-step-btns {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .num-step-btns button {
+    width: 1.75rem;
+    font-size: 0.75rem;
+  }
+  @container (max-width: 4.25rem) {
+    .num-step-btns {
+      display: none;
+    }
+  }
+}
+
 /* ---------- Buttons ---------- */
 
 button.primary {

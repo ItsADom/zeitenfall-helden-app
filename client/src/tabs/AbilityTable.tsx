@@ -1,5 +1,4 @@
 import { Fragment, useState } from 'react';
-import { Link } from 'react-router-dom';
 import type { Ability, Attributes } from '@shared/abilities';
 import { abilityGrade, abilityGradeLabel, groupAbilities } from '@shared/abilities';
 import type { StatBoni } from '@shared/items';
@@ -7,8 +6,9 @@ import { elementKostenBoni, elementKostenBonusKey, elementProbeBonus, elementPro
 import { probeExprHasWeaponTerm, probeExprZahl, signaturErleichterung } from '@shared/rules';
 import { RESOURCE_KEYS } from '@shared/types';
 import type { ResourceKey } from '@shared/types';
+import { AbilityEditDialog } from '../components/AbilityEditDialog';
 import { BonusWert } from '../components/BonusWert';
-import { AlwaysEditable } from '../components/displayMode';
+import { AlwaysEditable, useReadOnly } from '../components/displayMode';
 import AbilityWeaponRollButton from '../components/dice/AbilityWeaponRollButton';
 import ProbeRollButton from '../components/dice/ProbeRollButton';
 import { FavPin } from '../components/FavPin';
@@ -20,11 +20,14 @@ import { useChar } from '../pages/Character';
 // Kürzel wie in der Charakterbogen-Seitenleiste (CharacterSidebar.tsx RES_ABBR).
 const RES_ABBR: Record<ResourceKey, string> = { le: 'LP', aus: 'AUS', ase: 'ASP' };
 
-// Gemeinsame Ansicht für die Reiter „Zauber" und „Fähigkeiten": eine reine
-// Anzeige auf die Stammliste (verwaltet unter „Zauber & Fähigkeiten verwalten").
-// Alles außer dem Fortschritt wird nur dargestellt; der Fortschritt ist auch im
-// Nur-Lesen-Modus editierbar, weil er im Spiel oft angefasst wird. Suchen,
-// Filtern, Sortieren und Gruppieren helfen, wenn die Liste groß wird.
+// Gemeinsame Ansicht für die Reiter „Zauber" und „Fähigkeiten" auf die eine
+// Stammliste (data.abilities). Bearbeitet wird direkt hier: „+ Zauber" bzw.
+// „+ Fähigkeit" und ein Klick auf eine Zeile öffnen AbilityEditDialog, der
+// Griff ⠿ sortiert um — beides nur im Bearbeiten-Modus (strukturelle
+// Änderungen laufen nicht durch NumInput/TextInput, also selbst gesperrt).
+// Fortschritt und Würfel-Favorit bleiben auch im Nur-Lesen-Modus editierbar,
+// weil sie im Spiel oft angefasst werden. Suchen, Filtern, Sortieren und
+// Gruppieren helfen, wenn die Liste groß wird.
 
 export type GroupBy = 'element' | 'kategorie';
 // Gruppierung inklusive „keine" — dann läuft die Liste flach durch.
@@ -47,7 +50,7 @@ export function AbilityTable({
   groupOptions: GroupBy[];
   listSortLabel?: string;
 }) {
-  const { data, update, charId, sheetId, stats } = useChar();
+  const { data, update, stats } = useChar();
   const list = data.abilities.filter((a) => a.magisch === magisch);
   // Für die Grad-Anzeige (Ability.derivedFrom, siehe abilityGrade) — über den
   // ganzen Bestand, nicht nur diesen Reiter, aus demselben Grund wie in der
@@ -64,10 +67,39 @@ export function AbilityTable({
   const [fPassiv, setFPassiv] = useState<'' | 'passiv' | 'aktiv'>('');
   const [sort, setSort] = useState<SortBy>('');
 
-  const setFort = (uid: string, v: number) =>
-    update('abilities', data.abilities.map((a) => (a.uid === uid ? { ...a, fortschritt: v } : a)));
-  const setFavorit = (uid: string, v: boolean) =>
-    update('abilities', data.abilities.map((a) => (a.uid === uid ? { ...a, favorit: v } : a)));
+  const canEdit = !useReadOnly();
+  // Dialog: uid gesetzt = diesen Eintrag bearbeiten, null = neu anlegen.
+  const [dlg, setDlg] = useState<{ uid: string | null } | null>(null);
+  const [dragUid, setDragUid] = useState<string | null>(null);
+  const [overUid, setOverUid] = useState<string | null>(null);
+
+  const patch = (uid: string, p: Partial<Ability>) =>
+    update(
+      'abilities',
+      data.abilities.map((a) => {
+        if (a.uid === uid) return { ...a, ...p };
+        // Höchstens ein Markenzeichen je Charakter (der Server erzwingt es
+        // ebenfalls) — schon lokal abräumen, damit die Anzeige stimmt.
+        return p.signatur ? { ...a, signatur: false } : a;
+      }),
+    );
+  const setFort = (uid: string, v: number) => patch(uid, { fortschritt: v });
+  const setFavorit = (uid: string, v: boolean) => patch(uid, { favorit: v });
+  const addNew = (a: Ability) =>
+    update('abilities', [...data.abilities.map((x) => (a.signatur ? { ...x, signatur: false } : x)), a]);
+  const remove = (uid: string) => update('abilities', data.abilities.filter((a) => a.uid !== uid));
+  // Den gezogenen Eintrag vor das Ziel setzen (in der Gesamtliste beider Reiter).
+  const reorder = (from: string, to: string) => {
+    if (from === to) return;
+    const arr = data.abilities.slice();
+    const i = arr.findIndex((a) => a.uid === from);
+    if (i < 0) return;
+    const [moved] = arr.splice(i, 1);
+    const j = arr.findIndex((a) => a.uid === to);
+    if (j < 0) return;
+    arr.splice(j, 0, moved);
+    update('abilities', arr);
+  };
 
   const elemente = [...new Set(list.map((a) => a.element).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   const kategorien = [...new Set(list.flatMap((a) => a.kategorien).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
@@ -102,8 +134,44 @@ export function AbilityTable({
   const sig = filtered.find((a) => a.signatur);
   const rest = sig ? filtered.filter((a) => a.uid !== sig.uid) : filtered;
   const groups = by === 'none' ? null : groupAbilities(rest, by);
-  const cols = magisch ? 7 : 6;
   const filtering = needle !== '' || fEl !== '' || fKat !== '' || fPassiv !== '';
+  // Umsortieren nur, wenn die Anzeige die gespeicherte Reihenfolge zeigt.
+  const canReorder = canEdit && !filtering && sort === '' && by === 'none';
+  const cols = (magisch ? 7 : 6) + (canEdit ? 1 : 0);
+  const editing = dlg?.uid ? data.abilities.find((a) => a.uid === dlg.uid) : undefined;
+  const label = magisch ? 'Zauber' : 'Fähigkeit';
+
+  const rowProps = (a: Ability, pinned?: boolean) => ({
+    a,
+    magisch,
+    attrs: data.attributes,
+    stats,
+    byUid,
+    pinned,
+    onFort: (v: number) => setFort(a.uid, v),
+    onFavorit: (v: boolean) => setFavorit(a.uid, v),
+    edit: canEdit
+      ? {
+          onOpen: () => setDlg({ uid: a.uid }),
+          canReorder,
+          dragging: dragUid === a.uid,
+          dropBefore: overUid === a.uid && !!dragUid && dragUid !== a.uid,
+          onDragStart: () => setDragUid(a.uid),
+          onDragEnd: () => {
+            setDragUid(null);
+            setOverUid(null);
+          },
+          onDragOver: () => {
+            if (overUid !== a.uid) setOverUid(a.uid);
+          },
+          onDrop: () => {
+            if (dragUid) reorder(dragUid, a.uid);
+            setDragUid(null);
+            setOverUid(null);
+          },
+        }
+      : undefined,
+  });
 
   return (
     <div className="panel">
@@ -166,9 +234,11 @@ export function AbilityTable({
             ✕
           </button>
         )}
-        <Link className="abil-werk-link" to={`/charakter/${charId}/zauber-faehigkeiten?from=${magisch ? 'Zauber' : 'Fähigkeiten'}&sheet=${sheetId}`}>
-          Liste bearbeiten →
-        </Link>
+        {canEdit && (
+          <button className="small abil-add" onClick={() => setDlg({ uid: null })}>
+            + {label}
+          </button>
+        )}
       </div>
 
       <div className="abil-grouprow">
@@ -188,15 +258,14 @@ export function AbilityTable({
       </div>
 
       {list.length === 0 ? (
-        <p className="muted">
-          Noch nichts. Unter <Link to={`/charakter/${charId}/zauber-faehigkeiten`}>Zauber &amp; Fähigkeiten verwalten</Link> anlegen.
-        </p>
+        <p className="muted">Noch {magisch ? 'keine Zauber' : 'keine Fähigkeiten'} eingetragen.</p>
       ) : filtered.length === 0 ? (
         <p className="muted">Nichts gefunden.</p>
       ) : (
         <div className="table-wrap">
           <table className="sheet abil-tab">
             <colgroup>
+              {canEdit && <col style={{ width: '1.75rem' }} />}
               <col />
               <col style={{ width: 52 }} />
               {magisch && <col style={{ width: 52 }} />}
@@ -207,6 +276,7 @@ export function AbilityTable({
             </colgroup>
             <thead>
               <tr>
+                {canEdit && <th aria-label="Umsortieren" />}
                 <th>Name</th>
                 <th className="num">Stufe</th>
                 {magisch && <th className="num">Kx</th>}
@@ -218,11 +288,11 @@ export function AbilityTable({
             </thead>
             <tbody>
               {sig && (
-                <AbilityRow key={sig.uid} a={sig} magisch={magisch} attrs={data.attributes} stats={stats} byUid={byUid} pinned onFort={(v) => setFort(sig.uid, v)} onFavorit={(v) => setFavorit(sig.uid, v)} />
+                <AbilityRow key={sig.uid} {...rowProps(sig, true)} />
               )}
               {by === 'none'
                 ? [...rest].sort(sortFn).map((a) => (
-                    <AbilityRow key={a.uid} a={a} magisch={magisch} attrs={data.attributes} stats={stats} byUid={byUid} onFort={(v) => setFort(a.uid, v)} onFavorit={(v) => setFavorit(a.uid, v)} />
+                    <AbilityRow key={a.uid} {...rowProps(a)} />
                   ))
                 : [...groups!.entries()].map(([key, rows]) => (
                     <Fragment key={key || '__none'}>
@@ -234,7 +304,7 @@ export function AbilityTable({
                         </td>
                       </tr>
                       {[...rows].sort(sortFn).map((a) => (
-                        <AbilityRow key={a.uid} a={a} magisch={magisch} attrs={data.attributes} stats={stats} byUid={byUid} onFort={(v) => setFort(a.uid, v)} onFavorit={(v) => setFavorit(a.uid, v)} />
+                        <AbilityRow key={a.uid} {...rowProps(a)} />
                       ))}
                     </Fragment>
                   ))}
@@ -243,9 +313,38 @@ export function AbilityTable({
         </div>
       )}
       {filtering && <p className="muted abil-count">{filtered.length} von {list.length} angezeigt.</p>}
+
+      <AbilityEditDialog
+        open={dlg !== null}
+        onClose={() => setDlg(null)}
+        ability={editing}
+        magisch={magisch}
+        abilities={data.abilities}
+        elements={data.abilityLists.element}
+        kategorien={data.abilityLists.kategorie}
+        onSave={(p) => dlg?.uid && patch(dlg.uid, p)}
+        onAdd={addNew}
+        onDelete={() => dlg?.uid && remove(dlg.uid)}
+      />
     </div>
   );
 }
+
+interface RowEdit {
+  onOpen: () => void;
+  canReorder: boolean;
+  dragging: boolean;
+  dropBefore: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  onDragOver: () => void;
+  onDrop: () => void;
+}
+
+// Klicks auf eigene Bedienelemente in der Zeile (Würfeln, Favorit, Fortschritt,
+// Notiz aufklappen) öffnen den Dialog nicht.
+const isControl = (t: EventTarget | null): boolean =>
+  t instanceof Element && !!t.closest('button, input, select, textarea, a, label, [role="button"]');
 
 function AbilityRow({
   a,
@@ -256,6 +355,7 @@ function AbilityRow({
   onFort,
   onFavorit,
   pinned,
+  edit,
 }: {
   a: Ability;
   magisch: boolean;
@@ -265,6 +365,8 @@ function AbilityRow({
   onFort: (v: number) => void;
   onFavorit: (v: boolean) => void;
   pinned?: boolean;
+  /** Gesetzt im Bearbeiten-Modus: Klick öffnet den Dialog, Griff sortiert um. */
+  edit?: RowEdit;
 }) {
   const grade = abilityGrade(a, byUid);
   const pzBase = probeExprZahl(attrs, a.probe);
@@ -276,7 +378,49 @@ function AbilityRow({
   // mischen (z. B. Blutmagie LE+AsP), es gibt keine Formel zum Anfassen.
   const kostenBoni = elementKostenBoni(a.element, stats);
   return (
-    <tr className={pinned ? 'abil-pinned' : undefined}>
+    <tr
+      className={
+        [pinned && 'abil-pinned', edit && 'abil-editable', edit?.dragging && 'dragging', edit?.dropBefore && 'abil-drop-before']
+          .filter(Boolean)
+          .join(' ') || undefined
+      }
+      title={edit ? 'Klicken zum Bearbeiten' : undefined}
+      onClick={edit ? (e) => !isControl(e.target) && edit.onOpen() : undefined}
+      onDragOver={
+        edit?.canReorder
+          ? (e) => {
+              e.preventDefault();
+              edit.onDragOver();
+            }
+          : undefined
+      }
+      onDrop={
+        edit?.canReorder
+          ? (e) => {
+              e.preventDefault();
+              edit.onDrop();
+            }
+          : undefined
+      }
+    >
+      {edit && (
+        <td className="grip-cell">
+          <span
+            className={`row-grip${edit.canReorder ? '' : ' disabled'}`}
+            role="button"
+            draggable={edit.canReorder}
+            title={edit.canReorder ? 'Ziehen zum Umsortieren' : 'Zum Umsortieren Suche, Filter, Sortierung und Gruppierung zurücksetzen'}
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', a.uid);
+              edit.onDragStart();
+            }}
+            onDragEnd={edit.onDragEnd}
+          >
+            ⠿
+          </span>
+        </td>
+      )}
       <td>
         {a.signatur && <span className="abil-sig-star" title="Markenzeichen">★</span>}
         <span className="abil-name">{a.name || '—'}</span>
@@ -324,7 +468,7 @@ function AbilityRow({
       </td>
       <td className="num">
         <AlwaysEditable>
-          <NumInput value={a.fortschritt} min={0} onChange={onFort} />
+          <NumInput value={a.fortschritt} min={0} stepper onChange={onFort} />
         </AlwaysEditable>
       </td>
       <td className="abil-effekt">

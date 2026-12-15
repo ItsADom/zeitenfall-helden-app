@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { Ability } from '@shared/abilities';
 import { ABILITY_GRADE_MAX, ABILITY_STUFE_MAX, abilityGrade, abilityGradeLabel, makeAbilityUid } from '@shared/abilities';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
@@ -61,7 +61,11 @@ export function AbilityEditDialog({
 
   const isMagisch = ability?.magisch ?? magisch;
 
-  useEffect(() => {
+  // Layout effect, not a plain effect: the fields must be (re)filled BEFORE the
+  // freshly opened dialog is painted. With useEffect the first frame showed
+  // the previously edited entry's values, and fast typing (autofocus) could
+  // land in that stale frame — a new entry then started with an old name.
+  useLayoutEffect(() => {
     if (!open) return;
     if (ability) {
       setName(ability.name);
