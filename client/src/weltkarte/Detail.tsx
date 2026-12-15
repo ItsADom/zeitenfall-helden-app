@@ -408,11 +408,11 @@ export function Detail(p: Props) {
 
         {!vorschau && (
           <div className="wk-ort-aktionen">
-            <button type="button" onClick={p.onRouteAbHier}>🧭 Route ab hier</button>
+            <button type="button" className="small" onClick={p.onRouteAbHier}>🧭 Route ab hier</button>
             {ort.bearbeitbar && (
               <>
-            <button type="button" onClick={() => setUmbenennen(true)}>Umbenennen</button>
-            <button type="button" onClick={p.onVerschieben}>Verschieben</button>
+            <button type="button" className="small" onClick={() => setUmbenennen(true)}>Umbenennen</button>
+            <button type="button" className="small" onClick={p.onVerschieben}>Verschieben</button>
             <ConfirmDeleteButton
               className="danger"
               title="Ort löschen"

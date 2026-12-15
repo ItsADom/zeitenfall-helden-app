@@ -53,7 +53,7 @@ export function OrtDialog({
       title={titel}
       footer={
         <>
-          <button type="button" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="small" onClick={onAbbrechen}>Abbrechen</button>
           <button type="button" className="primary" disabled={!name.trim() || laeuft} onClick={speichern}>
             Speichern
           </button>
@@ -124,7 +124,7 @@ export function AufdeckenDialog({
       title={`Für ${gruppe} aufdecken`}
       footer={
         <>
-          <button type="button" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="small" onClick={onAbbrechen}>Abbrechen</button>
           <button type="button" className="primary" onClick={speichern}>Aufdecken</button>
         </>
       }
@@ -185,7 +185,7 @@ export function EintragDialog({
       title="Eintrag bearbeiten"
       footer={
         <>
-          <button type="button" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="small" onClick={onAbbrechen}>Abbrechen</button>
           <button type="button" className="primary" disabled={leer} onClick={speichern}>Speichern</button>
         </>
       }
@@ -264,7 +264,7 @@ export function KartenbildDialog({
       title={titel ?? (neueKarte ? 'Neue Karte anlegen' : 'Kartenbild ersetzen')}
       footer={
         <>
-          <button type="button" disabled={laeuft} onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="small" disabled={laeuft} onClick={onAbbrechen}>Abbrechen</button>
           <button type="button" className="primary" disabled={!datei || zuGross || laeuft} onClick={hochladen}>
             {laeuft ? 'Wird verarbeitet …' : 'Hochladen'}
           </button>
@@ -347,7 +347,7 @@ export function MassstabDialog({
       title="Maßstab festlegen"
       footer={
         <>
-          <button type="button" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="small" onClick={onAbbrechen}>Abbrechen</button>
           <button type="button" className="primary" disabled={neu === null || laeuft} onClick={speichern}>
             Speichern
           </button>
@@ -426,7 +426,7 @@ export function NameDialog({
       title={titel}
       footer={
         <>
-          <button type="button" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="small" onClick={onAbbrechen}>Abbrechen</button>
           <button type="button" className="primary" disabled={!name.trim() || laeuft} onClick={speichern}>
             Speichern
           </button>

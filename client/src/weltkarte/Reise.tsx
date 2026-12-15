@@ -224,11 +224,12 @@ export function Reise({
         })}
 
         <div className="wk-reise-knoepfe">
-          <button type="button" onClick={() => setEtappen([...liste, neueEtappe(letzterPunkt(), 'schiff')])}>
+          <button type="button" className="small" onClick={() => setEtappen([...liste, neueEtappe(letzterPunkt(), 'schiff')])}>
             + Neue Etappe
           </button>
           <button
             type="button"
+            className="small"
             disabled={!liste.some((e) => e.punkte.length)}
             onClick={() => {
               const neu = liste.map((e) => ({ ...e, punkte: [...e.punkte] }));
@@ -242,7 +243,7 @@ export function Reise({
           >
             Letzten Punkt entfernen
           </button>
-          <button type="button" onClick={() => setEtappen([])}>
+          <button type="button" className="small" onClick={() => setEtappen([])}>
             Leeren
           </button>
         </div>

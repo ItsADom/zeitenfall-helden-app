@@ -72,7 +72,7 @@ export function OrtKarten({
           const pos = eigene.findIndex((e) => e.id === k.id);
           return (
             <li key={k.id} className={k.entwurf ? 'wk-ortkarte--entwurf' : ''}>
-              <button type="button" className="wk-ortkarte-name" onClick={() => onOeffnen(k.id)} title="Karte öffnen">
+              <button type="button" className="small wk-ortkarte-name" onClick={() => onOeffnen(k.id)} title="Karte öffnen">
                 🗺 {k.name}
               </button>
               <span className="wk-ortkarte-info">

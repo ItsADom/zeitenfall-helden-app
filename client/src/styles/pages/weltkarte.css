@@ -109,7 +109,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.wk-einklappen {
+button.wk-einklappen {
   flex: none;
   width: 1.9rem;
   height: 1.9rem;
@@ -189,7 +189,9 @@
 .wk-ortkarte--entwurf {
   border-style: dashed;
 }
-.wk-ortkarte-name {
+/* A .small button, but it reads as the map's name, so it keeps the text colour. */
+button.wk-ortkarte-name {
+  color: var(--text);
   font-weight: 600;
   min-width: 0;
   overflow-wrap: anywhere;

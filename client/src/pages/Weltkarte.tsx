@@ -579,7 +579,7 @@ export default function Weltkarte() {
               <h1>{karte.name}</h1>
               <button
                 type="button"
-                className="wk-einklappen"
+                className="small wk-einklappen"
                 title="Seitenleiste einklappen"
                 aria-label="Seitenleiste einklappen"
                 onClick={() => leisteSetzen(true)}
