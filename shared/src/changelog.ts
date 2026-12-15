@@ -228,10 +228,13 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Was die Spielleitung einer Gruppe aufdeckt, erscheint dort sofort, gegebenenfalls unter dem Namen, unter dem die Gruppe den Ort kennt. Auch Änderungen der übrigen Gruppenmitglieder erscheinen ohne Neuladen.',
           'Suche sowie Filter nach Ortstyp, Thema der Einträge und Herkunft. Seitenleiste und Filter lassen sich einklappen.',
           'Reiserechner: Eine Route aus Wegpunkten (ein Klick auf einen Ort rastet dort ein) wird in Etappen mit eigener Reiseart, eigenem Tempo, Reisestunden pro Tag und Gelände aufgeteilt, auf Wunsch mit Rasttagen. Ergebnis sind Strecke, Stunden in Bewegung und Reisetage. Strecken lassen sich auch von Hand eintragen, und ein Maßstab unten links zeigt die Entfernungen.',
+          'Karten an Orten: Ein Ort kann eigene Karten haben, etwa einen Stadtplan oder die Stockwerke eines Gebäudes, und auch darauf lassen sich wieder Orte setzen. Gruppen können eigene Karten anlegen, die nur sie sehen.',
+          'Ortspläne: Eine Szene am Virtuellen Tisch lässt sich als Plan an einem Ort speichern und erscheint dann auf der Weltkarte. Umgekehrt wird ein Plan zur neuen Szene. Verborgenes bleibt dabei verborgen. Für Spielende gibt es dafür das neue Tisch-Recht „Ortspläne“.',
         ],
         admin: [
           '(Spielleiter) Die Spielleitung lädt das Kartenbild hoch und setzt eigene Orte und Einträge, die zunächst nur für sie sichtbar sind. Beides lässt sich einzeln für bestimmte Gruppen oder für alle aufdecken, ein Ort auf Wunsch je Gruppe unter einem eigenen Namen. Die Notizen aller Gruppen sind für die Spielleitung einsehbar.',
           '(Spielleiter) Die Ansicht „Vorschau“ zeigt die Karte genau so, wie eine Gruppe sie sieht. Der Maßstab wird einmalig über eine gemessene Strecke mit bekannter Länge festgelegt.',
+          '(Spielleiter) Neue Karten der Spielleitung an Orten sind zunächst Entwürfe und werden erst nach dem Freigeben für Gruppen sichtbar.',
         ],
       },
       {
