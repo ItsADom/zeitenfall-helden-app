@@ -104,7 +104,7 @@ import {
   manageItemCategoriesForOwner,
   manageHouses,
   manageRoomsForHouse,
-  saveAbilities,
+  applyAbilityOps,
   saveEquipmentPresets,
   saveItemCategories,
   saveItemCategoriesForOwner,
@@ -1893,13 +1893,16 @@ api.post('/gm/items/:uid/move', requireAuth, requireGm, (req, res) => {
 
 // --- Zauber & Fähigkeiten (Cluster 6) ---
 
-// Ganze Stammliste ersetzen (wie /items). Die Reiter zeigen daraus nur an.
-api.put('/characters/:id/abilities', requireAuth, (req, res) => {
+// Incremental save: a batch of AbilityOps (see diffAbilities in
+// shared/src/abilities.ts and applyAbilityOps), never a whole-list replace —
+// otherwise of two people editing one sheet, the later save would overwrite
+// the earlier one's changes.
+api.post('/characters/:id/abilities/ops', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
   const sheetId = sheetOr400(req, res, char);
   if (sheetId === null) return;
-  saveAbilities(sheetId, req.body);
+  applyAbilityOps(sheetId, req.body);
   res.json({ abilities: loadAbilities(sheetId) });
 });
 

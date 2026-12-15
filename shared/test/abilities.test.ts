@@ -3,6 +3,7 @@ import {
   ABILITY_GRADE_MAX,
   abilityGrade,
   abilityGradeLabel,
+  diffAbilities,
   faehigkeitenOf,
   groupAbilities,
   istTrivial,
@@ -151,5 +152,45 @@ describe('abilityGrade (gestufte/aufgewertete Zauber & Fähigkeiten)', () => {
   it('bricht ab, wenn das Ziel unbekannt ist (gelöscht/nie gespeichert)', () => {
     const a = ability({ uid: 'a', derivedFrom: 'ghost' });
     expect(abilityGrade(a, new Map([['a', a]]))).toBe(1);
+  });
+});
+
+describe('diffAbilities', () => {
+  it('no change, no ops', () => {
+    const a = ability({ uid: 'a' });
+    expect(diffAbilities([a], [{ ...a }])).toEqual([]);
+  });
+  it('patch carries only the changed fields', () => {
+    const a = ability({ uid: 'a', fortschritt: 3 });
+    expect(diffAbilities([a], [{ ...a, fortschritt: 5 }])).toEqual([{ op: 'patch', uid: 'a', patch: { fortschritt: 5 } }]);
+  });
+  it('kategorien compared by value, not by reference', () => {
+    const a = ability({ uid: 'a', kategorien: ['x'] });
+    expect(diffAbilities([a], [{ ...a, kategorien: ['x'] }])).toEqual([]);
+    expect(diffAbilities([a], [{ ...a, kategorien: ['x', 'y'] }])).toEqual([{ op: 'patch', uid: 'a', patch: { kategorien: ['x', 'y'] } }]);
+  });
+  it('add and remove', () => {
+    const a = ability({ uid: 'a' });
+    const b = ability({ uid: 'b' });
+    expect(diffAbilities([a], [b])).toEqual([{ op: 'remove', uid: 'a' }, { op: 'add', ability: b }]);
+  });
+  it('an add alone is not a reorder', () => {
+    const a = ability({ uid: 'a' });
+    const b = ability({ uid: 'b' });
+    expect(diffAbilities([a], [b, a]).map((o) => o.op)).toEqual(['add']);
+  });
+  it('reorder among common entries', () => {
+    const a = ability({ uid: 'a' });
+    const b = ability({ uid: 'b' });
+    expect(diffAbilities([a, b], [b, a])).toEqual([{ op: 'reorder', uids: ['b', 'a'] }]);
+  });
+  it('never touches an entry the client never had', () => {
+    // The server holds a, b, c; this client only ever saw a and b.
+    const a = ability({ uid: 'a' });
+    const b = ability({ uid: 'b' });
+    const ops = diffAbilities([a, b], [{ ...a, name: 'neu' }]);
+    const touched = ops.flatMap((o) => (o.op === 'add' ? [o.ability.uid] : o.op === 'reorder' ? o.uids : [o.uid]));
+    expect(touched).not.toContain('c');
+    expect(ops).toEqual([{ op: 'remove', uid: 'b' }, { op: 'patch', uid: 'a', patch: { name: 'neu' } }]);
   });
 });

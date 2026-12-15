@@ -1,5 +1,6 @@
 import {
   ABILITY_GRADE_MAX,
+  ABILITY_PATCH_KEYS,
   ATTR_CODES,
   ATTR_LABELS,
   ATTR_ROW_CODES,
@@ -2441,18 +2442,40 @@ export function loadAbilities(sheetId: number): Ability[] {
   }));
 }
 
-// Ganze Liste ersetzen (wie saveItems): serverseitig gedeckelt, uids eindeutig.
-export function saveAbilities(sheetId: number, raw: unknown): void {
-  const charId = dataOwner(sheetId, 'faehigkeiten');
-  const arr = Array.isArray(raw) ? raw.slice(0, MAX_ABILITIES) : [];
+// One normalized row as it goes into char_abilities.
+interface AbilityRow {
+  uid: string;
+  magisch: number;
+  passiv: number;
+  signatur: number;
+  name: string;
+  element: string;
+  kategorien: string;
+  stufe: number;
+  komplexitaet: number;
+  kosten: string;
+  probe: string;
+  effekt: string;
+  fortschritt: number;
+  notiz: string;
+  favorit: number;
+  derivedFrom: string;
+}
+
+// Validates a WHOLE list (in its final order) and returns the rows to store.
+// Shared by the whole-list path for fresh characters (saveAbilities) and the
+// incremental path (applyAbilityOps), so both enforce the same rules:
+// unique uids, derivedFrom chains without cycles/unknown targets/spell-vs-
+// ability mixing/grade over ABILITY_GRADE_MAX, and at most ONE Markenzeichen
+// per character. `preferredSignatur` is the uid that most recently got the
+// Markenzeichen; it wins over an older one (otherwise the first in list order).
+function normalizeAbilityList(arr: readonly unknown[], preferredSignatur = ''): AbilityRow[] {
   const seenUids = new Set<string>();
 
-  // Erste Runde: uid je Eintrag endgültig festlegen (Dedupe wie bisher), BEVOR
-  // derivedFrom aufgelöst wird — die Kettenprüfung unten braucht einen
-  // stabilen uid→(magisch, roher derivedFrom)-Schnappschuss über das GANZE
-  // Array, unabhängig davon, in welcher Reihenfolge die Einträge stehen (ein
-  // Eintrag darf auf einen SPÄTEREN im selben Array verweisen).
-  const prepared = arr.map((it) => {
+  // First pass: settle each uid (dedupe) BEFORE resolving derivedFrom — the
+  // chain check needs a stable uid→(magisch, raw derivedFrom) snapshot over the
+  // WHOLE array (an entry may point at a LATER one).
+  const prepared = arr.slice(0, MAX_ABILITIES).map((it) => {
     const o = (it ?? {}) as Record<string, unknown>;
     let uid = String(o.uid ?? '').slice(0, 64);
     if (!uid || seenUids.has(uid)) uid = makeUid();
@@ -2462,12 +2485,9 @@ export function saveAbilities(sheetId: number, raw: unknown): void {
   const magischByUid = new Map(prepared.map((p) => [p.uid, !!p.o.magisch]));
   const rawDerivedByUid = new Map(prepared.map((p) => [p.uid, String(p.o.derivedFrom ?? '').slice(0, 64)]));
 
-  // Grad EINES Eintrags über seine eigene (rohe) Kette laufen: Zyklus, eine
-  // unbekannte uid, ein magisch-Wechsel (Zauber leitet sich nur von Zauber ab,
-  // Fähigkeit nur von Fähigkeit — dieselbe Trennung wie zauberOf/
-  // faehigkeitenOf) oder ein Grad über ABILITY_GRADE_MAX hinaus macht die
-  // Kette ab dort ungültig. Reiner Lesevorgang auf den Snapshots oben, daher
-  // unabhängig von der Bearbeitungsreihenfolge der Einträge unten sicher.
+  // Walk ONE entry's own (raw) chain: a cycle, an unknown uid, a spell/ability
+  // switch (spells derive only from spells, same split as zauberOf/
+  // faehigkeitenOf) or a grade above ABILITY_GRADE_MAX invalidates it.
   const chainValid = (startUid: string): boolean => {
     let grade = 1;
     let cur = startUid;
@@ -2475,55 +2495,133 @@ export function saveAbilities(sheetId: number, raw: unknown): void {
     for (;;) {
       const next = rawDerivedByUid.get(cur) ?? '';
       if (!next) return true;
-      if (seenChain.has(next)) return false; // Zyklus
-      if (!magischByUid.has(next)) return false; // Ziel existiert nicht (mehr)
-      if (magischByUid.get(next) !== magischByUid.get(cur)) return false; // Zauber/Fähigkeit gemischt
+      if (seenChain.has(next)) return false;
+      if (!magischByUid.has(next)) return false;
+      if (magischByUid.get(next) !== magischByUid.get(cur)) return false;
       seenChain.add(next);
       grade++;
       if (grade > ABILITY_GRADE_MAX) return false;
       cur = next;
     }
   };
-  const resolvedDerivedByUid = new Map<string, string>();
-  for (const uid of magischByUid.keys()) {
-    const raw = rawDerivedByUid.get(uid) ?? '';
-    resolvedDerivedByUid.set(uid, raw && chainValid(uid) ? raw : '');
-  }
 
-  // Nur EIN Markenzeichen je Charakter: der erste markierte gewinnt.
+  const preferredValid = !!preferredSignatur && prepared.some((p) => p.uid === preferredSignatur && p.o.signatur);
   let signaturVergeben = false;
+  return prepared.map(({ o, uid }) => {
+    const wantsSig = !!o.signatur;
+    const signatur = preferredValid ? uid === preferredSignatur : wantsSig && !signaturVergeben;
+    if (signatur) signaturVergeben = true;
+    const kategorien = Array.isArray(o.kategorien)
+      ? [...new Set(o.kategorien.map((k) => String(k).trim().slice(0, MAX_CATEGORY_LEN)).filter(Boolean))].slice(0, 50)
+      : [];
+    const rawDerived = rawDerivedByUid.get(uid) ?? '';
+    return {
+      uid,
+      magisch: o.magisch ? 1 : 0,
+      passiv: o.passiv ? 1 : 0,
+      signatur: signatur ? 1 : 0,
+      name: String(o.name ?? '').slice(0, MAX_ABILITY_TEXT),
+      element: String(o.element ?? '').slice(0, MAX_ABILITY_TEXT),
+      kategorien: JSON.stringify(kategorien),
+      stufe: clampMin(o.stufe),
+      komplexitaet: clampMin(o.komplexitaet),
+      kosten: String(o.kosten ?? '').slice(0, MAX_ABILITY_TEXT),
+      probe: String(o.probe ?? '').slice(0, MAX_ABILITY_TEXT),
+      effekt: String(o.effekt ?? '').slice(0, MAX_ABILITY_TEXT),
+      fortschritt: clampMin(o.fortschritt),
+      notiz: String(o.notiz ?? '').slice(0, MAX_ABILITY_TEXT),
+      favorit: o.favorit ? 1 : 0,
+      derivedFrom: rawDerived && chainValid(uid) ? rawDerived : '',
+    };
+  });
+}
+
+const ABILITY_INSERT_SQL = `INSERT INTO char_abilities (character_id, pos, uid, magisch, passiv, signatur, name, element, kategorien, stufe, komplexitaet, kosten, probe, effekt, fortschritt, notiz, favorit, derived_from)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+const ABILITY_UPDATE_SQL = `UPDATE char_abilities SET pos=?, magisch=?, passiv=?, signatur=?, name=?, element=?, kategorien=?, stufe=?, komplexitaet=?, kosten=?, probe=?, effekt=?, fortschritt=?, notiz=?, favorit=?, derived_from=? WHERE id=?`;
+
+const abilityFields = (r: AbilityRow) =>
+  [r.magisch, r.passiv, r.signatur, r.name, r.element, r.kategorien, r.stufe, r.komplexitaet, r.kosten, r.probe, r.effekt, r.fortschritt, r.notiz, r.favorit, r.derivedFrom] as const;
+
+// Whole-list replace. ONLY for a sheet whose list is being created from
+// scratch (import, a form's carry-over copy) — the sheet saves through
+// applyAbilityOps, never through this (see AbilityOp for why).
+export function saveAbilities(sheetId: number, raw: unknown): void {
+  const charId = dataOwner(sheetId, 'faehigkeiten');
+  const rows = normalizeAbilityList(Array.isArray(raw) ? raw : []);
   const tx = db.transaction(() => {
     db.prepare('DELETE FROM char_abilities WHERE character_id = ?').run(charId);
-    const ins = db.prepare(
-      `INSERT INTO char_abilities (character_id, pos, uid, magisch, passiv, signatur, name, element, kategorien, stufe, komplexitaet, kosten, probe, effekt, fortschritt, notiz, favorit, derived_from)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    prepared.forEach(({ o, uid }, i) => {
-      const signatur = o.signatur && !signaturVergeben ? 1 : 0;
-      if (signatur) signaturVergeben = true;
-      const kategorien = Array.isArray(o.kategorien)
-        ? [...new Set(o.kategorien.map((k) => String(k).trim().slice(0, MAX_CATEGORY_LEN)).filter(Boolean))].slice(0, 50)
-        : [];
-      ins.run(
-        charId,
-        i,
-        uid,
-        o.magisch ? 1 : 0,
-        o.passiv ? 1 : 0,
-        signatur,
-        String(o.name ?? '').slice(0, MAX_ABILITY_TEXT),
-        String(o.element ?? '').slice(0, MAX_ABILITY_TEXT),
-        JSON.stringify(kategorien),
-        clampMin(o.stufe),
-        clampMin(o.komplexitaet),
-        String(o.kosten ?? '').slice(0, MAX_ABILITY_TEXT),
-        String(o.probe ?? '').slice(0, MAX_ABILITY_TEXT),
-        String(o.effekt ?? '').slice(0, MAX_ABILITY_TEXT),
-        clampMin(o.fortschritt),
-        String(o.notiz ?? '').slice(0, MAX_ABILITY_TEXT),
-        o.favorit ? 1 : 0,
-        resolvedDerivedByUid.get(uid) ?? '',
-      );
+    const ins = db.prepare(ABILITY_INSERT_SQL);
+    rows.forEach((r, i) => ins.run(charId, i, r.uid, ...abilityFields(r)));
+  });
+  tx();
+}
+
+const MAX_ABILITY_OPS = 4000;
+
+// Applies a batch of AbilityOps (shared/src/abilities.ts) to the CURRENT
+// stored list, then re-validates the whole result with normalizeAbilityList
+// and writes it back: existing rows are UPDATEd in place (their `id` stays
+// stable — dice requests address an ability by id), new ones INSERTed,
+// removed ones DELETEd. An entry no op names keeps its stored values; only the
+// list-wide rules (a derivedFrom whose target was just removed, a second
+// Markenzeichen) can touch it.
+export function applyAbilityOps(sheetId: number, raw: unknown): void {
+  const ops = (Array.isArray(raw) ? raw.slice(0, MAX_ABILITY_OPS) : []) as Record<string, unknown>[];
+  if (ops.length === 0) return;
+  const charId = dataOwner(sheetId, 'faehigkeiten');
+
+  const tx = db.transaction(() => {
+    const stored = loadAbilities(sheetId);
+    const idByUid = new Map(stored.map((a) => [a.uid, a.id]));
+    // Working list in order; entries are plain objects, patched in place.
+    let list: Record<string, unknown>[] = stored.map((a) => ({ ...a }));
+    let preferredSignatur = '';
+
+    for (const o of ops) {
+      const kind = String(o?.op ?? '');
+      if (kind === 'add') {
+        const ab = (o.ability ?? {}) as Record<string, unknown>;
+        const uid = String(ab.uid ?? '').slice(0, 64) || makeUid();
+        const existing = list.find((a) => a.uid === uid);
+        if (existing) {
+          // A repeated add (network retry) — treat as a patch, no second row.
+          for (const k of ABILITY_PATCH_KEYS) if (k in ab) existing[k] = ab[k];
+        } else {
+          if (list.length >= MAX_ABILITIES) continue;
+          list.push({ ...ab, uid });
+        }
+        if (ab.signatur) preferredSignatur = uid;
+      } else if (kind === 'patch') {
+        const existing = list.find((a) => a.uid === String(o.uid ?? ''));
+        if (!existing) continue; // deleted meanwhile by someone else — nothing to patch
+        const patch = (o.patch ?? {}) as Record<string, unknown>;
+        for (const k of ABILITY_PATCH_KEYS) if (k in patch) existing[k] = patch[k];
+        if (patch.signatur) preferredSignatur = String(existing.uid);
+      } else if (kind === 'remove') {
+        const uid = String(o.uid ?? '');
+        list = list.filter((a) => a.uid !== uid);
+      } else if (kind === 'reorder') {
+        const uids = Array.isArray(o.uids) ? (o.uids as unknown[]).map(String) : [];
+        const byUid = new Map(list.map((a) => [String(a.uid), a]));
+        const named = uids.map((u) => byUid.get(u)).filter((a): a is Record<string, unknown> => !!a);
+        const namedSet = new Set(named);
+        // Entries the client did not name (added by someone else meanwhile)
+        // keep their relative order after the named ones.
+        list = [...new Set([...named, ...list.filter((a) => !namedSet.has(a))])];
+      }
+    }
+
+    const rows = normalizeAbilityList(list, preferredSignatur);
+    const keep = new Set(rows.map((r) => r.uid));
+    const del = db.prepare('DELETE FROM char_abilities WHERE id = ?');
+    for (const [uid, id] of idByUid) if (!keep.has(uid)) del.run(id);
+    const ins = db.prepare(ABILITY_INSERT_SQL);
+    const upd = db.prepare(ABILITY_UPDATE_SQL);
+    rows.forEach((r, i) => {
+      const id = idByUid.get(r.uid);
+      if (id !== undefined) upd.run(i, ...abilityFields(r), id);
+      else ins.run(charId, i, r.uid, ...abilityFields(r));
     });
   });
   tx();

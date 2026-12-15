@@ -14,6 +14,7 @@ import type { Item, NaturalArmor, StatBoni } from '@shared/items';
 import { diffItems, wornBoni } from '@shared/items';
 import type { EquipmentPreset } from '@shared/equipmentPresets';
 import type { Ability } from '@shared/abilities';
+import { diffAbilities } from '@shared/abilities';
 import type { CoinPouch, CurrencySystem } from '@shared/currency';
 import { apiGet, apiPost, apiPut } from '../api';
 import { useAuth, useThemeControls } from '../App';
@@ -298,6 +299,7 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
           // durch fremde Änderungen, deren Boni fälschlich als „von mir
           // entfernt" interpretieren).
           itemsBaseline.current = res.data?.items ?? null;
+          abilitiesBaseline.current = res.data?.abilities ?? null;
           if (quiet) setReloadTick((t) => t + 1);
         })
         .catch((e) => {
@@ -339,6 +341,8 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
   // schnelle Änderungen vor dem ersten Speichern (Entprellung) sich zu EINEM
   // korrekten Satz Ops summieren statt sich einzeln zu überschreiben.
   const itemsBaseline = useRef<Item[] | null>(null);
+  // Same for abilities (diffAbilities, AbilityOp).
+  const abilitiesBaseline = useRef<Ability[] | null>(null);
 
   const flush = useCallback(async () => {
     const sections = [...dirty.current];
@@ -366,7 +370,24 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
           }
         } else if (s === 'itemCategories') await apiPut(`/api/characters/${charId}/item-categories`, d.itemCategories);
         else if (s === 'equipmentPresets') await apiPut(`/api/characters/${charId}/equipment-presets`, d.equipmentPresets);
-        else if (s === 'abilities') await apiPut(`/api/characters/${charId}/abilities${sq}`, d.abilities);
+        else if (s === 'abilities') {
+          const ops = diffAbilities(abilitiesBaseline.current ?? [], d.abilities);
+          if (ops.length > 0) {
+            const res = await apiPost<{ abilities: Ability[] }>(`/api/characters/${charId}/abilities/ops${sq}`, ops);
+            abilitiesBaseline.current = res.abilities;
+            // The answer carries the db ids of new entries (dice requests
+            // address an ability by id) and the server's normalization. If the
+            // player already changed abilities again while this request ran,
+            // keep their newer local list and only take over the ids — the
+            // next flush diffs that list against the baseline just set.
+            setData((prev) => {
+              if (!prev) return prev;
+              if (!dirty.current.has('abilities')) return { ...prev, abilities: res.abilities };
+              const idByUid = new Map(res.abilities.map((a) => [a.uid, a.id]));
+              return { ...prev, abilities: prev.abilities.map((a) => ({ ...a, id: idByUid.get(a.uid) ?? a.id })) };
+            });
+          }
+        }
         else if (s === 'pouches') await apiPut(`/api/characters/${charId}/pouches`, d.pouches);
         else {
           const value =

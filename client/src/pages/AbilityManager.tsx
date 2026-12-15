@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { Ability } from '@shared/abilities';
-import { abilityGrade, abilityGradeLabel } from '@shared/abilities';
+import { abilityGrade, abilityGradeLabel, diffAbilities } from '@shared/abilities';
 import { apiGet, apiPost, apiPut } from '../api';
 import { useThemeControls } from '../App';
 import { AbilityEditDialog } from '../components/AbilityEditDialog';
@@ -188,7 +188,8 @@ export default function AbilityManagerPage() {
     setSaving(true);
     setMsg('');
     try {
-      await apiPut(`/api/characters/${charId}/abilities${sq}`, abilities);
+      const ops = diffAbilities(JSON.parse(saved.abilities || '[]') as Ability[], abilities);
+      if (ops.length > 0) await apiPost(`/api/characters/${charId}/abilities/ops${sq}`, ops);
       if (JSON.stringify(elements) !== saved.elements) {
         await apiPut(`/api/characters/${charId}/ability-lists/manage${sq}`, { kind: 'element', order: elements });
       }
