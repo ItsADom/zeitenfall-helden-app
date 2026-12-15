@@ -84,6 +84,8 @@ export function Detail(p: Props) {
     for (const g of gruppen) {
       if (g.id !== ohne && !ort.gm!.aufgedeckt.some((a) => a.gruppeId === g.id)) await deckeOrtAuf(ort.id, g.id, '');
     }
+    // The clicked group may hold a reveal of its own (a name of its own) too.
+    if (ort.gm!.aufgedeckt.some((a) => a.gruppeId === ohne)) await verbergeOrt(ort.id, ohne);
     return aendereOrt(ort.id, null, { fuerAlle: false });
   };
   const eintragNurOhne = async (e: KartenEintrag, ohne: number) => {
@@ -129,12 +131,12 @@ export function Detail(p: Props) {
                 className={`wk-vis${an ? '' : ' wk-vis--aus'}`}
                 style={{ ['--c' as string]: gruppenFarbe(g.id) }}
                 aria-pressed={an}
-                title={r ? 'Aufdeckung zurücknehmen' : fuerAlle ? 'Für diese Gruppe verbergen' : 'Für diese Gruppe aufdecken'}
+                title={fuerAlle ? 'Für diese Gruppe verbergen' : r ? 'Aufdeckung zurücknehmen' : 'Für diese Gruppe aufdecken'}
                 onClick={() =>
-                  r
-                    ? ausfuehren(() => verbergeOrt(ort.id, g.id))
-                    : fuerAlle
-                      ? ausfuehren(() => ortNurOhne(g.id))
+                  fuerAlle
+                    ? ausfuehren(() => ortNurOhne(g.id))
+                    : r
+                      ? ausfuehren(() => verbergeOrt(ort.id, g.id))
                       : setAufdecken(g)
                 }
               >
