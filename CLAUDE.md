@@ -318,4 +318,9 @@ and a table basis that all assumed one width), so:
   exactly this bug, and worse, since those lists are shared/concurrently
   edited by construction). See `diffItems`'s tests in `shared/test/items.test.ts`
   for the exact "never touch a row this client didn't see" property this
-  depends on.
+  depends on. **Abilities (spells/Fähigkeiten) follow the same model**:
+  `POST .../abilities/ops` with `AbilityOp`s from `diffAbilities`
+  (`shared/src/abilities.ts`), applied by `applyAbilityOps`, which then
+  re-validates the whole list (derivedFrom chains, one Markenzeichen) and
+  updates rows in place so ability ids stay stable. `saveAbilities` (whole
+  list) is only for a list created from scratch (import, form copy).

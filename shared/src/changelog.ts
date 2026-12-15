@@ -255,6 +255,23 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Bisher nur an Gegenständen getippte Häuser und Räume erscheinen automatisch auch unter „Häuser verwalten“.',
         ],
       },
+      {
+        title: 'Zauber und Fähigkeiten',
+        changed: [
+          'Zauber und Fähigkeiten werden jetzt direkt in den Reitern „Zauber“ und „Fähigkeiten“ angelegt und bearbeitet: „+ Zauber“ bzw. „+ Fähigkeit“ öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten, und über den Griff ⠿ lässt sich die Reihenfolge ändern (jeweils im Bearbeiten-Modus). Die eigene Seite „Zauber & Fähigkeiten verwalten“ entfällt.',
+          'Element und Kategorie sind freie Felder. Bereits verwendete Werte werden beim Tippen vorgeschlagen; die getrennt gepflegten Listen dafür entfallen.',
+          'Der alte Reiter „Zauber/Fähigkeiten“ wird, wo noch nicht geschehen, automatisch in die neue Liste übernommen. Ein leerer alter Reiter verschwindet. Einer mit Inhalt bleibt als „Zauber/Fähigkeiten (alt)“ erhalten und lässt sich nach dem Vergleichen löschen.',
+        ],
+        fixed: [
+          'Bearbeiten zwei Personen gleichzeitig die Zauber oder Fähigkeiten desselben Charakters (etwa Spielleitung und Spieler), überschreibt das spätere Speichern nicht mehr die Änderungen der anderen Person.',
+        ],
+      },
+      {
+        title: 'Lernfortschritt und TaW',
+        added: [
+          'Neben dem Lernfortschritt von Zaubern und Fähigkeiten und neben dem TaW von Talenten erhöhen oder senken kleine Pfeile (▲/▼) den Wert um 1, ohne die Zahl neu zu tippen. In sehr schmalen Spalten werden die Pfeile ausgeblendet; die Pfeiltasten der Tastatur funktionieren dort weiterhin.',
+        ],
+      },
     ],
   },
   {
