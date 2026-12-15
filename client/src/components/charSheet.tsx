@@ -475,21 +475,30 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
   // Raum, dem dieser Charakter gar nicht angehört) bleibt die Heimat-Gruppe
   // der Fallback.
   const { groupId: activeRoomId } = useDicePanel();
+  // A companion is in no group itself: it plays in its owner's group and event groups.
+  const homeGroupId = info ? (info.groupId ?? info.companion?.groupId ?? null) : null;
+  const roomIds = info ? [...info.tempGroups.map((g) => g.id), ...(info.companion?.tempGroupIds ?? [])] : [];
   const rollGroupId =
-    info && info.groupId != null
-      ? activeRoomId != null && (activeRoomId === info.groupId || info.tempGroups.some((g) => g.id === activeRoomId))
+    homeGroupId != null
+      ? activeRoomId != null && (activeRoomId === homeGroupId || roomIds.includes(activeRoomId))
         ? activeRoomId
-        : info.groupId
+        : homeGroupId
       : null;
   // Würfeln nur vom eigenen Bogen und nur mit Gruppe — ein Spielleiter, der
   // einen fremden Bogen offen hat, würfelt hier NICHT für den Spieler (dafür
   // ist der SL-Anfrage-Fluss da), und ohne Gruppe gibt es keinen Feed.
   // Rollen kommen immer vom AKTIVEN Bogen: auf einem nur betrachteten Bogen keine Würfel-Knöpfe.
   const viewingActive = !info || info.sheetId === undefined || info.sheetId === info.activeSheetId;
-  const rollCtx = info && rollGroupId != null && info.ownerUserId === user.id && viewingActive ? { groupId: rollGroupId, charId } : null;
+  // Companions (docs/concepts/companions.md): with rolls_by 'gm' the GM rolls
+  // for real from the sheet and its player gets no buttons at all; with
+  // 'player' it behaves like the player's own character. The server enforces
+  // the same (rollableChar in ws.ts).
+  const gmRolls = info?.companion?.rollsBy === 'gm';
+  const mayRoll = gmRolls ? !!user.isGm : info?.ownerUserId === user.id;
+  const rollCtx = info && rollGroupId != null && mayRoll && viewingActive ? { groupId: rollGroupId, charId } : null;
   // Spielleitung auf einem fremden Bogen: anfragen statt würfeln.
   const requestCtx =
-    info && rollGroupId != null && user.isGm && info.ownerUserId !== user.id && viewingActive
+    info && rollGroupId != null && user.isGm && !gmRolls && info.ownerUserId !== user.id && viewingActive
       ? { groupId: rollGroupId, charId, targetUserId: info.ownerUserId }
       : null;
 

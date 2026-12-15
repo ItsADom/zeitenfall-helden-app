@@ -32,12 +32,9 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
 
 - [ready] **Companion sheets (Begleiter: animals, familiars, squires)**: concept
   in `docs/concepts/companions.md`. Phase 1 (model, create from the owner's
-  sheet, full companion sheet, GM owner change/delete, hand-over to the GM) is
-  built. Remaining:
-   - Phase 2, rolls: `rolls_by` toggle (GM only), GM roll buttons on companion
-     sheets, the shared server-side "may roll for this sheet" check. Until then
-     nobody can roll from a companion's sheet, so the „Begleiter" changelog
-     block should not be released before this.
+  sheet, full companion sheet, GM owner change/delete, hand-over to the GM)
+  and phase 2 (rolls: GM-only `rolls_by` toggle, real GM roll buttons, shared
+  server-side roll check) are built. Remaining:
    - Phase 3, VTT: own tokens, player may move own companions' tokens,
      initiative entries, bulk placement.
    - Listing companions in the group overview and the Verwaltung.

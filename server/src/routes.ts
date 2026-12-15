@@ -59,6 +59,7 @@ import {
   listCompanions,
   listOrphanCompanions,
   setCompanionOwner,
+  setCompanionRollsBy,
   syncCompanionUsers,
 } from './companions.js';
 import { isSheetDomain } from 'shared';
@@ -2160,6 +2161,14 @@ api.put('/characters/:id/companion-owner', requireAuth, requireGm, (req, res) =>
   const ownerId = Number((req.body ?? {}).ownerId);
   if (!Number.isInteger(ownerId) || !setCompanionOwner(Number(req.params.id), ownerId)) {
     res.status(400).json({ error: 'Besitzer kann nicht gesetzt werden' });
+    return;
+  }
+  res.json({ companion: companionOf(Number(req.params.id)) });
+});
+
+api.put('/characters/:id/companion-rolls', requireAuth, requireGm, (req, res) => {
+  if (!setCompanionRollsBy(Number(req.params.id), (req.body ?? {}).rollsBy)) {
+    res.status(400).json({ error: 'Unbekannter Begleiter oder Wert' });
     return;
   }
   res.json({ companion: companionOf(Number(req.params.id)) });

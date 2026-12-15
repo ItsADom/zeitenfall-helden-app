@@ -1,7 +1,7 @@
 # Companions (Begleiter) — concept
 
-Status: concept agreed with the developer (2026-12-15). Phase 1 (model + sheet)
-built; phases 2 (rolls) and 3 (VTT) open.
+Status: concept agreed with the developer (2026-12-15). Phases 1 (model + sheet)
+and 2 (rolls) built; phase 3 (VTT) open.
 Loose reference: the group's paper "Tierbrief" (Vertrauter/Haustier block and an
 animal block: Name, Art/Zucht, Ausbildung, Unarten, Vor-/Nachteile,
 Fertigkeiten, Kampffertigkeiten, Rüstung table). The hit-zone graphic in that
@@ -121,10 +121,19 @@ currently accept only `owner_user_id = sender` and `charBelongsToRoom`. They
 need one shared check: *may this socket roll for this sheet?* =
 own non-companion character, or own companion with `rolls_by = 'player'`, or
 GM of the room for a companion with `rolls_by = 'gm'`. `charBelongsToRoom`
-rejects a companion today (its `group_id` is NULL): the room check has to go
-through `companionGroupOf` (or the owner's temp-group membership). On the
-client, `rollCtx`/`requestCtx` are null on a companion's sheet for the same
-reason, so phase 1 shows no roll buttons there at all.
+now treats a companion as belonging to every room its owner belongs to
+(or, handed to the GM, its remembered group).
+
+**As built (phase 2):** `rollableChar` in `server/src/ws.ts` is that one check,
+used by `roll.probe`, `roll.weaponDamage` and `roll.waffenlosDamage`; GM rolls
+go into the feed with the GM as author and no character. `gmControlled()`
+also keeps a GM-controlled companion out of `resolveAuthor` (so the dock's
+free formulas cannot post or resolve names as it), out of coop probes, and
+refuses a „request from player" (`roll.pending.request`) for it. The client
+mirrors this in `useCharSheet` (`rollCtx`/`requestCtx`), using
+`companion.groupId`/`tempGroupIds` from the sheet info for the room. The GM
+switches `rolls_by` in the companion's header („Würfe: Spielleitung /
+Spieler"); players see it read-only.
 
 ## Where companions show up
 

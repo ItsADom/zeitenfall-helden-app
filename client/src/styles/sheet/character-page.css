@@ -510,6 +510,12 @@ button.side-attr:active {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+/* GM's „Würfe: Spielleitung / Spieler" picker in a companion's header line. */
+.companion-rolls select {
+  width: auto;
+  padding-block: 0;
+  font-size: inherit;
+}
 .companion-form {
   display: flex;
   flex-direction: column;

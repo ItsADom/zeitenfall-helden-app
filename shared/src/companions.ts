@@ -60,4 +60,8 @@ export interface CompanionOf {
   ownerId: number | null;
   ownerName: string;
   rollsBy: CompanionRollsBy;
+  /** The group it plays in: its owner's (or, handed to the GM, the remembered one). Rolls go there. */
+  groupId: number | null;
+  /** The owner's event groups: a companion may be rolled for there too. */
+  tempGroupIds: number[];
 }

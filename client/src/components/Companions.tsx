@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { COMPANION_TEMPLATES, MAX_COMPANIONS } from '@shared/companions';
-import type { CompanionOf, CompanionSummary } from '@shared/companions';
+import type { CompanionOf, CompanionRollsBy, CompanionSummary } from '@shared/companions';
 import { apiDelete, apiGet, apiPost, apiPut } from '../api';
 import { Dialog } from './Dialog';
 
@@ -149,6 +149,16 @@ export function CompanionOwnerLine({
     }
   };
 
+  const setRollsBy = async (rollsBy: CompanionRollsBy) => {
+    setError(null);
+    try {
+      await apiPut(`/api/characters/${companionId}/companion-rolls`, { rollsBy });
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const startChange = async () => {
     setError(null);
     try {
@@ -178,6 +188,18 @@ export function CompanionOwnerLine({
         </>
       ) : (
         'Begleiter ohne Besitzer (bei der Spielleitung)'
+      )}
+      {' · '}
+      {isGm ? (
+        <label className="companion-rolls" title="Wer für diesen Begleiter würfelt. Bei „Spielleitung“ hat der Spieler keine Würfel-Knöpfe auf dem Bogen.">
+          Würfe:{' '}
+          <select value={companion.rollsBy} onChange={(e) => void setRollsBy(e.target.value as CompanionRollsBy)}>
+            <option value="gm">Spielleitung</option>
+            <option value="player">Spieler</option>
+          </select>
+        </label>
+      ) : (
+        <span title="Legt die Spielleitung fest">Würfe: {companion.rollsBy === 'gm' ? 'Spielleitung' : 'Spieler'}</span>
       )}
       {isGm &&
         (choices ? (

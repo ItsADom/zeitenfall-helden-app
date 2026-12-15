@@ -48,7 +48,16 @@ export function companionOf(companionId: number): CompanionOf | undefined {
   const owner = row.owner_id
     ? (db.prepare('SELECT name FROM characters WHERE id = ?').get(row.owner_id) as { name: string } | undefined)
     : undefined;
-  return { ownerId: row.owner_id, ownerName: owner?.name ?? '', rollsBy: row.rolls_by };
+  const tempGroupIds = row.owner_id
+    ? (db.prepare('SELECT temp_group_id AS id FROM temp_group_members WHERE character_id = ?').all(row.owner_id) as { id: number }[]).map((g) => g.id)
+    : [];
+  return { ownerId: row.owner_id, ownerName: owner?.name ?? '', rollsBy: row.rolls_by, groupId: companionGroupOf(companionId), tempGroupIds };
+}
+
+/** Who rolls for a companion; only the GM changes it (route). */
+export function setCompanionRollsBy(companionId: number, raw: unknown): boolean {
+  if (raw !== 'gm' && raw !== 'player') return false;
+  return db.prepare('UPDATE character_companions SET rolls_by = ? WHERE companion_id = ?').run(raw, companionId).changes > 0;
 }
 
 export function listCompanions(ownerId: number): CompanionSummary[] {

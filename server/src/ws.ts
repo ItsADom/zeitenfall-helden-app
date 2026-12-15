@@ -697,9 +697,44 @@ function resolveMessageVisibility(
  * ein simples ODER reicht also, ohne wissen zu müssen, welche Art Raum das ist.
  */
 function charBelongsToRoom(charId: number, groupId: number): boolean {
+  if (
+    db.prepare('SELECT 1 FROM characters WHERE id = ? AND group_id = ?').get(charId, groupId) ||
+    db.prepare('SELECT 1 FROM temp_group_members WHERE character_id = ? AND temp_group_id = ?').get(charId, groupId)
+  ) {
+    return true;
+  }
+  // A companion (docs/concepts/companions.md) is in no group itself: it plays
+  // wherever its owner plays, or — handed to the GM — in the remembered group.
+  const companion = db.prepare('SELECT owner_id, group_id FROM character_companions WHERE companion_id = ?').get(charId) as
+    | { owner_id: number | null; group_id: number | null }
+    | undefined;
+  if (!companion) return false;
+  return companion.owner_id != null ? charBelongsToRoom(companion.owner_id, groupId) : companion.group_id === groupId;
+}
+
+/**
+ * The one check for a roll made FROM a sheet (probe, weapon and unarmed damage):
+ * may this socket roll for this character in this room?
+ *  - an ordinary character: only its owner;
+ *  - a companion with rolls_by 'player': only its owner, rolling as the companion;
+ *  - a companion with rolls_by 'gm': only the GM, and the feed shows the GM as
+ *    author (who acted in-game is the GM's storytelling). Its player may not.
+ * The probe number is always computed from THIS character's sheet.
+ */
+function rollableChar(meta: SocketMeta, rawCharId: unknown): { id: number; author: FeedAuthor } | null {
+  const charId = Number(rawCharId);
+  if (!charId) return null;
+  const char = db.prepare('SELECT id, owner_user_id FROM characters WHERE id = ?').get(charId) as
+    | { id: number; owner_user_id: number }
+    | undefined;
+  if (!char || !charBelongsToRoom(char.id, meta.groupId)) return null;
+  if (gmControlled(char.id)) return meta.isGm ? { id: char.id, author: resolveAuthor(meta, null) } : null;
+  return char.owner_user_id === meta.userId ? { id: char.id, author: resolveAuthor(meta, char.id) } : null;
+}
+
+function gmControlled(charId: number): boolean {
   return (
-    !!db.prepare('SELECT 1 FROM characters WHERE id = ? AND group_id = ?').get(charId, groupId) ||
-    !!db.prepare('SELECT 1 FROM temp_group_members WHERE character_id = ? AND temp_group_id = ?').get(charId, groupId)
+    (db.prepare('SELECT rolls_by FROM character_companions WHERE companion_id = ?').get(charId) as { rolls_by: string } | undefined)?.rolls_by === 'gm'
   );
 }
 
@@ -710,7 +745,8 @@ function resolveAuthor(meta: SocketMeta, rawCharId: unknown): FeedAuthor {
       | { name: string; chat_name: string }
       | undefined;
     // Der Name im Feed trägt die aktive Form (Mehrere Bögen), auch beim Chat-Namen.
-    if (char && charBelongsToRoom(charId, meta.groupId)) return { userId: meta.userId, charId, name: formDisplayName(char.chat_name || char.name, charId) };
+    // Never as a GM-controlled companion: its player does not act or roll for it.
+    if (char && charBelongsToRoom(charId, meta.groupId) && !gmControlled(charId)) return { userId: meta.userId, charId, name: formDisplayName(char.chat_name || char.name, charId) };
   }
   return { userId: meta.userId, charId: null, name: meta.displayName };
 }
@@ -730,7 +766,7 @@ function resolveOwnCharacter(
   const char = db.prepare('SELECT id, name, chat_name FROM characters WHERE id = ? AND owner_user_id = ?').get(charId, meta.userId) as
     | { id: number; name: string; chat_name: string }
     | undefined;
-  if (!char || !charBelongsToRoom(charId, meta.groupId)) return null;
+  if (!char || !charBelongsToRoom(charId, meta.groupId) || gmControlled(charId)) return null;
   return char;
 }
 
@@ -998,11 +1034,8 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
     case 'roll.weaponDamage': {
       // Nur eigene Charaktere, und nur in der Gruppe dieses Feeds — derselbe
       // Check wie bei roll.probe.
-      const charId = Number(msg.charId);
-      const char = db.prepare('SELECT id FROM characters WHERE id = ? AND owner_user_id = ?').get(charId, meta.userId) as
-        | { id: number }
-        | undefined;
-      if (!char || !charBelongsToRoom(char.id, meta.groupId)) {
+      const char = rollableChar(meta, msg.charId);
+      if (!char) {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Charakter gehört nicht zu dieser Gruppe' });
         return;
       }
@@ -1045,18 +1078,15 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         flagged: result.flagged,
         ...(rd ? { rd } : {}),
       };
-      insertFeedRoll(meta.groupId, resolveAuthor(meta, char.id), gmUserId, visibility, roll);
+      insertFeedRoll(meta.groupId, char.author, gmUserId, visibility, roll);
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
     }
     case 'roll.waffenlosDamage': {
       // Wie roll.weaponDamage, aber ohne Item: die Zeile kommt aus
       // sec_waffenlos, identifiziert über `technik` statt einer Item-id.
-      const charId = Number(msg.charId);
-      const char = db.prepare('SELECT id FROM characters WHERE id = ? AND owner_user_id = ?').get(charId, meta.userId) as
-        | { id: number }
-        | undefined;
-      if (!char || !charBelongsToRoom(char.id, meta.groupId)) {
+      const char = rollableChar(meta, msg.charId);
+      if (!char) {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Charakter gehört nicht zu dieser Gruppe' });
         return;
       }
@@ -1095,7 +1125,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         adjustedSum: result.adjustedSum,
         flagged: result.flagged,
       };
-      insertFeedRoll(meta.groupId, resolveAuthor(meta, char.id), gmUserId, visibility, roll);
+      insertFeedRoll(meta.groupId, char.author, gmUserId, visibility, roll);
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
     }
@@ -1107,11 +1137,8 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       }
       // Nur eigene Charaktere, und nur in der Gruppe dieses Feeds — sonst
       // könnte man über eine fremde Gruppe hinweg würfeln lassen.
-      const charId = Number(msg.charId);
-      const char = db.prepare('SELECT id, name, chat_name FROM characters WHERE id = ? AND owner_user_id = ?').get(charId, meta.userId) as
-        | { id: number; name: string; chat_name: string }
-        | undefined;
-      if (!char || !charBelongsToRoom(char.id, meta.groupId)) {
+      const char = rollableChar(meta, msg.charId);
+      if (!char) {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Charakter gehört nicht zu dieser Gruppe' });
         return;
       }
@@ -1126,7 +1153,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       if (!resolved) return;
       const { visibility, gmUserId } = resolved;
       const modifier = clampModifier(msg.modifier);
-      const author = resolveAuthor(meta, char.id);
+      const author = char.author;
       const result = performProbeRoll(computed.n, computed.probeZahl, modifier);
       const roll: ProbeRollPayload = {
         mode: 'probe',
@@ -1205,6 +1232,11 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         | undefined;
       if (!char || !charBelongsToRoom(char.id, meta.groupId) || char.owner_user_id !== Number(msg.targetUserId)) {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Charakter gehört nicht zu dieser Gruppe' });
+        return;
+      }
+      // A GM-controlled companion is rolled by the GM directly, never by its player.
+      if (gmControlled(char.id)) {
+        send(ws, { type: 'error', reqId: msg.reqId, message: 'Für diesen Begleiter würfelt die Spielleitung selbst' });
         return;
       }
       // Nur zur Anzeige in der Karte — gewürfelt wird erst beim Annehmen, und
