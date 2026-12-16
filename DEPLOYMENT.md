@@ -1,52 +1,88 @@
 # Betrieb auf einem eigenen Linux-Server
 
-Schritt-für-Schritt-Anleitung für den Dauerbetrieb hinter HTTPS. Geschrieben für
-Ubuntu 24.04 mit bereits laufendem Nginx, lässt sich aber auf jede Distribution
-mit systemd übertragen.
+Schritt-für-Schritt-Anleitung für den Dauerbetrieb hinter einem Cloudflare-Tunnel.
+Geschrieben für Ubuntu 24.04 mit bereits laufendem Nginx, lässt sich aber auf jede
+Distribution mit systemd übertragen.
+
+Stand: 2026-12-16, mit dem laufenden Server abgeglichen. Wo der Server noch vom
+hier beschriebenen Soll abweicht, steht das unter „Offene Punkte für später".
 
 ## Zielbild
 
 ```
-Internet → Router (80/443) → Nginx (TLS) → 127.0.0.1:3001 → Express → helden.db
+Browser → Cloudflare (TLS) → Tunnel (cloudflared, ausgehend) → Nginx 127.0.0.1:80
+            ├─ zeitenfall.de      → 127.0.0.1:3001 → Express (main)    → helden.db
+            └─ dev.zeitenfall.de  → 127.0.0.1:3002 → Express (develop) → eigene helden.db
 ```
 
-Ein einziger Node-Prozess liefert API **und** Web-UI aus (siehe `server/src/index.ts`),
-Nginx terminiert nur TLS und reicht durch. Der Zustand steckt in **zwei**
-SQLite-Dateien: `helden.db` für alles Geschriebene (Charaktere, Wiki-Texte,
-Protokolle) und `helden-assets.db` für alle Bilder (Wiki-Bilder und Porträts).
-Getrennt sind sie wegen der Sicherung, nicht wegen der Struktur — siehe
-„Zwei Datenbanken, zwei Takte".
+Ein einziger Node-Prozess je Instanz liefert API **und** Web-UI aus (siehe
+`server/src/index.ts`). Von außen kommt niemand direkt an den Server: Es gibt keine
+Portfreigabe am Router. `cloudflared` baut die Verbindung zu Cloudflare von innen
+auf, und Cloudflare reicht die Anfragen hindurch. TLS endet am Cloudflare-Rand,
+die Strecke Tunnel → Nginx läuft unverschlüsselt über Loopback. Nginx unterscheidet
+die Namen allein am `Host`-Kopf und reicht an die passende Instanz weiter.
+
+Es laufen **zwei Instanzen** nebeneinander, vollständig getrennt (eigener
+Dienstnutzer, eigene Datenbank, eigene Konten): die Produktion auf `main` und eine
+Entwicklungsinstanz auf `develop` (Phase 10).
+
+Der Zustand steckt je Instanz in **zwei** SQLite-Dateien: `helden.db` für alles
+Geschriebene (Charaktere, Wiki-Texte, Protokolle) und `helden-assets.db` für alle
+Bilder (Wiki-Bilder und Porträts). Getrennt sind sie wegen der Sicherung, nicht
+wegen der Struktur — siehe „Zwei Datenbanken, zwei Takte".
 
 ## Werte für diese Installation
 
 Alle folgenden Befehle nutzen diese Werte. Beim Übertragen auf eine andere
 Maschine nur diesen Block anpassen.
 
-| Platzhalter | Wert |
-|---|---|
-| Hostname | `zeitenfall.duckdns.org` |
-| SSH-Zugang | `jonas@jonasvanhagen.duckdns.org` |
-| Dienst-Nutzer | `helden` |
-| Basisverzeichnis | `/srv/helden` |
-| Interner Port | `3001` |
+| Platzhalter | Produktion | Entwicklung |
+|---|---|---|
+| Öffentlicher Name | `zeitenfall.de` (dazu `www.zeitenfall.de` als Umleitung) | `dev.zeitenfall.de` |
+| Branch | `main` | `develop` |
+| Dienst-Nutzer | `helden` | `heldendev` |
+| Basisverzeichnis | `/srv/helden` | `/srv/helden-dev` |
+| Interner Port | `3001` | `3002` |
+| systemd-Unit | `helden-app.service` | `helden-app-dev.service` |
+| Umgebungsdatei | `/etc/helden-app.env` | `/etc/helden-app-dev.env` |
+| Nginx-Vhost | `sites-available/zeitenfall.de` | `sites-available/dev.zeitenfall.de` |
+
+SSH-Zugang: `jonas@<server>`, **nur aus dem Heimnetz oder per VPN**. Port 22 ist am
+Router nicht freigegeben, und Passwortanmeldung gilt nur im LAN. `<server>` steht
+unten für die Adresse der Maschine im Heimnetz.
 
 ## Verzeichnis-Layout
 
 ```
-/opt/node22/                Node 22 (Tarball) — nur dieser Dienst kennt den Pfad
-/srv/helden/repo/           Git-Klon, Quelle für Updates
-/srv/helden/releases/<ts>/  ausgerollte Stände
-/srv/helden/app             Symlink auf den aktiven Stand
-/srv/helden/data/           helden.db + helden-assets.db (Bilder) + WAL
+/opt/node22/                 Node 22 (Tarball) — nur diese Dienste kennen den Pfad
+/srv/helden/repo/            Git-Klon, Quelle für Updates
+/srv/helden/releases/<ts>/   ausgerollte Stände (die letzten drei bleiben)
+/srv/helden/app              Symlink auf den aktiven Stand
+/srv/helden/data/            helden.db + helden-assets.db (Bilder) + WAL
                                                    ← überlebt jedes Update
-/srv/helden/backups/        Sicherungen beider Reihen ← überlebt jedes Update
-/srv/helden/deploy.sh       Update-Skript
-/etc/helden-app.env         Zugangsdaten, chmod 600
-/etc/systemd/system/helden-app.service
-/etc/nginx/sites-available/zeitenfall
-/etc/nginx/snippets/helden-proxy.conf
-/etc/nginx/conf.d/helden-ratelimit.conf
+/srv/helden/backups/         Sicherungen beider Reihen ← überlebt jedes Update
+/srv/helden/deploy/          Steuerverzeichnis für den Deploy aus der App (Phase 11)
+/srv/helden-dev/…            dasselbe noch einmal für die Instanz auf develop
+
+/usr/local/bin/helden-deploy           Update-Skript für beide Instanzen (Phase 9)
+/usr/local/bin/helden-deploy-trigger   Deploy auf Anforderung der App (Phase 11)
+/usr/local/bin/helden-backup-onedrive  nächtliche Auslagerung nach OneDrive
+
+/etc/helden-app.env, /etc/helden-app-dev.env       Zugangsdaten, chmod 600
+/etc/systemd/system/helden-app.service, helden-app-dev.service
+/etc/systemd/system/helden-backup-onedrive.{service,timer}
+/etc/systemd/system/helden-backup-onedrive.service.d/override.conf
+                                                   ← hier hängt der nächtliche Deploy
+/etc/nginx/sites-available/00-tunnel-default       Auffangserver für den Tunnel
+/etc/nginx/sites-available/zeitenfall.de, dev.zeitenfall.de
+/etc/nginx/snippets/helden-proxy-headers.conf
+/etc/nginx/conf.d/helden-ratelimit.conf, helden-websocket-map.conf
+/etc/cloudflared/config.yml                        Tunnel: welcher Name wohin
 ```
+
+`helden-deploy` und die Dateien für den Deploy aus der App liegen im Repo unter
+`scripts/` und werden von dort installiert (siehe `scripts/README.md`). Ein
+gewöhnlicher Deploy verteilt sie **nicht**.
 
 Daten liegen **außerhalb** des Code-Verzeichnisses, gesteuert über `HELDEN_DB` und
 `BACKUP_DIR`. Dadurch darf ein Update den Code komplett ersetzen, ohne dass
@@ -63,10 +99,20 @@ Erstinstallation und wird nur einmal gebraucht.
 
 ### Update ausrollen
 
+Meist nicht nötig: **Jede Nacht** nach der Sicherung rollt der Server beide
+Instanzen selbst aus, erst `main`, dann `develop` (Abschnitt „Nächtlicher Deploy").
+Ein Admin kann außerdem in der App unter **Verwaltung → Wartung** den neuesten Stand
+der eigenen Instanz anstoßen (Phase 11). Von Hand:
+
 ```bash
-sudo /srv/helden/deploy.sh                 # Standard-Branch: develop
-sudo /srv/helden/deploy.sh main            # anderer Branch
+sudo helden-deploy prod              # main    → zeitenfall.de
+sudo helden-deploy dev               # develop → dev.zeitenfall.de
+sudo helden-deploy dev feature-x     # abweichender Branch
+sudo FORCE=1 helden-deploy dev       # neu bauen, auch wenn der Commit schon läuft
 ```
+
+Ausgerollt wird, was auf GitHub liegt, nicht der Stand eines Arbeitsrechners: vorher
+`git push`. Steht der Commit schon live, endet das Skript sofort mit „nichts zu tun".
 
 Dauert 5–10 Minuten. Gebaut wird im neuen Verzeichnis, umgeschaltet erst nach
 erfolgreichem Build — schlägt etwas fehl, läuft die alte Version unberührt weiter.
@@ -78,6 +124,7 @@ verbinden und wiederholen.
 ```bash
 sudo -u helden git -C /srv/helden/repo status
 sudo -u helden git -C /srv/helden/repo log --oneline -5
+sudo -u heldendev git -C /srv/helden-dev/repo log --oneline -5     # dev
 ```
 
 Immer **als `helden`** und mit `-C` statt `cd`. Der Klon gehört dem Dienstnutzer;
@@ -95,7 +142,7 @@ setzen: `jonas` hat auf dem Klon ohnehin nur Lese-, kein Schreibrecht, und Datei
 die dort als `jonas` entstehen, machen den Klon gemischt-eigentümlich — der nächste
 Deploy-Lauf als `helden` bricht dann an schwerer deutbarer Stelle ab.
 
-Aktualisiert wird der Klon nie von Hand, sondern nur durch `deploy.sh`. Ein
+Aktualisiert wird der Klon nie von Hand, sondern nur durch `helden-deploy`. Ein
 `git pull` wäre dort auch inhaltlich falsch: das Skript nutzt
 `checkout -B <branch> origin/<branch>` und zwingt den lokalen Branch damit hart auf
 den Remote-Stand. `pull` könnte stattdessen einen Merge-Commit oder Konflikt
@@ -104,41 +151,67 @@ erzeugen — in einem Verzeichnis, das nur ein Spiegel sein soll.
 ### Zustand und Protokoll
 
 ```bash
-systemctl status helden-app --no-pager     # Zustand, Speicher, Laufzeit
-sudo journalctl -u helden-app -f           # Live-Protokoll
+systemctl status helden-app helden-app-dev --no-pager   # Zustand, Speicher, Laufzeit
+sudo journalctl -u helden-app -f                        # Live-Protokoll
 sudo journalctl -u helden-app -n 50 --no-pager
-sudo readlink -f /srv/helden/app           # welcher Stand läuft gerade?
+sudo readlink -f /srv/helden/app /srv/helden-dev/app    # welche Stände laufen gerade?
 ```
+
+Der Release-Name trägt den Commit (`20260817-220349-72007ed`): Am Ziel des Symlinks
+ist ablesbar, welcher Stand läuft.
 
 ### Neu starten
 
 ```bash
-sudo systemctl restart helden-app
+sudo systemctl restart helden-app        # bzw. helden-app-dev
 ```
 
 ### Zurückrollen
 
 ```bash
+sudo systemctl stop helden-backup-onedrive.timer     # sonst holt die nächste Nacht den Stand zurück
 sudo ls -1 /srv/helden/releases/
 sudo -u helden ln -sfn /srv/helden/releases/<alter-stand> /srv/helden/app.new
 sudo -u helden mv -Tf /srv/helden/app.new /srv/helden/app
 sudo systemctl restart helden-app
 ```
 
+**Die erste Zeile ist Pflicht.** Der nächtliche Deploy rollt `origin/main` aus; ein
+Rollback ohne gestoppten Timer hält nur bis Mitternacht. Damit er dauerhaft wirkt,
+muss `main` auf GitHub wieder auf einen guten Commit zeigen. Danach den Timer mit
+`sudo systemctl start helden-backup-onedrive.timer` wieder einschalten. Für dev
+sinngemäß mit `/srv/helden-dev`, `heldendev` und `helden-app-dev`.
+
 Das Skript bewahrt die letzten drei Stände auf und löscht nie den gerade aktiven —
-auch nicht nach einem Rollback auf einen älteren.
+auch nicht nach einem Rollback auf einen älteren. Ein noch älterer Stand ist nur
+über einen erneuten Deploy des passenden Commits zu bekommen.
 
 ### Erreichbarkeit prüfen
 
 ```bash
-curl -s -o /dev/null -w 'HTTPS: %{http_code}\n' https://zeitenfall.duckdns.org/
-curl -s -o /dev/null -w 'SPA:   %{http_code}\n' https://zeitenfall.duckdns.org/charakter/1
-curl -s https://zeitenfall.duckdns.org/api/me; echo
+curl -s -o /dev/null -w 'HTTPS: %{http_code}\n' https://zeitenfall.de/
+curl -s -o /dev/null -w 'SPA:   %{http_code}\n' https://zeitenfall.de/charakter/1
+curl -s https://zeitenfall.de/api/me; echo
+curl -sI https://zeitenfall.de/ | grep -i cf-ray     # belegt: läuft über Cloudflare
 ```
 
-Erwartet: zweimal `200` und `{"error":"Nicht angemeldet"}`. Die Prüfungen laufen
-bewusst als GET — der SPA-Rückfall greift nur bei `req.method === 'GET'`, ein
-`curl -I` (HEAD) auf eine Unterseite sähe fälschlich nach einem Fehler aus.
+Erwartet: zweimal `200`, `{"error":"Nicht angemeldet"}` und eine `cf-ray`-Zeile. Die
+Prüfungen laufen bewusst als GET — der SPA-Rückfall greift nur bei
+`req.method === 'GET'`, ein `curl -I` (HEAD) auf eine Unterseite sähe fälschlich
+nach einem Fehler aus.
+
+Auf dem Server selbst, an Cloudflare vorbei (zeigt, ob Nginx und die Instanz stehen,
+wenn von außen nichts geht):
+
+```bash
+curl -s -o /dev/null -w 'prod: %{http_code}\n' -H 'Host: zeitenfall.de'     http://127.0.0.1/
+curl -s -o /dev/null -w 'dev:  %{http_code}\n' -H 'Host: dev.zeitenfall.de' http://127.0.0.1/
+```
+
+Beide Instanzen antworten auf unbekannte Pfade mit derselben `200` aus dem
+SPA-Rückfall. Gleicher Code heißt also nicht gleiche Instanz; wer das prüfen will,
+vergleicht den Inhalt: `curl -s -H 'Host: dev.zeitenfall.de' http://127.0.0.1/ | md5sum`
+gegen `curl -s http://127.0.0.1:3002/ | md5sum`.
 
 ### Sicherungen
 
@@ -152,18 +225,26 @@ sudo journalctl -u helden-backup-onedrive -n 20 --no-pager
 /usr/local/bin/helden-backup-onedrive                # sofort auslagern
 ```
 
-Wiederherstellen siehe Abschnitt „Sicherungen und Wiederherstellung".
+Wiederherstellen siehe Abschnitt „Sicherungen und Wiederherstellung". Die
+dev-Instanz sichert nach `/srv/helden-dev/backups`, wird aber nicht ausgelagert: Ihre
+Datenbank ist bewusst wegwerfbar.
 
-### Zertifikat
+### Tunnel und Zertifikat
+
+Für `zeitenfall.de` gibt es **kein Zertifikat zu pflegen**: Cloudflare stellt es am
+Rand aus und erneuert es selbst. Es deckt den Namen selbst und **eine**
+Subdomain-Ebene ab (`www`, `dev`); `test.dev.zeitenfall.de` wäre nicht abgedeckt.
+Zu pflegen ist der Tunnel:
 
 ```bash
-sudo certbot certificates | grep -E 'Certificate Name|Expiry'
-systemctl list-timers --no-pager | grep certbot
-sudo certbot renew --dry-run
+systemctl status cloudflared --no-pager
+sudo journalctl -u cloudflared -n 30 --no-pager
+sudo apt-get update && sudo apt-get install --only-upgrade cloudflared
 ```
 
-Die Erneuerung läuft automatisch, **solange der Server läuft**. Nach längerer
-Abschaltung deshalb als Erstes die Restlaufzeiten prüfen.
+`cloudflared` kommt aus Cloudflares eigener Paketquelle. `unattended-upgrades` spielt
+nur Ubuntu-Pakete ein, und die Unit startet mit `--no-autoupdate`: Aktualisiert wird
+also nur mit der letzten Zeile oben, von Hand.
 
 ### Nginx
 
@@ -172,14 +253,20 @@ sudo nginx -t && sudo systemctl reload nginx     # nie ohne den Test davor
 sudo tail -20 /var/log/nginx/error.log
 ```
 
-Einträge mit `limiting requests … zone "helden_login"` sind **kein** Fehler,
-sondern die arbeitende Anmelde-Bremse.
+Einträge mit `limiting requests … zone "helden_login"` (bzw. `helden_login_dev`)
+sind **kein** Fehler, sondern die arbeitende Anmelde-Bremse.
+
+Bestehende Vhost-Dateien **mit dem Editor ändern**, nie mit `tee` aus dieser
+Anleitung neu schreiben. Die `tee`-Blöcke in Phase 6 sind für die
+Erstinstallation; auf dem laufenden Server löschen sie, was seitdem dazugekommen
+ist. Vorher eine Kopie außerhalb von `sites-enabled` ablegen, z. B.
+`sudo cp /etc/nginx/sites-available/zeitenfall.de /root/zeitenfall.de.vor-<anlass>`.
 
 ### Konfiguration ändern
 
 ```bash
-sudo nano /etc/helden-app.env
-sudo systemctl restart helden-app
+sudo nano /etc/helden-app.env                # bzw. /etc/helden-app-dev.env
+sudo systemctl restart helden-app            # bzw. helden-app-dev
 ```
 
 Es gibt keinen `.env`-Loader in der App — Änderungen greifen erst nach dem Neustart.
@@ -268,6 +355,7 @@ landet mitsamt Heredoc im Klartext in `~/.bash_history`:
 sudo tee /etc/helden-app.env >/dev/null <<'EOF'
 NODE_ENV=production
 PORT=3001
+HOST=127.0.0.1
 SECURE_COOKIES=1
 HELDEN_DB=/srv/helden/data/helden.db
 HELDEN_ASSETS_DB=/srv/helden/data/helden-assets.db
@@ -295,7 +383,7 @@ Kontrolle:
 
 ```bash
 sudo ls -l /etc/helden-app.env                              # -rw------- root root
-sudo sed -E 's/(PASSWORD=).*/\1***/' /etc/helden-app.env    # 11 Zeilen, geschwaerzt
+sudo sed -E 's/(PASSWORD=).*/\1***/' /etc/helden-app.env    # 15 Zeilen, geschwaerzt
 sudo grep -c PLATZHALTER /etc/helden-app.env                # muss 0 sein
 sudo grep -nE '^\s|\s=|=\s|"' /etc/helden-app.env           # muss leer bleiben
 ```
@@ -308,6 +396,9 @@ Wozu die einzelnen Werte dienen:
 
 - **`NODE_ENV=production`** schaltet den Entwickler-Umschalter „Ansehen als" ab
   (`DEV_VIEW_AS` in `server/src/routes.ts` ist sonst standardmäßig aktiv).
+- **`HOST=127.0.0.1`** bindet die App nur an Loopback. Ohne die Zeile lauscht Node
+  auf allen Schnittstellen (`::`), und im Heimnetz ist die App unter
+  `http://<server>:3001` direkt erreichbar, an Nginx und Ratenlimit vorbei.
 - **`SECURE_COOKIES=1`** gibt dem Sitzungs-Cookie das `Secure`-Flag. Zwingend,
   sobald HTTPS steht — ohne das reist der Sitzungsschlüssel notfalls im Klartext.
 - **`GM_PASSWORD`** greift **nur beim allerersten Start** auf leerer Datenbank.
@@ -317,6 +408,13 @@ Wozu die einzelnen Werte dienen:
 - **`ADMIN_USER`/`ADMIN_PASSWORD`** legen ein zweites Spielleiter-Konto an (für
   dich als Betreiber, getrennt vom Konto der Spielleitung). Idempotent: ein
   bestehendes Konto wird nie zurückgesetzt.
+
+Später kommen dazu:
+
+- **`HELDEN_DEPLOY_DIR`** für den Deploy aus der App (Phase 11).
+- **Wahlweise der Discord-Spiegel des Changelogs:** `DISCORD_CHANGELOG_WEBHOOK`
+  (ohne ihn ist die Funktion ganz aus), zum Testen `DISCORD_CHANGELOG_DRYRUN=1` oder
+  `DISCORD_CHANGELOG_TEST=1`. Was die Werte tun, steht oben in `server/src/discord.ts`.
 
 Es gibt bewusst **keinen `.env`-Loader** in der App — die Variablen kommen
 ausschließlich aus dieser Datei über systemd.
@@ -328,7 +426,7 @@ ausschließlich aus dieser Datei über systemd.
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 git archive --format=tar.gz -o "$env:TEMP\helden-$stamp.tar.gz" HEAD
-scp "$env:TEMP\helden-$stamp.tar.gz" jonas@jonasvanhagen.duckdns.org:/tmp/
+scp "$env:TEMP\helden-$stamp.tar.gz" jonas@<server>:/tmp/      # aus dem Heimnetz
 Write-Host "Stand: $stamp"
 ```
 
@@ -472,66 +570,26 @@ Der Seed läuft automatisch bei jedem Start und ist idempotent — ein separater
 > Journal ablesen und zu `ReadWritePaths` hinzufügen; im Zweifel ersatzweise
 > `ReadWritePaths=/srv/helden`.
 
-## Phase 6 — DNS und Nginx
+## Phase 6 — Nginx
 
-### 6a — Subdomain anlegen und in die Pflege aufnehmen
+Nginx hört für die App **nur auf `127.0.0.1:80`**: Dorthin liefert der Tunnel
+(Phase 7), von außen kommt nichts direkt an. TLS gibt es auf dieser Strecke nicht,
+das übernimmt Cloudflare.
 
-Zuerst auf [duckdns.org](https://www.duckdns.org) anmelden und die Subdomain
-`zeitenfall` anlegen.
-
-Damit ist es aber **nicht** getan. Die IP-Aktualisierung übernimmt auf diesem
-Server ein Container (`linuxserver/duckdns`), und der pflegt ausschließlich die
-Namen aus seiner `SUBDOMAINS`-Variable. Ein dort nicht eingetragener Name zeigt
-nach dem nächsten IP-Wechsel ins Leere — und mit ihm fällt auch die
-Zertifikatserneuerung aus, weil Let's Encrypt den Host nicht mehr erreicht.
-
-```bash
-cd /home/jonas/duckdns
-cp docker-compose.yml docker-compose.yml.bak       # vor dem Ändern sichern
-nano docker-compose.yml
-```
-
-Die Zeile mit den Subdomains erweitern — kommagetrennt, **ohne Leerzeichen**:
-
-```yaml
-- SUBDOMAINS=familievanhagen,zeitenfall
-```
-
-Übernehmen und kontrollieren:
-
-```bash
-docker compose up -d
-sleep 20
-docker logs duckdns --tail 20                       # muss "OK" je Subdomain zeigen
-docker inspect duckdns --format '{{range .Config.Env}}{{println .}}{{end}}' | grep SUBDOMAINS
-```
-
-Der DuckDNS-Token gilt für das ganze Konto, nicht je Subdomain — er muss also
-nicht angefasst werden.
-
-Zum Schluss prüfen, dass der Name auf die richtige Adresse zeigt:
-
-```bash
-dig +short zeitenfall.duckdns.org
-curl -s https://api.ipify.org; echo
-```
-
-Beide Zeilen müssen dieselbe IP nennen. Bis zur Ausbreitung können ein paar
-Minuten vergehen.
-
-### 6b — Nginx-Server-Block
+### 6a — Bausteine im `http`-Kontext
 
 Ratenbegrenzung fürs Anmelden — muss in den `http`-Kontext, also in ein eigenes
-File unter `conf.d/`, **nicht** in den Server-Block:
+File unter `conf.d/`, **nicht** in den Server-Block. Zwei getrennte Eimer, damit
+ein Ansturm auf die dev-Anmeldung keine Spieler aus der Produktion aussperrt:
 
 ```bash
 sudo tee /etc/nginx/conf.d/helden-ratelimit.conf >/dev/null <<'EOF'
 limit_req_zone $binary_remote_addr zone=helden_login:10m rate=5r/m;
+limit_req_zone $binary_remote_addr zone=helden_login_dev:10m rate=5r/m;
 EOF
 ```
 
-Die WebSocket-Weiche gehört in den `http`-Kontext, genau wie die Ratenbegrenzung
-oben — deshalb ebenfalls ein eigenes File unter `conf.d/`. Ohne sie bleibt eine
+Die WebSocket-Weiche gehört ebenfalls in den `http`-Kontext. Ohne sie bleibt eine
 `Upgrade`-Anfrage eine gewöhnliche HTTP-Anfrage, und der Chat (`/ws/groups/...`)
 hängt beim Client dauerhaft auf „Verbinde …", weil `server.on('upgrade', …)` in
 `server/src/ws.ts` nie erreicht wird — unabhängig von Cloudflare, das reicht die
@@ -546,114 +604,279 @@ map $http_upgrade $connection_upgrade {
 EOF
 ```
 
-Die Proxy-Kopfzeilen einmal zentral, damit sie nicht an zwei Stellen doppelt stehen:
+### 6b — Gemeinsame Proxy-Kopfzeilen
+
+Die Kopfzeilen einmal zentral, für beide Instanzen. **Ohne `proxy_pass`**: Jeder
+Vhost nennt seinen Port selbst.
 
 ```bash
-sudo tee /etc/nginx/snippets/helden-proxy.conf >/dev/null <<'EOF'
-proxy_pass http://127.0.0.1:3001;
+sudo tee /etc/nginx/snippets/helden-proxy-headers.conf >/dev/null <<'EOF'
 proxy_http_version 1.1;
 proxy_set_header Host              $host;
 proxy_set_header X-Real-IP         $remote_addr;
-proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Forwarded-For   $remote_addr;
+proxy_set_header X-Forwarded-Proto https;
 proxy_set_header Upgrade           $http_upgrade;
 proxy_set_header Connection        $connection_upgrade;
 EOF
 ```
 
-Die Zeile mit `Connection $connection_upgrade` verändert gewöhnliche Anfragen
-nicht — die Map liefert dafür `close`, `Upgrade` läuft nur bei `/ws/...` mit
-gesetztem `Upgrade`-Kopf ins Gewicht. Ein eigener `/ws/`-Location-Block ist
-deshalb nicht nötig, `location /` reicht.
+- **`X-Forwarded-For` wird überschrieben, nicht angehängt.** `real_ip` im Vhost hat
+  `$remote_addr` zu diesem Zeitpunkt schon auf die echte Besucheradresse gesetzt,
+  und Express liest unter `trust proxy = 1` den letzten Eintrag der Kette. So steht
+  dort genau ein Eintrag, immer der richtige.
+- **`X-Forwarded-Proto https` ist fest.** Tunnel → Nginx ist Klartext, außen ist es
+  immer HTTPS. Mit `$scheme` hielte die App jede Anfrage für unverschlüsselt.
+- **`Connection $connection_upgrade`** verändert gewöhnliche Anfragen nicht — die
+  Map liefert dafür `close`. Ein eigener `/ws/`-Location-Block ist deshalb nicht
+  nötig, `location /` reicht. Auch `proxy_read_timeout` bleibt dafür bei 60 s: Der
+  Server pingt alle 30 s, die Verbindung gilt also nie als still.
 
-Der Server-Block:
+> **Nicht `snippets/helden-proxy.conf` verwenden.** Auf dem laufenden Server liegt
+> diese Datei aus der Zeit vor dem Tunnel noch herum. Sie setzt `proxy_pass` fest auf
+> Port 3001 (die Produktion) und `X-Forwarded-Proto $scheme`. Kein Vhost bindet sie
+> mehr ein. In einen dev-Block eingebunden, schickte sie dessen Anfragen an die
+> Produktion.
+
+### 6c — Auffangserver für den Tunnel
 
 ```bash
-sudo tee /etc/nginx/sites-available/zeitenfall >/dev/null <<'EOF'
+sudo tee /etc/nginx/sites-available/00-tunnel-default >/dev/null <<'EOF'
 server {
-    listen 80;
-    listen [::]:80;
-    server_name zeitenfall.duckdns.org;
+    listen 127.0.0.1:80 default_server;
+    server_name _;
+    return 444;
+}
+EOF
+```
+
+`default_server` ist eine Eigenschaft des **Adress-Port-Paars**, nicht des Ports. Das
+`listen 80 default_server` aus `sites-available/default` gilt deshalb nicht für
+`127.0.0.1:80`. Ohne diesen Block spränge dort der alphabetisch erste Vhost ein —
+heute wäre das `dev.zeitenfall.de`, und jede Anfrage mit unbekanntem Namen landete
+auf der Entwicklungsinstanz. `return 444` schließt die Verbindung ohne Antwort.
+
+### 6d — Der Vhost der Produktion
+
+```bash
+sudo tee /etc/nginx/sites-available/zeitenfall.de >/dev/null <<'EOF'
+# Nur über den Cloudflare-Tunnel erreichbar, daher 127.0.0.1 und kein TLS.
+server {
+    listen 127.0.0.1:80;
+    server_name zeitenfall.de;
 
     # Porträt-Upload erlaubt 3 MB; der Nginx-Standard von 1 MB
     # ließe ihn mit HTTP 413 scheitern.
     client_max_body_size 5M;
 
-    # Let's-Encrypt-Prüfung lokal bedienen, nicht durchreichen —
-    # gleiche Handhabung wie im bestehenden nextcloud-duckdns-Vhost.
-    location ^~ /.well-known/acme-challenge/ {
-        root /var/www/letsencrypt;
-        default_type "text/plain";
-        try_files $uri =404;
-    }
+    # Die echte Besucheradresse steht in CF-Connecting-IP. Vertraut wird nur
+    # dem lokalen Gegenüber, also cloudflared.
+    set_real_ip_from 127.0.0.1;
+    set_real_ip_from ::1;
+    real_ip_header CF-Connecting-IP;
 
+    # Rückfall, falls "Always Use HTTPS" in der Zone je abgeschaltet wird.
+    if ($http_x_forwarded_proto = "http") { return 301 https://$host$request_uri; }
+
+    # Nur die Anmeldung wird gebremst, nicht die ganze App.
     location = /api/login {
         limit_req zone=helden_login burst=3 nodelay;
         limit_req_status 429;
-        include snippets/helden-proxy.conf;
+        include snippets/helden-proxy-headers.conf;
+        proxy_pass http://127.0.0.1:3001;
     }
 
     # Weltkarten-Bilder: die App nimmt bis 100 MB an (KARTENBILD_MAX_MB in
-    # shared/src/weltkarte.ts) und zerlegt das Bild danach in Kacheln, was bei
-    # einem großen Kontinent länger dauert als die 60 s Nginx-Standard.
+    # shared/src/weltkarte.ts) und zerlegt das Bild danach in Kacheln, was
+    # länger dauern kann als die 60 s Nginx-Standard. Siehe 6e.
     location ~ ^/api/weltkarte/karten/[0-9]+/(bild|planbild)$ {
         client_max_body_size 110M;
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
-        include snippets/helden-proxy.conf;
+        include snippets/helden-proxy-headers.conf;
+        proxy_pass http://127.0.0.1:3001;
     }
 
     location / {
-        include snippets/helden-proxy.conf;
+        include snippets/helden-proxy-headers.conf;
+        proxy_pass http://127.0.0.1:3001;
     }
+}
+
+server {
+    listen 127.0.0.1:80;
+    server_name www.zeitenfall.de;
+    return 301 https://zeitenfall.de$request_uri;
 }
 EOF
 
-sudo ln -s /etc/nginx/sites-available/zeitenfall /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/00-tunnel-default /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/zeitenfall.de /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Test über HTTP, bevor TLS dazukommt:
+Die `set_real_ip_from`-Regeln stehen bewusst **pro Vhost** und nicht in `conf.d`,
+damit sie nicht auch für andere Dienste auf derselben Maschine gelten. Ohne sie sähe
+die Ratenbegrenzung hinter dem Tunnel nur `127.0.0.1`, und alle Besucher teilten sich
+ein Budget von fünf Anmeldungen pro Minute.
+
+Test, bevor der Tunnel dazukommt:
 
 ```bash
-curl -sI http://zeitenfall.duckdns.org/ | head -1
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: zeitenfall.de' http://127.0.0.1/
 ```
 
-## Phase 7 — HTTPS
+Erwartet: `200`.
 
-Erst trocken proben, dann ernst machen:
+### 6e — Weltkarten-Uploads: Größe und Zeit für zwei Adressen
+
+Ein Kartenbild durchläuft drei Stationen, und jede hat eigene Grenzen:
+
+| Station | Größe | Zeit bis zur Antwort |
+|---|---|---|
+| Cloudflare (Free-Tarif) | 100 MB, darüber `413` | 125 s, darüber `524` |
+| Nginx, allgemein | 5 MB (`client_max_body_size 5M`), darüber `413` | 60 s, darüber `504` |
+| Nginx, Weltkarten-Block | 110 MB | 300 s |
+| App | 100 MB (`KARTENBILD_MAX_MB`) | — |
+
+Die App antwortet erst, wenn sie das Bild in Kacheln zerlegt hat; ein großer
+Kontinent braucht dafür auf dem Server eine Weile. Der `location ~`-Block hebt die
+Grenzen deshalb **nur** für `PUT /api/weltkarte/karten/<nr>/bild` und `…/planbild`
+an. Alle anderen Adressen behalten die 5 MB. Ein paar Details dazu:
+
+- Ein Regex-Block (`~`) schlägt den Präfix-Block `location /`, egal wo er in der
+  Datei steht. `location = /api/login` gewinnt als exakter Treffer ohnehin.
+- Der Regex prüft nur den Pfad, die Abfrage (`?gruppe=…`) stört also nicht.
+- Im Block stehen dieselben zwei Zeilen wie in `location /` derselben Datei:
+  `include snippets/helden-proxy-headers.conf;` und **der Port dieser Instanz**.
+- **Die Cloudflare-Grenzen hebt Nginx nicht auf.** Praktisch gelten damit knapp
+  unter 100 MB (die App erlaubt 100 MiB, also gut 104,8 Mio. Byte) und rund zwei
+  Minuten. Dauert das Zerlegen länger, endet der Upload trotz der 300 s mit `524`.
+
+**Nachrüsten auf dem laufenden Server** — für jeden Vhost einzeln, die Datei
+bearbeiten statt neu schreiben:
 
 ```bash
-sudo certbot certonly --nginx -d zeitenfall.duckdns.org --dry-run
-sudo certbot --nginx -d zeitenfall.duckdns.org --redirect
+sudo cp /etc/nginx/sites-available/dev.zeitenfall.de /root/dev.zeitenfall.de.vor-weltkarte
+sudo nano /etc/nginx/sites-available/dev.zeitenfall.de
 ```
 
-Der Trockenlauf braucht zwingend `certonly` — mit dem Standard-Unterbefehl `run`
-(holen **und** einbauen) lehnt Certbot `--dry-run` ab. Der scharfe Aufruf dagegen
-läuft ohne `certonly`, denn dort soll auch der Server-Block angepasst werden.
-
-Certbot beweist den Besitz über Port 80 (HTTP-01), holt das Zertifikat und
-schreibt den Server-Block um: `listen 443 ssl`, Zertifikatspfade und die
-Umleitung von HTTP auf HTTPS. Bei der Frage nach der Umleitung **„redirect"**
-wählen.
-
-Danach prüfen:
+Über der Zeile `location / {` den Weltkarten-Block aus 6d einfügen, mit dem Port
+dieser Datei (`3002` für dev, `3001` für `zeitenfall.de`). Dann:
 
 ```bash
-curl -s -o /dev/null -w 'HTTPS: %{http_code}\n' https://zeitenfall.duckdns.org/
-curl -s -o /dev/null -w 'HTTP:  %{http_code}\n' http://zeitenfall.duckdns.org/
-systemctl list-timers --no-pager | grep certbot        # automatische Erneuerung
-sudo certbot renew --dry-run
+sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Erwartet: `200` über HTTPS, `301` über HTTP.
+Prüfen, ohne Anmeldung, auf dem Server:
 
-DuckDNS-Namen funktionieren mit Let's Encrypt ohne Sonderbehandlung: `duckdns.org`
-steht auf der Public Suffix List, jede Subdomain zählt daher als eigene Domain.
+```bash
+head -c 20M /dev/zero > /tmp/test.bin
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H 'Host: dev.zeitenfall.de' \
+     -H 'Content-Type: image/png' --data-binary @/tmp/test.bin \
+     http://127.0.0.1/api/weltkarte/karten/1/bild
+rm /tmp/test.bin
+```
+
+`413` heißt: Nginx blockt noch, der Block greift nicht. `401` heißt: Die Anfrage ist
+an Nginx vorbei bei der App angekommen, die mangels Anmeldung ablehnt. Für die
+Produktion dasselbe mit `Host: zeitenfall.de`.
+
+## Phase 7 — Cloudflare: Zone, Tunnel, DNS
+
+### 7a — Die Zone
+
+Die Domain bleibt beim Registrar; nur die Nameserver zeigen auf Cloudflare
+(Free-Tarif). Danach entsteht jeder DNS-Eintrag in Cloudflare. Einstellungen der
+Zone, die für die App zählen:
+
+| Einstellung | Wert | Warum |
+|---|---|---|
+| Always Use HTTPS | an | Sonst käme ein `http://`-Aufruf im Klartext durch; der Browser verwirft dann das `Secure`-Cookie, und die Anmeldung scheitert **ohne Fehlermeldung**. Der Rückfall im Vhost greift erst nach einer Runde durch den Tunnel. |
+| Minimum TLS Version | 1.2 | — |
+| Bot Fight Mode | aus | Eingeschaltet beantwortet er die `/api/*`-Aufrufe der App mit einer Challenge, die eine `fetch`-Anfrage nicht lösen kann. |
+| Benachrichtigung „Tunnel Health" | per Mail | Meldet, wenn der Tunnel abreißt. |
+
+### 7b — `cloudflared` installieren
+
+Die Paketquelle nach Cloudflares Anleitung auf [pkg.cloudflare.com](https://pkg.cloudflare.com/)
+für Ubuntu einrichten (landet als `/etc/apt/sources.list.d/cloudflared.list`, Schlüssel
+unter `/usr/share/keyrings/cloudflare-main.gpg`), dann:
+
+```bash
+sudo apt-get update && sudo apt-get install cloudflared
+```
+
+### 7c — Tunnel anlegen
+
+Die Verwaltungsbefehle laufen als `jonas`, **ohne** `sudo` — der Kontoschlüssel
+gehört nicht root und wird nur zum Verwalten gebraucht, nicht im Betrieb:
+
+```bash
+cloudflared tunnel login                  # Browser-Anmeldung, legt ~/.cloudflared/cert.pem ab
+cloudflared tunnel create zeitenfall      # nennt die <UUID>, legt ~/.cloudflared/<UUID>.json ab
+cloudflared tunnel route dns zeitenfall zeitenfall.de
+cloudflared tunnel route dns zeitenfall www.zeitenfall.de
+```
+
+`route dns` legt jeweils einen proxied CNAME auf `<UUID>.cfargotunnel.com` an. Am
+Namen selbst (ohne Subdomain) funktioniert das über CNAME-Flattening.
+
+Die Zugangsdatei des Tunnels wandert nach `/etc/cloudflared`, `cert.pem` bleibt bei
+`jonas`:
+
+```bash
+sudo mkdir -p /etc/cloudflared
+sudo install -m 600 -o root -g root ~/.cloudflared/<UUID>.json /etc/cloudflared/
+
+sudo tee /etc/cloudflared/config.yml >/dev/null <<'EOF'
+tunnel: <UUID>
+credentials-file: /etc/cloudflared/<UUID>.json
+
+# Alle Namen landen beim selben lokalen Nginx; der unterscheidet sie am Host-Kopf,
+# den cloudflared unverändert durchreicht.
+ingress:
+  - hostname: zeitenfall.de
+    service: http://127.0.0.1:80
+  - hostname: www.zeitenfall.de
+    service: http://127.0.0.1:80
+  # Auffangregel ist Pflicht, ohne sie startet cloudflared nicht.
+  - service: http_status:404
+EOF
+```
+
+**Kein `httpHostHeader` setzen.** Es überschriebe genau den `Host`-Kopf, an dem Nginx
+die Namen auseinanderhält, und alle Namen fielen auf einen Vhost zusammen.
+
+Als Dienst einrichten, mit Neustart auch nach einem sauberen Ausstieg:
+
+```bash
+sudo cloudflared service install
+sudo mkdir -p /etc/systemd/system/cloudflared.service.d
+sudo tee /etc/systemd/system/cloudflared.service.d/restart.conf >/dev/null <<'EOF'
+[Service]
+Restart=always
+RestartSec=5
+EOF
+sudo systemctl daemon-reload && sudo systemctl restart cloudflared
+```
+
+Die mitgelieferte Unit setzt `Restart=on-failure`; ein Ausstieg mit Code 0 führte dann
+zu **keinem** Neustart. Der Tunnel ist aber der einzige Weg aus dem Internet zur App.
+
+Prüfen:
+
+```bash
+systemctl status cloudflared --no-pager
+curl -s -o /dev/null -w 'HTTPS: %{http_code}\n' https://zeitenfall.de/
+curl -s -o /dev/null -w 'HTTP:  %{http_code}\n' http://zeitenfall.de/
+```
+
+Erwartet: `200` über HTTPS, `301` über HTTP (Always Use HTTPS).
 
 ## Phase 8 — Freigabe
 
-1. **Anmelden** auf `https://zeitenfall.duckdns.org` als `spielleiter` mit dem
+1. **Anmelden** auf `https://zeitenfall.de` als `spielleiter` mit dem
    gesetzten `GM_PASSWORD` — und als Betreiber-Konto mit dem `ADMIN_PASSWORD`
    gegenprüfen.
 
@@ -725,89 +948,271 @@ Der Klon liegt bewusst **neben** den Releases. Ausgerollt wird weiterhin über
 
 ### Das Deploy-Skript
 
+Das Skript liegt im Repo als `scripts/helden-deploy` und rollt **beide** Instanzen
+aus. Installieren:
+
 ```bash
-sudo tee /srv/helden/deploy.sh >/dev/null <<'EOF'
-#!/bin/bash
-# Heldenverwaltung aus dem Git-Klon ausrollen.
-# Aufruf: sudo /srv/helden/deploy.sh [branch]      (Standard: develop)
-set -euo pipefail
-
-BRANCH="${1:-develop}"
-REPO=/srv/helden/repo
-
-# Alles, was dem Dienstnutzer gehört, läuft als dieser — mit Node 22 im PATH.
-als_helden() { sudo -H -u helden env PATH=/opt/node22/bin:/usr/bin:/bin sh -c "$1"; }
-
-echo "→ Stand aus GitHub holen ($BRANCH)"
-als_helden "git -C $REPO fetch --prune origin"
-als_helden "git -C $REPO checkout -B $BRANCH origin/$BRANCH"
-
-SHA=$(als_helden "git -C $REPO rev-parse --short HEAD")
-STAMP="$(date +%Y%m%d-%H%M%S)-$SHA"
-REL="/srv/helden/releases/$STAMP"
-echo "→ Release $STAMP"
-
-# git archive statt kopieren: das Release bleibt frei von .git
-als_helden "mkdir -p $REL && git -C $REPO archive --format=tar HEAD | tar -x -C $REL"
-
-echo "→ Abhängigkeiten und Client-Build"
-als_helden "cd $REL && npm ci"
-als_helden "cd $REL && npm run build"
-
-echo "→ Umschalten und Neustart"
-als_helden "ln -sfn $REL /srv/helden/app.new"
-als_helden "mv -Tf /srv/helden/app.new /srv/helden/app"
-systemctl restart helden-app
-
-sleep 4
-if systemctl is-active --quiet helden-app; then
-    echo "✓ Läuft: $STAMP"
-else
-    echo "✗ Start fehlgeschlagen — Log:"
-    journalctl -u helden-app -n 30 --no-pager
-    exit 1
-fi
-
-echo "→ Alte Stände aufräumen (die letzten 3 bleiben)"
-AKTIV=$(readlink -f /srv/helden/app)
-find /srv/helden/releases -mindepth 1 -maxdepth 1 -type d | sort | head -n -3 | while read -r alt; do
-    # Nach einem Rollback zeigt der Symlink auf einen alten Stand — den nie löschen.
-    if [ "$(readlink -f "$alt")" != "$AKTIV" ]; then rm -rf "$alt"; fi
-done
-EOF
-
-sudo chmod 750 /srv/helden/deploy.sh
-sudo bash -n /srv/helden/deploy.sh && echo "Syntax in Ordnung"
+sudo install -m 755 -o root -g root /srv/helden/repo/scripts/helden-deploy /usr/local/bin/
+sudo bash -n /usr/local/bin/helden-deploy && echo "Syntax in Ordnung"
 ```
+
+Sobald auch die dev-Instanz steht, übernimmt `scripts/install.sh` diesen Schritt
+(Phase 11); es sichert eine abweichende vorige Fassung als `helden-deploy.bak`. Ein
+gewöhnlicher Deploy verteilt das Skript **nicht** — wer es im Repo ändert, muss es
+auf dem Server neu installieren.
 
 Ab dann ist ein Update ein Befehl — der Arbeitsrechner wird dafür nicht mehr
 gebraucht:
 
 ```bash
-sudo /srv/helden/deploy.sh
+sudo helden-deploy prod
 ```
 
-Rechne mit 5–10 Minuten: `npm ci` installiert neu und übersetzt `better-sqlite3`.
+Das erste Argument wählt die Instanz, sonst ist der Ablauf identisch:
 
-Drei Entwurfsentscheidungen, die den Unterschied machen:
+| | `prod` | `dev` |
+|---|---|---|
+| Basisverzeichnis | `/srv/helden` | `/srv/helden-dev` |
+| Dienstnutzer | `helden` | `heldendev` |
+| Unit | `helden-app.service` | `helden-app-dev.service` |
+| Standard-Branch | `main` | `develop` |
+
+Was das Skript tut, der Reihe nach:
+
+1. `git fetch --prune origin` im Klon der Instanz.
+2. **Gleichstand prüfen:** Steht der Commit von `origin/<branch>` schon im aktiven
+   Release, endet es mit Exit 0, bevor irgendetwas gebaut wird. `FORCE=1` baut
+   trotzdem.
+3. `checkout -B <branch> origin/<branch>`.
+4. Release-Namen bilden: Zeitstempel plus Commit-Kurzhash.
+5. `git archive` des Commits ins neue Release-Verzeichnis.
+6. `npm ci` und `npm run build` **im neuen Verzeichnis**.
+7. Symlink tauschen (`app.new`, dann `mv -T`), Dienst neu starten.
+8. Nach 4 Sekunden `systemctl is-active` prüfen.
+9. Alte Stände aufräumen, die letzten drei bleiben.
+
+Rechne mit 5–10 Minuten: `npm ci` installiert neu und übersetzt `better-sqlite3`.
+Jeder Schritt, der Dateien der Instanz anfasst, läuft als deren Dienstnutzer mit
+Node 22 im `PATH` (`sudo -H -u <nutzer> env PATH=/opt/node22/bin:… sh -c "…"`),
+nur `systemctl restart` als root. Das Skript prüft deshalb gleich zu Beginn, dass es
+als root läuft.
+
+Die Entwurfsentscheidungen, die den Unterschied machen:
 
 - **Gebaut wird im neuen Verzeichnis, umgeschaltet erst danach.** Scheitert `npm ci`
-  oder der Build, bricht das Skript wegen `set -e` ab — und `/srv/helden/app` zeigt
+  oder der Build, bricht das Skript wegen `set -e` ab — und `app` zeigt
   unverändert auf den laufenden Stand. Ein halb ausgerolltes Deployment kann es
   nicht geben. Auch eine abgerissene SSH-Verbindung schadet deshalb nicht.
 - **`checkout -B $BRANCH origin/$BRANCH`** verwirft lokale Abweichungen im Klon
   bewusst. Auf einem Deployment-Server ist der Klon ein Spiegel, keine Werkstatt.
 - **Der Stand-Name enthält den Commit-Hash** (`20260807-213849-9874c95`) — am
-  Verzeichnisnamen ist damit ablesbar, welcher Commit läuft.
+  Verzeichnisnamen ist damit ablesbar, welcher Commit läuft, und der
+  Gleichstand-Test braucht nichts weiter.
+- **Jede Ausgabezeile trägt die Instanz** (`→ [dev] …`), damit im Journal der
+  nächtlichen Kette erkennbar bleibt, welcher Lauf spricht.
 
-**Zurückrollen** auf einen älteren Stand:
+Zwei Grenzen, die man kennen muss:
+
+- **Nach dem Umschalten rollt das Skript nicht selbst zurück.** Startet der neue Stand
+  nicht, gibt es das Journal aus und endet mit Exit 1; der Symlink zeigt dann schon
+  auf den defekten Stand, und `Restart=always` versucht es alle fünf Sekunden weiter.
+  Zurück geht es von Hand (Alltagsbefehle, „Zurückrollen").
+- **Die Prüfung ist ein reiner `is-active`-Test nach 4 Sekunden.** Ein Prozess, der
+  erst später oder nur fachlich scheitert, gilt dem Skript als Erfolg.
+
+`/srv/helden/deploy.sh` aus früheren Fassungen dieser Anleitung ist abgelöst. Auf dem
+Server steht dort nur noch ein Stub, der auf `helden-deploy` verweist und mit
+Exit 1 endet.
+
+## Phase 10 — Zweite Instanz für `develop`
+
+Unter `dev.zeitenfall.de` läuft der Stand von `develop`, damit Neues öffentlich
+ausprobiert werden kann, bevor es nach `main` geht. Dieselbe Bauart wie die
+Produktion, aber mit eigenem Dienstnutzer, eigener Datenbank und eigenen Konten.
+
+### Nutzer und Verzeichnisse
 
 ```bash
-ls -1d /srv/helden/releases/*/
-sudo -u helden ln -sfn /srv/helden/releases/<alter-stand> /srv/helden/app.new
-sudo -u helden mv -Tf /srv/helden/app.new /srv/helden/app
-sudo systemctl restart helden-app
+sudo useradd --system --home-dir /srv/helden-dev --shell /usr/sbin/nologin heldendev
+sudo mkdir -p /srv/helden-dev/{releases,data,backups,.cache}
+sudo chown -R heldendev:heldendev /srv/helden-dev
+sudo chmod 750 /srv/helden-dev
 ```
+
+**Ein eigener Dienstnutzer, nicht `helden`.** `ProtectSystem=strict` begrenzt nur das
+Schreiben. Liefe dev unter `helden`, könnte der dev-Prozess die Produktionsdatenbank
+weiterhin **lesen**. `heldendev` kommt in `/srv/helden` (`chmod 750`) nicht hinein.
+
+### Umgebungsdatei
+
+Wie in Phase 3, erst mit Platzhaltern, dann im Editor befüllen:
+
+```bash
+sudo tee /etc/helden-app-dev.env >/dev/null <<'EOF'
+NODE_ENV=development
+PORT=3002
+HOST=127.0.0.1
+SECURE_COOKIES=1
+HELDEN_DB=/srv/helden-dev/data/helden.db
+HELDEN_ASSETS_DB=/srv/helden-dev/data/helden-assets.db
+BACKUP_DIR=/srv/helden-dev/backups
+BACKUP_KEEP=14
+BACKUP_INTERVAL_HOURS=24
+BACKUP_ASSETS_KEEP=8
+BACKUP_ASSETS_INTERVAL_HOURS=168
+SESSION_TTL_DAYS=7
+DISCORD_CHANGELOG_DRYRUN=1
+GM_PASSWORD=PLATZHALTER_GM
+ADMIN_USER=PLATZHALTER_ADMIN_NAME
+ADMIN_PASSWORD=PLATZHALTER_ADMIN
+EOF
+
+sudo nano /etc/helden-app-dev.env      # Platzhalter ersetzen
+sudo chown root:root /etc/helden-app-dev.env
+sudo chmod 600 /etc/helden-app-dev.env
+```
+
+Die Abweichungen von der Produktion:
+
+- **`NODE_ENV=development`** lässt den Umschalter „Ansehen als" an — auf der
+  Testinstanz gewollt.
+- **Kein `DISCORD_CHANGELOG_WEBHOOK`, dazu `DISCORD_CHANGELOG_DRYRUN=1`.** Sonst könnte
+  die dev-Instanz Changelog-Einträge aus `develop` vorab in den Kanal posten.
+- **Eigene Konten.** Die Datenbanken sind getrennt; `ADMIN_USER`/`ADMIN_PASSWORD`
+  legen das Betreiber-Konto auch hier an, überschreiben aber nie ein bestehendes
+  Passwort. Ein Passwortwechsel in der Produktion zieht auf dev also nicht nach.
+- **Auch hier ein starkes `GM_PASSWORD`:** Die Instanz ist öffentlich erreichbar.
+- **Wahlweise `RESTRICT_TO_ROLES=gm,admin`:** Dann kommen nur Spielleitung und Admins
+  hinein (`server/src/accessGate.ts`). Gelesen wird der Wert beim Start.
+
+### Unit
+
+Eine Kopie der Produktions-Unit mit den Werten der dev-Instanz:
+
+```bash
+sudo sed -e 's/^Description=.*/Description=Zeitenfall Heldenverwaltung (dev)/' \
+         -e 's/^User=helden$/User=heldendev/' -e 's/^Group=helden$/Group=heldendev/' \
+         -e 's#/srv/helden/#/srv/helden-dev/#g' \
+         -e 's#/etc/helden-app\.env#/etc/helden-app-dev.env#' \
+         /etc/systemd/system/helden-app.service \
+  | sudo tee /etc/systemd/system/helden-app-dev.service >/dev/null
+
+diff /etc/systemd/system/helden-app.service /etc/systemd/system/helden-app-dev.service
+sudo systemctl daemon-reload
+sudo systemctl enable helden-app-dev
+```
+
+Der `diff` muss genau acht Zeilen nennen: `Description`, `User`, `Group`,
+`WorkingDirectory`, `XDG_CACHE_HOME`, `EnvironmentFile`, `ExecStart` und
+`ReadWritePaths`. Gestartet wird noch nicht — es gibt ja noch keinen Stand.
+
+### Klon und erster Stand
+
+```bash
+sudo -H -u heldendev git clone https://github.com/ItsADom/zeitenfall-helden-app.git /srv/helden-dev/repo
+sudo helden-deploy dev
+curl -s -o /dev/null -w 'dev: %{http_code}\n' http://127.0.0.1:3002/
+```
+
+Erwartet: `200`.
+
+### Nginx und Tunnel
+
+Der Vhost hat dieselbe Form wie der der Produktion, mit eigenem Port und eigenem
+Eimer für die Anmelde-Bremse:
+
+```bash
+sudo tee /etc/nginx/sites-available/dev.zeitenfall.de >/dev/null <<'EOF'
+# Instanz auf develop. Gleiche Form wie der Produktions-Vhost, aber eigener
+# Port und eigener Eimer für die Ratenbegrenzung.
+server {
+    listen 127.0.0.1:80;
+    server_name dev.zeitenfall.de;
+
+    client_max_body_size 5M;
+
+    set_real_ip_from 127.0.0.1;
+    set_real_ip_from ::1;
+    real_ip_header CF-Connecting-IP;
+
+    if ($http_x_forwarded_proto = "http") { return 301 https://$host$request_uri; }
+
+    location = /api/login {
+        limit_req zone=helden_login_dev burst=3 nodelay;
+        limit_req_status 429;
+        include snippets/helden-proxy-headers.conf;
+        proxy_pass http://127.0.0.1:3002;
+    }
+
+    # Weltkarten-Bilder, siehe Phase 6e.
+    location ~ ^/api/weltkarte/karten/[0-9]+/(bild|planbild)$ {
+        client_max_body_size 110M;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        include snippets/helden-proxy-headers.conf;
+        proxy_pass http://127.0.0.1:3002;
+    }
+
+    location / {
+        include snippets/helden-proxy-headers.conf;
+        proxy_pass http://127.0.0.1:3002;
+    }
+}
+EOF
+
+sudo ln -s /etc/nginx/sites-available/dev.zeitenfall.de /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Im Tunnel den Namen ergänzen: in `/etc/cloudflared/config.yml` **vor** der
+Auffangregel
+
+```yaml
+  - hostname: dev.zeitenfall.de
+    service: http://127.0.0.1:80
+```
+
+eintragen, dann den DNS-Eintrag anlegen (als `jonas`, ohne `sudo`) und den Tunnel
+neu starten:
+
+```bash
+cloudflared tunnel route dns zeitenfall dev.zeitenfall.de
+sudo systemctl restart cloudflared
+curl -s -o /dev/null -w 'dev: %{http_code}\n' https://dev.zeitenfall.de/
+```
+
+## Phase 11 — Deploy aus der App
+
+Ein angemeldeter Admin kann unter **Verwaltung → Wartung** den neuesten Stand des
+Branches ausrollen, der der eigenen Instanz zugeordnet ist (`zeitenfall.de` →
+`main`, `dev.zeitenfall.de` → `develop`). Welcher Branch das ist, steht auf dem
+Server fest und lässt sich aus der App nicht wählen.
+
+Die Kette: Die App legt eine Anforderung in ihr Steuerverzeichnis
+(`/srv/helden/deploy/` bzw. `/srv/helden-dev/deploy/`). Eine Path-Unit
+(`helden-deploy-trigger@helden.path` bzw. `@helden-dev.path`) bemerkt sie und startet
+als root `helden-deploy-trigger`, das `helden-deploy` aufruft und den Fortschritt
+zurückmeldet. Der Umweg über eine Datei ist nötig, weil `helden-app.service` mit
+`NoNewPrivileges=true` läuft: Für diesen Prozess ist das setuid-Bit von `sudo`
+wirkungslos, ein `sudoers`-Eintrag griffe nicht.
+
+Die Dateien liegen unter `scripts/`. `install.sh` setzt **beide** Instanzen voraus
+(Phase 1–10) und richtet alles ein, was keinen laufenden Dienst anfasst:
+
+```bash
+sudo /srv/helden/repo/scripts/install.sh
+```
+
+Zwei Schritte bleiben von Hand, das Skript nennt sie zum Schluss noch einmal:
+
+```bash
+# in /etc/helden-app.env:      HELDEN_DEPLOY_DIR=/srv/helden/deploy
+# in /etc/helden-app-dev.env:  HELDEN_DEPLOY_DIR=/srv/helden-dev/deploy
+sudo systemctl restart helden-app helden-app-dev
+```
+
+Ohne `HELDEN_DEPLOY_DIR` bietet die App die Funktion nicht an. Die Kette prüfen,
+Fehlerfälle von Hand auslösen und zurückbauen: `scripts/README.md`.
 
 ## Sicherungen und Wiederherstellung
 
@@ -936,6 +1341,10 @@ sudo chmod 755 /usr/local/bin/helden-backup-onedrive
 /usr/local/bin/helden-backup-onedrive          # einmal von Hand testen
 ```
 
+> **Stand 2026-12-16 läuft auf dem Server noch eine ältere Fassung** dieses Skripts:
+> ohne den Ausdünnungsschritt (`rclone delete …`). Auf OneDrive wird also bisher
+> nichts gelöscht. Siehe „Offene Punkte für später".
+
 Service und Timer:
 
 ```bash
@@ -990,6 +1399,54 @@ Drei Details, die den Unterschied machen:
 > Passwortmanager **außerhalb des Servers**: Der Schlüssel läge sonst auf genau der
 > Platte, gegen deren Ausfall die Sicherung schützen soll.
 
+Unabhängig davon nimmt die serverweite Sicherung (Kopia, täglich 06:30)
+`/srv/helden/backups` verschlüsselt mit, auf eine zweite Platte und nach OneDrive.
+Sie ist außerhalb dieses Repos dokumentiert.
+
+### Nächtlicher Deploy
+
+Einen eigenen Deploy-Timer gibt es nicht. Der Deploy hängt per Drop-in am
+Sicherungslauf — erst sichern, dann ausrollen:
+
+```
+Sicherung nach OneDrive  →  helden-deploy prod (main)  →  helden-deploy dev (develop)
+```
+
+```bash
+sudo mkdir -p /etc/systemd/system/helden-backup-onedrive.service.d
+sudo tee /etc/systemd/system/helden-backup-onedrive.service.d/override.conf >/dev/null <<'EOF'
+[Service]
+ExecStartPost=
+ExecStartPost=+/usr/bin/flock -n /run/helden-deploy.lock /usr/local/bin/helden-deploy prod
+ExecStartPost=+-/usr/bin/flock -n /run/helden-deploy.lock /usr/local/bin/helden-deploy dev
+EOF
+sudo systemctl daemon-reload
+systemctl show helden-backup-onedrive.service -p ExecStartPost | tr ';' '\n' | grep -o 'helden-deploy [a-z]*'
+```
+
+Erwartet: `helden-deploy prod`, dann `helden-deploy dev`.
+
+- Die **leere erste Zeile** setzt die Liste zurück. Ohne sie hängen die neuen Zeilen
+  an eine ältere an, und deren Befehl liefe weiter mit.
+- **`+`** führt den Befehl als root aus statt als `jonas` — nötig, weil
+  `helden-deploy` intern `sudo -u` und `systemctl restart` aufruft.
+- **`-` nur bei dev:** Ein kaputter `develop`-Stand soll die Sicherung nicht als
+  `failed` markieren und den erfolgreichen prod-Deploy überdecken. Der Preis: Ein
+  gescheiterter dev-Deploy fällt nur im Journal auf.
+- Die Zeilen laufen **nacheinander**, die beiden Client-Builds treffen sich also nie.
+  `flock -n` schützt zusätzlich gegen einen gleichzeitig von Hand oder aus der App
+  gestarteten Lauf.
+
+**Bekannte Schwäche, bewusst belassen:** Bei `Type=oneshot` läuft `ExecStartPost` nur,
+wenn `ExecStart` erfolgreich war. Scheitert der OneDrive-Upload, **entfällt der Deploy
+stillschweigend**, für beide Instanzen. Gegenprobe, ab und zu:
+
+```bash
+systemctl is-failed helden-backup-onedrive.service      # erwartet: "inactive"
+sudo readlink -f /srv/helden/app /srv/helden-dev/app    # bleibt der Zeitstempel stehen, ist die Kette gerissen
+journalctl -u helden-backup-onedrive -n 40 --no-pager
+```
+
 ## Fehlersuche
 
 | Symptom | Ursache und Abhilfe |
@@ -998,11 +1455,17 @@ Drei Details, die den Unterschied machen:
 | Dienst startet nicht, `journalctl` zeigt `invalid ELF header` | `node_modules` von Windows mitkopiert. Ordner löschen, `npm ci` auf dem Server neu. |
 | Anmeldung schlägt fehl, Cookie kommt nicht an | `SECURE_COOKIES=1` bei Zugriff über **`http://`**. Entweder HTTPS nutzen oder die Variable für lokale Tests entfernen. |
 | Porträt-Upload endet mit 413 | `client_max_body_size` im Server-Block fehlt. |
-| Weltkarten-Upload endet mit 413 oder 504 | Der `location ~ ^/api/weltkarte/…`-Block aus Phase 6 fehlt (413: Größe, 504: Zeitlimit beim Zerlegen in Kacheln). |
+| Weltkarten-Upload endet mit 413 oder 504 | Der `location ~ ^/api/weltkarte/…`-Block aus Phase 6d/6e fehlt im Vhost dieser Instanz (413: Größe, 504: Zeitlimit beim Zerlegen in Kacheln). |
+| Weltkarten-Upload endet mit 524, oder mit 413 knapp unter 100 MB | Grenze von Cloudflare, nicht von Nginx: höchstens 100 MB je Anfrage und 125 s bis zur Antwort (Phase 6e). Kleineres Bild hochladen. |
 | Weiße Seite, API antwortet aber | `client/dist` fehlt — `npm run build` im aktiven Release nachholen. |
-| Chat hängt bei „Verbinde …" | Nginx reicht `Upgrade`/`Connection` nicht durch — `helden-proxy.conf` und `helden-websocket-map.conf` aus Phase 6b prüfen. |
-| Nach IP-Wechsel nicht mehr erreichbar | DuckDNS-Aktualisierung prüfen (Router-DDNS oder eigener Timer). |
+| Start endet mit `EACCES` oder `EROFS` | Ein Schreibpfad fehlt in `ReadWritePaths` der Unit (Phase 5). |
+| Chat hängt bei „Verbinde …" | Nginx reicht `Upgrade`/`Connection` nicht durch — `helden-proxy-headers.conf` und `helden-websocket-map.conf` aus Phase 6 prüfen. |
+| Die falsche Instanz antwortet (dev zeigt Produktionsdaten oder umgekehrt) | `proxy_pass` im Vhost zeigt auf den falschen Port, oder ein Block bindet das alte `snippets/helden-proxy.conf` ein (fest auf 3001). Gleiche Statuscodes beweisen nichts, siehe „Erreichbarkeit prüfen". |
+| Von außen nicht erreichbar, Cloudflare-Fehlerseite 1033 oder 502 | Tunnel oder Nginx: `systemctl status cloudflared`, dann der lokale Test mit `Host:`-Kopf aus „Erreichbarkeit prüfen". |
+| `/api`-Aufrufe scheitern, im Netzwerk-Tab steht eine Challenge-Seite | Bot Fight Mode in der Cloudflare-Zone ist an (Phase 7a). |
 | `429` beim Anmelden | Ratenbegrenzung greift: 5 Versuche pro Minute und IP. Kurz warten. |
+| `401` beim Anmelden, obwohl das Konto stimmt | Ein `401` heißt immer „Benutzername oder Passwort falsch". Die Rollenschranke (`RESTRICT_TO_ROLES`) antwortet mit `403`. |
+| Neuer Stand kommt nachts nicht an | Die Sicherung ist gescheitert, dann entfällt der Deploy (Abschnitt „Nächtlicher Deploy"). |
 
 Laufende Beobachtung:
 
@@ -1013,24 +1476,35 @@ du -h /srv/helden/data/helden.db                  # Größe der Datenbank
 ```
 
 ## Offene Punkte für später
-- **Eigene Domain** statt DuckDNS: A-Record auf die IP, `server_name` anpassen,
-  `certbot --nginx -d neue.domain` erneut laufen lassen. Sonst ändert sich nichts.
-- **Erreichbare Ports prüfen** — der Server hört auf `0.0.0.0` unter anderem auf
-  6052, 8000, 8080, 10200 und 10300 (allesamt Docker-Container). Da Docker die
-  `ufw`-Regeln umgeht, entscheidet allein die Portfreigabe des Routers darüber,
-  ob sie aus dem Internet erreichbar sind. Paperless und Nextcloud werden ohnehin
-  über `127.0.0.1` von Nginx angesprochen — eine Bindung `127.0.0.1:8080->80`
-  statt `8080->80` in der jeweiligen Compose-Datei nähme sie folgenlos aus dem Netz.
 
-- **Die App bindet an alle Schnittstellen** — `app.listen(port, …)` in
-  `server/src/index.ts` bekommt keine Adresse, Node bindet daher an `0.0.0.0`
-  bzw. `::`. Im LAN ist der Server also direkt unter `http://<ip>:3001` erreichbar,
-  an Nginx und TLS vorbei. Anmelden lässt sich dort niemand (das `Secure`-Cookie
-  greift über `http://` nicht), und der Router leitet den Port nicht weiter — sauber
-  wäre es trotzdem. Einzeiler dafür: `const host = process.env.HOST ?? '0.0.0.0';`
-  und `app.listen(port, host, …)`, dann `HOST=127.0.0.1` in `/etc/helden-app.env`.
+Wo der Server (Stand 2026-12-16) noch vom oben beschriebenen Soll abweicht:
 
-- **`jonasvanhagen.duckdns.org` wird nicht gepflegt** — der DuckDNS-Container
-  kennt diesen Namen nicht (Stand: nur `familievanhagen` und `zeitenfall`). Er
-  zeigt derzeit auf die richtige Adresse, verwaist aber beim nächsten IP-Wechsel.
-  Entweder mit in die `SUBDOMAINS` aufnehmen oder bewusst aufgeben.
+- **Weltkarten-Block fehlt in beiden Vhosts.** Bis er drin ist, enden Kartenbilder
+  über 5 MB mit `413` und lange Zerlegungen mit `504`. Nachrüsten wie in Phase 6e
+  beschrieben, zuerst für `dev.zeitenfall.de` (dort läuft die Weltkarte), für
+  `zeitenfall.de` spätestens mit der Ausgabe, die sie nach `main` bringt.
+
+- **Die Produktion lauscht auf allen Schnittstellen** (`*:3001`): In
+  `/etc/helden-app.env` fehlt `HOST=127.0.0.1` (Phase 3). Im Heimnetz ist die App
+  damit direkt unter `http://<server>:3001` erreichbar, an Nginx und Ratenlimit
+  vorbei. Anmelden lässt sich dort niemand (das `Secure`-Cookie greift über
+  `http://` nicht) — sauber ist es trotzdem nicht. Zeile ergänzen,
+  `sudo systemctl restart helden-app`, Gegenprobe `ss -ltn | grep 3001` muss
+  `127.0.0.1:3001` zeigen. Die dev-Instanz hat die Zeile schon.
+
+- **Das OneDrive-Skript dünnt nicht aus.** Installiert ist eine Fassung ohne den
+  `rclone delete`-Schritt; auf OneDrive wächst die Historie also unbegrenzt. Wer das
+  will, legt das Skript aus „Auslagerung nach OneDrive" neu an.
+
+- **Spieltisch-Bilder: App 8 MB, Nginx 5 MB.** `POST /api/groups/:id/board/images`
+  nimmt bis 8 MB an, der Vhost lässt nur 5 MB durch. Bilder zwischen 5 und 8 MB
+  enden mit `413`. Entweder `client_max_body_size` in beiden Vhosts auf `9M` heben
+  oder die Grenze in der App senken.
+
+- **Sehr große Weltkarten brauchen womöglich länger als Cloudflare wartet** (125 s).
+  Tritt `524` auf, müsste die App sofort antworten und im Hintergrund weiter in
+  Kacheln zerlegen; an Nginx oder Cloudflare lässt sich das im Free-Tarif nicht
+  lösen.
+
+- **Altlast `snippets/helden-proxy.conf`** liegt noch auf dem Server, ungenutzt
+  (Phase 6b). Löschen, damit sie niemand mehr einbindet.
