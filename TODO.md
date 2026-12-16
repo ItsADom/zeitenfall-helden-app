@@ -86,25 +86,33 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   for attaching a structured effect to a free-text dynamic-table row (a
   per-row dialog like the item one, or a new `DynColumn` type?), and whether a
   row gets one effect or a repeatable list like items do.
-- [onHold] **20+ perk picker** — source PDF analysed and written up at
-  `docs/concepts/perk-trees.md` (8 attribute trees, uniform 10/5/3/1/1 tier grid,
-  no prerequisite edges, ~160 effects classified into 6 computable and 8
-  display-only categories). Rules confirmed: pool = `attribut − 20`, one point
-  per stage, stage values absolute (not cumulative), base attribute only
-  (never `attrMax`), later columns need points *spent* not merely earned,
-  Heldenkraft perks are a single pick granting one in-combat and one
-  out-of-combat effect (not two picks). Half the perks target exactly the
-  `attr | baseValue | resource | talent` union item bonuses while worn
-  (built now) already use — reuse
-  that plumbing (`StatBoni`/`wornBoni` in `shared/src/items.ts`, deliberately
-  named apart from the item-only producer for exactly this reuse) rather than
-  grow a second aggregator. Blocked
-  on GM input before a catalog can be seeded: ~7 name conflicts between graphic
-  and description list, a duplicate in the Konstitution tree, ambiguous stage
-  counts, the missing `stufenfk` master list, and the Kampf/Anders split not
-  yet written per Heldenkraft. Also needs a server-side reveal state — 34+/60
-  perks are hidden until the GM unveils them, so they must not be sent, same
-  rule as the wiki's ` ```gm ` regions.
+- [onHold] **20+ perk picker** — on hold until the GM has reviewed the content.
+  - **Content:** fully rewritten in `docs/concepts/perk-content.md`: 8 attribute
+    trees (10/5/3/1/1, incl. a first 34+ and 60 draft each), 5 bridges
+    (3 perks each, both attributes 20+), and a 30-perk neutral pool without tiers.
+    The PDF catalog in `docs/concepts/perk-trees.md` is inspiration only, so
+    its old blockers (name conflicts, KO duplicate, stage counts, `stufenfk`
+    list) no longer gate the build. Next: the GM reads the whole concept.
+    Still open in content: *Vorausgedacht*/*Zuvorkommen* assume announced
+    actions; Wurfgeschoss formulas are placeholders; KL needs a balancing pass.
+  - **Rules still valid** (`perk-trees.md`): one point per stage, stage values
+    absolute, base attribute only (never `attrMax`), later columns need points
+    *spent*, Heldenkraft and Halbgöttlich are single picks with two aspects.
+    Open: one shared point pool with spent points tracked per tree or neutral
+    (decision 3) vs. the old per-attribute pool; how neutral spending meets the
+    column unlock; how bridge perks and the neutral pool are gated.
+  - **Code, once the content is signed off:** every perk carries an automation
+    code (`W`/`P`/`B+`/`B−`/`N`/`E`/`Z`/`T`, appendix of `perk-content.md`).
+    `W` perks reuse the item-bonus plumbing (`StatBoni`/`wornBoni` in
+    `shared/src/items.ts`) instead of a second aggregator. New pieces needed:
+    re-roll and result override on feed entries (global limits: one re-roll per
+    roll, threshold shifts never stack), use counters (per fight via the board,
+    daily via „Neuer Spieltag“, weekly manual), and a server-side reveal state:
+    34+/60 perks must not be sent before the GM unveils them, same rule as the
+    wiki's ` ```gm ` regions.
+  - **Presentation:** player and GM pages exist as private claude.ai artifacts,
+    generated from `perk-content.md` by a throwaway script (not in the repo);
+    rebuild after content changes.
 
 ## Low-Prio
 
