@@ -8,7 +8,7 @@ import { RESOURCE_KEYS } from '@shared/types';
 import type { ResourceKey } from '@shared/types';
 import { AbilityEditDialog } from '../components/AbilityEditDialog';
 import { BonusWert } from '../components/BonusWert';
-import { AlwaysEditable, useReadOnly } from '../components/displayMode';
+import { AlwaysEditable, useDisplayMode } from '../components/displayMode';
 import AbilityWeaponRollButton from '../components/dice/AbilityWeaponRollButton';
 import ProbeRollButton from '../components/dice/ProbeRollButton';
 import { FavPin } from '../components/FavPin';
@@ -22,11 +22,13 @@ const RES_ABBR: Record<ResourceKey, string> = { le: 'LP', aus: 'AUS', ase: 'ASP'
 
 // Gemeinsame Ansicht für die Reiter „Zauber" und „Fähigkeiten" auf die eine
 // Stammliste (data.abilities). Bearbeitet wird direkt hier: „+ Zauber" bzw.
-// „+ Fähigkeit" und ein Klick auf eine Zeile öffnen AbilityEditDialog, der
-// Griff ⠿ sortiert um — beides nur im Bearbeiten-Modus (strukturelle
-// Änderungen laufen nicht durch NumInput/TextInput, also selbst gesperrt).
-// Fortschritt und Würfel-Favorit bleiben auch im Nur-Lesen-Modus editierbar,
-// weil sie im Spiel oft angefasst werden. Suchen, Filtern, Sortieren und
+// „+ Fähigkeit" und ein Klick auf eine Zeile öffnen AbilityEditDialog, auch
+// im Nur-Lesen-Modus (wie AddItemDialog im Inventar): ein Dialog mit
+// Speichern ändert nichts im Vorbeigehen, und dort dient er zugleich als
+// Detailansicht. Nur Verwaltung (inspect) und Druck öffnen ihn nicht. Der
+// Griff ⠿ sortiert nur im Bearbeiten-Modus um, weil ein Ziehen sehr wohl
+// versehentlich passieren kann. Fortschritt und Würfel-Favorit bleiben auch
+// im Nur-Lesen-Modus editierbar, weil sie im Spiel oft angefasst werden. Suchen, Filtern, Sortieren und
 // Gruppieren helfen, wenn die Liste groß wird.
 
 export type GroupBy = 'element' | 'kategorie';
@@ -66,7 +68,11 @@ export function AbilityTable({
   const [fPassiv, setFPassiv] = useState<'' | 'passiv' | 'aktiv'>('');
   const [sort, setSort] = useState<SortBy>('');
 
-  const canEdit = !useReadOnly();
+  const mode = useDisplayMode();
+  // Umsortieren (Griff) nur im Bearbeiten-Modus; Dialog und „+" auch im
+  // Nur-Lesen-Modus, aber nie in der Verwaltung (inspect) oder im Druck.
+  const canEdit = mode === 'edit';
+  const canOpen = mode === 'edit' || mode === 'readonly';
   // Dialog: uid gesetzt = diesen Eintrag bearbeiten, null = neu anlegen.
   const [dlg, setDlg] = useState<{ uid: string | null } | null>(null);
   const [dragUid, setDragUid] = useState<string | null>(null);
@@ -156,9 +162,9 @@ export function AbilityTable({
     pinned,
     onFort: (v: number) => setFort(a.uid, v),
     onFavorit: (v: boolean) => setFavorit(a.uid, v),
+    onOpen: canOpen ? () => setDlg({ uid: a.uid }) : undefined,
     edit: canEdit
       ? {
-          onOpen: () => setDlg({ uid: a.uid }),
           canReorder,
           dragging: dragUid === a.uid,
           dropBefore: overUid === a.uid && !!dragUid && dragUid !== a.uid,
@@ -240,7 +246,7 @@ export function AbilityTable({
             ✕
           </button>
         )}
-        {canEdit && (
+        {canOpen && (
           <button className="small abil-add" onClick={() => setDlg({ uid: null })}>
             + {label}
           </button>
@@ -337,7 +343,6 @@ export function AbilityTable({
 }
 
 interface RowEdit {
-  onOpen: () => void;
   canReorder: boolean;
   dragging: boolean;
   dropBefore: boolean;
@@ -361,6 +366,7 @@ function AbilityRow({
   onFort,
   onFavorit,
   pinned,
+  onOpen,
   edit,
 }: {
   a: Ability;
@@ -371,7 +377,9 @@ function AbilityRow({
   onFort: (v: number) => void;
   onFavorit: (v: boolean) => void;
   pinned?: boolean;
-  /** Gesetzt im Bearbeiten-Modus: Klick öffnet den Dialog, Griff sortiert um. */
+  /** Klick auf die Zeile öffnet den Dialog (fehlt in Verwaltung und Druck). */
+  onOpen?: () => void;
+  /** Gesetzt im Bearbeiten-Modus: Griff sortiert um. */
   edit?: RowEdit;
 }) {
   const grade = abilityGrade(a, byUid);
@@ -386,12 +394,12 @@ function AbilityRow({
   return (
     <tr
       className={
-        [pinned && 'abil-pinned', edit && 'abil-editable', edit?.dragging && 'dragging', edit?.dropBefore && 'abil-drop-before']
+        [pinned && 'abil-pinned', onOpen && 'abil-editable', edit?.dragging && 'dragging', edit?.dropBefore && 'abil-drop-before']
           .filter(Boolean)
           .join(' ') || undefined
       }
-      title={edit ? 'Klicken zum Bearbeiten' : undefined}
-      onClick={edit ? (e) => !isControl(e.target) && edit.onOpen() : undefined}
+      title={onOpen ? 'Klicken zum Bearbeiten' : undefined}
+      onClick={onOpen ? (e) => !isControl(e.target) && onOpen() : undefined}
       onDragOver={
         edit?.canReorder
           ? (e) => {

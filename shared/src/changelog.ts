@@ -262,7 +262,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         title: 'Zauber und Fähigkeiten',
         changed: [
-          'Zauber und Fähigkeiten werden jetzt direkt in den Reitern „Zauber“ und „Fähigkeiten“ angelegt und bearbeitet: „+ Zauber“ bzw. „+ Fähigkeit“ öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten, und über den Griff ⠿ lässt sich die Reihenfolge ändern (jeweils im Bearbeiten-Modus). Die eigene Seite „Zauber & Fähigkeiten verwalten“ entfällt.',
+          'Zauber und Fähigkeiten werden jetzt direkt in den Reitern „Zauber“ und „Fähigkeiten“ angelegt und bearbeitet: „+ Zauber“ bzw. „+ Fähigkeit“ öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten (beides auch ohne eingeschalteten Bearbeiten-Modus, wie bei Gegenständen). Über den Griff ⠿ lässt sich im Bearbeiten-Modus die Reihenfolge ändern. Die eigene Seite „Zauber & Fähigkeiten verwalten“ entfällt.',
           'Element und Kategorie sind freie Felder. Bereits verwendete Werte werden beim Tippen vorgeschlagen; die getrennt gepflegten Listen dafür entfallen.',
           'Der alte Reiter „Zauber/Fähigkeiten“ wird, wo noch nicht geschehen, automatisch in die neue Liste übernommen. Ein leerer alter Reiter verschwindet. Einer mit Inhalt bleibt als „Zauber/Fähigkeiten (alt)“ erhalten und lässt sich nach dem Vergleichen löschen.',
         ],
