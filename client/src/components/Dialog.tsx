@@ -1,8 +1,13 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 // Generischer modaler Dialog: Rahmen (Abdunkelung, Kopf mit Titel/Schließen,
 // Fuß mit Aktionen) — der Inhalt kommt vom Aufrufer. Schließt per Escape,
 // Klick auf die Abdunkelung, oder den Schließen-Knopf.
+// Rendered into document.body: a caller inside a sticky or transformed box
+// (the sheet sidebar's „+ Begleiter") would otherwise trap the backdrop in
+// that box's stacking context, under the top bar and tab bar. React context
+// and events still flow through the portal as if it stayed in place.
 export function Dialog({
   open,
   onClose,
@@ -29,7 +34,7 @@ export function Dialog({
   }, [open, onClose]);
 
   if (!open) return null;
-  return (
+  return createPortal(
     <div
       className="dialog-backdrop"
       onMouseDown={(e) => {
@@ -46,6 +51,7 @@ export function Dialog({
         <div className="dialog-body">{children}</div>
         <div className="dialog-foot">{footer}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

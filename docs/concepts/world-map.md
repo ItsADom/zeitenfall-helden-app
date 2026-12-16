@@ -246,7 +246,7 @@ Work on `develop`, one commit per step. Each step leaves the app working.
 2. **Schema** `server/src/weltkarte/schema.ts`: the tables above (new tables
    only, so `CREATE TABLE IF NOT EXISTS` is the migration). Soft deletes.
 3. **Tiles** `server/src/weltkarte/kacheln.ts`: upload (raw body, PNG/JPEG/WebP,
-   limit ~16 MB) → `sharp` cuts 256 px WebP tiles for every zoom level →
+   limit `KARTENBILD_MAX_MB` in `shared/src/weltkarte.ts`, 100 MB) → `sharp` cuts 256 px WebP tiles for every zoom level →
    stored in `helden-assets.db` with a new `OwnerTyp` `'map'`. Tile route with
    long cache headers (tile URLs carry a version, so a re-upload busts the
    cache). Re-uploading with the same dimensions keeps all markers; deleting

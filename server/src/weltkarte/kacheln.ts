@@ -62,7 +62,9 @@ export async function schneideKacheln(bild: Buffer): Promise<Pyramide> {
 
   // Decode once to raw RGBA; every level is resized from the original, not
   // from the level above, so quality doesn't degrade step by step.
-  const original = await sharp(bild).rotate().ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  // sharp's own default pixel limit (16383²) sits just below MAX_KANTE², so
+  // a full-size square map would fail here with a 500 instead of passing.
+  const original = await sharp(bild, { limitInputPixels: MAX_KANTE * MAX_KANTE }).rotate().ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const maxZoom = maxZoomFuer(breite, hoehe);
   const kacheln: Kachel[] = [];
 

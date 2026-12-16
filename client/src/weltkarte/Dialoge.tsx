@@ -1,6 +1,6 @@
 // The map's small dialogs, all on the app's shared <Dialog> (no prompt()).
 import { useEffect, useState } from 'react';
-import { EINTRAG_KATEGORIEN, ORT_TYPEN } from 'shared';
+import { EINTRAG_KATEGORIEN, KARTENBILD_MAX_MB, ORT_TYPEN } from 'shared';
 import type { EintragKategorie, OrtTyp } from 'shared';
 import { Dialog } from '../components/Dialog';
 import type { EintragDaten } from './api';
@@ -244,7 +244,7 @@ export function KartenbildDialog({
       setName(startName);
     }
   }, [offen, startName]);
-  const zuGross = !!datei && datei.size > 16 * 1024 * 1024;
+  const zuGross = !!datei && datei.size > KARTENBILD_MAX_MB * 1024 * 1024;
   const hochladen = async () => {
     if (!datei || zuGross) return;
     setLaeuft(true);
@@ -279,7 +279,7 @@ export function KartenbildDialog({
           </label>
         )}
         <label>
-          Bilddatei (PNG, JPEG oder WebP, höchstens 16 MB)
+          Bilddatei (PNG, JPEG oder WebP, höchstens {KARTENBILD_MAX_MB} MB)
           <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setDatei(e.target.files?.[0] ?? null)} />
         </label>
         {hinweis && <p className="wk-dialog-hinweis">{hinweis}</p>}
@@ -288,7 +288,7 @@ export function KartenbildDialog({
             Solange Orte gesetzt sind, muss das neue Bild dieselben Maße haben, sonst würden alle Orte verrutschen.
           </p>
         )}
-        {zuGross && <p className="wk-fehler">Die Datei ist größer als 16 MB.</p>}
+        {zuGross && <p className="wk-fehler">Die Datei ist größer als {KARTENBILD_MAX_MB} MB.</p>}
         {laeuft && <p className="wk-dialog-hinweis">Das Bild wird in Kacheln zerlegt. Das dauert einige Sekunden.</p>}
         {fehler && <p className="wk-fehler">{fehler}</p>}
       </div>

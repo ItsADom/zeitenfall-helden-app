@@ -19,7 +19,6 @@ concept worked out (and sign-off) before building. Do not assume a sketch to be 
 ## User feedback
 
 - [sketch] Map: Make info cards collapsible
-- [sketch] Companion: Creation dialog slips behind other ui elements
 - [sketch] **Send-to-table follow-ups** (the feature itself is shipped, as a copy
   into the active scene's board assets): open the VTT's "Pixel pro Feld"
   alignment dialog right after sending (floor plans usually need it), and the

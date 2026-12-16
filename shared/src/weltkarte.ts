@@ -16,6 +16,15 @@
 // Catalogs (fixed lists, decided with the developer)
 // ---------------------------------------------------------------------------
 
+/**
+ * Largest uploaded map image in MB: the server's body limit, the upload
+ * dialog's check and its label all read this one number. The bytes are not
+ * the real cost: the pixel cap (MAX_KANTE in server/src/weltkarte/kacheln.ts)
+ * bounds the decoded image in memory, so a detailed PNG that compresses badly
+ * may be large on disk long before it reaches that cap.
+ */
+export const KARTENBILD_MAX_MB = 100;
+
 /** Place type = the marker's icon. */
 export const ORT_TYPEN = [
   { key: 'stadt', name: 'Stadt' },

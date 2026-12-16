@@ -601,6 +601,16 @@ server {
         include snippets/helden-proxy.conf;
     }
 
+    # Weltkarten-Bilder: die App nimmt bis 100 MB an (KARTENBILD_MAX_MB in
+    # shared/src/weltkarte.ts) und zerlegt das Bild danach in Kacheln, was bei
+    # einem großen Kontinent länger dauert als die 60 s Nginx-Standard.
+    location ~ ^/api/weltkarte/karten/[0-9]+/(bild|planbild)$ {
+        client_max_body_size 110M;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        include snippets/helden-proxy.conf;
+    }
+
     location / {
         include snippets/helden-proxy.conf;
     }
@@ -996,6 +1006,7 @@ Drei Details, die den Unterschied machen:
 | Dienst startet nicht, `journalctl` zeigt `invalid ELF header` | `node_modules` von Windows mitkopiert. Ordner löschen, `npm ci` auf dem Server neu. |
 | Anmeldung schlägt fehl, Cookie kommt nicht an | `SECURE_COOKIES=1` bei Zugriff über **`http://`**. Entweder HTTPS nutzen oder die Variable für lokale Tests entfernen. |
 | Porträt-Upload endet mit 413 | `client_max_body_size` im Server-Block fehlt. |
+| Weltkarten-Upload endet mit 413 oder 504 | Der `location ~ ^/api/weltkarte/…`-Block aus Phase 6 fehlt (413: Größe, 504: Zeitlimit beim Zerlegen in Kacheln). |
 | Weiße Seite, API antwortet aber | `client/dist` fehlt — `npm run build` im aktiven Release nachholen. |
 | Chat hängt bei „Verbinde …" | Nginx reicht `Upgrade`/`Connection` nicht durch — `helden-proxy.conf` und `helden-websocket-map.conf` aus Phase 6b prüfen. |
 | Nach IP-Wechsel nicht mehr erreichbar | DuckDNS-Aktualisierung prüfen (Router-DDNS oder eigener Timer). |

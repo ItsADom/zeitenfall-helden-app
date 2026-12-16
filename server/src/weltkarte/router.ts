@@ -19,6 +19,7 @@ import {
   fuerBetrachter,
   istEintragKategorie,
   istOrtTyp,
+  KARTENBILD_MAX_MB,
   besitzerNeuerKarte,
   darfEntwurfSetzen,
   darfKarteBearbeiten,
@@ -260,8 +261,9 @@ weltkarteApi.put(
   '/karten/:id/bild',
   requireAuth,
   // Own body parser like the other image uploads; a whole world map at full
-  // resolution needs far more than the 3 MB of a wiki picture.
-  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '16mb' }),
+  // resolution needs far more than the 3 MB of a wiki picture. A reverse
+  // proxy in front needs the same size (DEPLOYMENT.md, nginx server block).
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: `${KARTENBILD_MAX_MB}mb` }),
   async (req, res) => {
     const b = betrachter(req, res);
     if (!b) return;
