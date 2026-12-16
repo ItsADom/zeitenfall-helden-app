@@ -140,7 +140,6 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
      own comments (bio pairs, grips, resize cursors: merging would orphan the
      comments), section headings (panel titles already share one ornament; the
      serif sheet labels vs sans changelog labels are different hierarchy levels)
-- [sketch] **General tidy-up**: check code for unused elements and remove
 - [sketch] **Print / PDF follow-ups - PROBABLY OUTDATED**:
    - Tables break across pages mid-section — add break-inside handling / keep
     sections together / repeat table headers.
@@ -180,33 +179,8 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
 
 ## Unsorted ideas (treat all as [sketch])
 
-- FAQ - like a little manual or easy to miss features
-
 - **drop `char_portraits`** — portraits now live in `helden-assets.db`; the old
   table was deliberately kept as a read fallback (copied, not moved) so a
   rollback onto older code still shows portraits. Once a release has gone by
   without needing one, delete the table and the fallback branches in
   `assets/portraits.ts`. Not before: it is the only copy an older build can see.
-
-- **wiki: Steckbriefe, dann Vorlagen** (concept settled, deliberately deferred —
-  the navigation/category/redirect round shipped without it). Two steps, in this
-  order, because the first is the visible half and carries none of the second's
-  cost:
-   - **Steckbrief block** — a ` ```infobox ` fence of `Schlüssel: Wert` lines,
-     rendered as the floated box every Wikipedia article has. A parser node plus
-     CSS; no reuse machinery, no staleness, no recursion.
-   - **Transclusion** — `{{Vorlage:NSC|name=Alrik}}`, where a Vorlage is a page
-     in a `vorlage` namespace (the `namensraum` column already carries one) whose
-     text holds an infobox with `{{{name}}}` placeholders. Named parameters and
-     defaults only; **no conditionals or parser functions** — that is where
-     Wikipedia's template language becomes a programming language nobody can
-     debug.
-   - Two constraints that are not optional if this gets built: expansion happens
-     **server-side on the read path, before the GM strip** (a Vorlage may contain
-     a ` ```gm ` region, so the order is expand → strip, never the reverse), and
-     it must **never touch the source the editor loads**, or the `[[gm:n]]`
-     marker scheme breaks and a save writes the expanded text back.
-   - The search index keeps storing the **unexpanded** source. Otherwise editing
-     one Vorlage silently stales fifty pages' index entries (Wikipedia runs a job
-     queue for exactly this) — and every NSC page would match „Rüstungsschutz"
-     because the boilerplate says so.
