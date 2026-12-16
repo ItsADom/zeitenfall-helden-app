@@ -31,9 +31,11 @@ export interface KarteInfo {
   elternId: number | null;
   /** In the map list, for sub-maps: the place's name as this view knows it. */
   ortName: string | null;
+  /** GM full view only: the fixed groups that see this map (for the lens). */
+  sichtbarFuer?: number[];
 }
 
-/** Whose eyes the map is seen through: null = GM full view. */
+/** Whose eyes the map is seen through: null = GM full view (a GM always uses null; the lens is client-side). */
 export type Ansicht = number | null;
 
 const BASIS = '/api/weltkarte';
@@ -81,7 +83,12 @@ export const kachelUrl = (k: KarteInfo) => `${BASIS}/karten/${k.id}/kacheln/${k.
 export const ladeOrte = (karteId: number, gruppe: Ansicht) =>
   apiGet<{ orte: KartenOrt[] }>(mitGruppe(`${BASIS}/karten/${karteId}/orte`, gruppe)).then((r) => r.orte);
 
-export const legeOrtAn = (karteId: number, gruppe: Ansicht, daten: { x: number; y: number; name: string; typ: OrtTyp }) =>
+/** `aufdecken` (GM only): the group the lens is on, revealed to in the same request. */
+export const legeOrtAn = (
+  karteId: number,
+  gruppe: Ansicht,
+  daten: { x: number; y: number; name: string; typ: OrtTyp; aufdecken?: number },
+) =>
   apiPost<OrtAntwort>(mitGruppe(`${BASIS}/karten/${karteId}/orte`, gruppe), daten).then((r) => r.ort);
 
 export const aendereOrt = (
@@ -104,7 +111,7 @@ export interface EintragDaten {
   text: string;
 }
 
-export const legeEintragAn = (ortId: number, gruppe: Ansicht, daten: EintragDaten) =>
+export const legeEintragAn = (ortId: number, gruppe: Ansicht, daten: EintragDaten & { aufdecken?: number }) =>
   apiPost<OrtAntwort>(mitGruppe(`${BASIS}/orte/${ortId}/eintraege`, gruppe), daten).then((r) => r.ort);
 export const aendereEintrag = (
   eintragId: number,

@@ -48,8 +48,12 @@ export const Karte = forwardRef<
     onOrtKlick: (id: number) => void;
     onKartenKlick: (p: Punkt) => void;
     onZoom?: (zoom: number) => void;
+    /** GM lens: places the group in view doesn't know (drawn faint). */
+    unbekannt?: ReadonlySet<number>;
+    /** GM lens: the name the group in view knows a place by, where it differs. */
+    namen?: ReadonlyMap<number, string>;
   }
->(function Karte({ karte, orte, gewaehlt, fadenkreuz, linien, onOrtKlick, onKartenKlick, onZoom }, ref) {
+>(function Karte({ karte, orte, gewaehlt, fadenkreuz, linien, onOrtKlick, onKartenKlick, onZoom, unbekannt, namen }, ref) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerLayer = useRef<L.LayerGroup | null>(null);
@@ -113,14 +117,16 @@ export const Karte = forwardRef<
     if (!layer) return;
     layer.clearLayers();
     for (const o of orte) {
-      const name = escapeHtml(o.name);
+      const roh = namen?.get(o.id) ?? o.name;
+      const name = escapeHtml(roh);
       const label = mitBeschriftung(o) || o.id === gewaehlt ? `<span class="wk-pin-label">${name}</span>` : '';
       const html =
-        `<div class="wk-pin${istGeheim(o) ? ' wk-pin--geheim' : ''}${o.id === gewaehlt ? ' wk-pin--gewaehlt' : ''}"` +
+        `<div class="wk-pin${istGeheim(o) ? ' wk-pin--geheim' : ''}${o.id === gewaehlt ? ' wk-pin--gewaehlt' : ''}` +
+        `${unbekannt?.has(o.id) ? ' wk-pin--unbekannt' : ''}"` +
         ` style="--c:${farbeVon(o)}"><i></i><b>${glyphHtml(o.typ)}</b>${label}</div>`;
       const m = L.marker(zuLL(o), {
         icon: L.divIcon({ html, className: 'wk-pin-host', iconSize: [26, 26], iconAnchor: [13, 30] }),
-        title: `${o.name} · ${typName(o.typ)}`,
+        title: `${roh} · ${typName(o.typ)}`,
         keyboard: true,
         riseOnHover: true,
         zIndexOffset: o.id === gewaehlt ? 1000 : 0,
@@ -131,7 +137,7 @@ export const Karte = forwardRef<
       });
       m.addTo(layer);
     }
-  }, [orte, gewaehlt, karte.id, karte.kachelVersion]);
+  }, [orte, gewaehlt, karte.id, karte.kachelVersion, unbekannt, namen]);
 
   // Route and measurement lines. Not interactive: clicks go through to the map.
   useEffect(() => {

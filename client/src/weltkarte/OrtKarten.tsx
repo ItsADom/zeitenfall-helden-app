@@ -18,6 +18,7 @@ export function OrtKarten({
   karten,
   ansicht,
   istGm,
+  blick,
   gruppen,
   onOeffnen,
   onGeaendert,
@@ -29,6 +30,8 @@ export function OrtKarten({
   karten: KarteInfo[];
   ansicht: Ansicht;
   istGm: boolean;
+  /** GM lens: the group in view; maps it doesn't see are dimmed. */
+  blick: number | null;
   gruppen: KartenGruppe[];
   onOeffnen: (id: number) => void;
   /** Refetch the map list after a write (the live ping does it for everyone else). */
@@ -38,7 +41,8 @@ export function OrtKarten({
   const [anlegen, setAnlegen] = useState(false);
   const b: KartenBetrachter = { istGm, gruppeId: ansicht };
   const gmGesamt = istGm && ansicht === null;
-  const vorschau = istGm && ansicht !== null;
+  // The server lists, for the GM, which groups see each map (same rule as every route).
+  const unbekannt = (k: KarteInfo) => blick !== null && !(k.sichtbarFuer ?? []).includes(blick);
   const liste = [...karten].sort((x, y) => x.sort - y.sort || x.id - y.id);
   const eigene = liste.filter((k) => darfKarteBearbeiten(k, b));
   const gruppenName = (id: number) => gruppen.find((g) => g.id === id)?.name ?? 'Gruppe';
@@ -62,7 +66,6 @@ export function OrtKarten({
     void ausfuehren(() => ordneKarten(ortId, ansicht, ids));
   };
 
-  if (liste.length === 0 && vorschau) return null;
   return (
     <>
       <div className="wk-abschnitt">Karten</div>
@@ -71,17 +74,21 @@ export function OrtKarten({
         {liste.map((k) => {
           const pos = eigene.findIndex((e) => e.id === k.id);
           return (
-            <li key={k.id} className={k.entwurf ? 'wk-ortkarte--entwurf' : ''}>
+            <li
+              key={k.id}
+              className={`${k.entwurf ? 'wk-ortkarte--entwurf' : ''}${unbekannt(k) ? ' wk-ortkarte--unbekannt' : ''}`.trim() || undefined}
+              title={unbekannt(k) ? `Für ${gruppenName(blick!)} nicht sichtbar` : undefined}
+            >
               <button type="button" className="small wk-ortkarte-name" onClick={() => onOeffnen(k.id)} title="Karte öffnen">
                 🗺 {k.name}
               </button>
               <span className="wk-ortkarte-info">
-                {k.gruppeId !== null && (gmGesamt || vorschau) && (
+                {k.gruppeId !== null && gmGesamt && (
                   <span className="wk-vis" style={{ ['--c' as string]: gruppenFarbe(k.gruppeId) }}>
                     {gruppenName(k.gruppeId)}
                   </span>
                 )}
-                {k.gruppeId === null && !gmGesamt && !vorschau && <span className="wk-vis wk-vis--sl">Spielleitung</span>}
+                {k.gruppeId === null && !gmGesamt && <span className="wk-vis wk-vis--sl">Spielleitung</span>}
                 {k.art === 'plan' && <span className="wk-vis">Ortsplan</span>}
                 {k.kachelVersion === 0 && <span className="muted">ohne Bild</span>}
                 {darfEntwurfSetzen(k, b) ? (
@@ -135,11 +142,9 @@ export function OrtKarten({
           );
         })}
       </ul>
-      {!vorschau && (
-        <button type="button" className="wk-linkknopf" onClick={() => setAnlegen(true)}>
-          + Karte hinzufügen
-        </button>
-      )}
+      <button type="button" className="wk-linkknopf" onClick={() => setAnlegen(true)}>
+        + Karte hinzufügen
+      </button>
       {/* Portalled like the panel's other dialogs: the panel scrolls and clips. */}
       {createPortal(
       <KartenbildDialog

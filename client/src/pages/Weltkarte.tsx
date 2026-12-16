@@ -2,12 +2,14 @@
 // own knowledge on it. Concept and decisions: docs/concepts/world-map.md.
 //
 // Each viewer looks through exactly ONE pair of eyes at a time (`ansicht`):
-// a player picks one of their fixed groups; the GM sees everything (null) or
-// previews a group read-only. The server filters by that, so this page never
-// holds anything the viewer may not see.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// a player picks one of their fixed groups; the GM always sees everything
+// (null). The server filters by that, so this page never holds anything the
+// viewer may not see. The GM can put one group "im Blick" (`blick`): a purely
+// visual lens that dims what that group doesn't know, computed from the GM's
+// full payload by the same shared rules the server filters with.
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { darfEntwurfSetzen, darfKarteBearbeiten, EINTRAG_KATEGORIEN, massstabStufe, ORT_TYPEN } from 'shared';
+import { darfEntwurfSetzen, darfKarteBearbeiten, EINTRAG_KATEGORIEN, massstabStufe, ORT_TYPEN, ortBekannt, ortNameFuer } from 'shared';
 import { streckeInPx } from 'shared';
 import type { KartenOrt, OrtTyp } from 'shared';
 import { useAuth } from '../App';
@@ -60,6 +62,8 @@ export default function Weltkarte() {
   const [karten, setKarten] = useState<KarteInfo[] | null>(null);
   const [ladeFehler, setLadeFehler] = useState('');
   const [ansicht, setAnsicht] = useState<Ansicht | undefined>(undefined);
+  // GM lens: the group "im Blick" (null = none). Never sent to the server.
+  const [blick, setBlick] = useState<number | null>(null);
   // The places together with the key they answer, so a stale response for
   // another group/map can never be shown (CLAUDE.md: async state carries its identity).
   const [geladen, setGeladen] = useState<{ schluessel: string; orte: KartenOrt[] } | null>(null);
@@ -108,7 +112,11 @@ export default function Weltkarte() {
         setGruppen(g);
         const gemerkt = lies(SPEICHER.ansicht);
         const gemerktId = gemerkt && /^\d+$/.test(gemerkt) ? Number(gemerkt) : null;
-        if (istGm) setAnsicht(gemerktId !== null && g.some((x) => x.id === gemerktId) ? gemerktId : null);
+        if (istGm) {
+          // The GM always loads everything; a remembered group becomes the lens.
+          setAnsicht(null);
+          setBlick(gemerktId !== null && g.some((x) => x.id === gemerktId) ? gemerktId : null);
+        }
         else if (g.length === 0) setKarten([]); // no group, no map knowledge: nothing to fetch
         else setAnsicht(g.find((x) => x.id === gemerktId)?.id ?? g[0].id);
       })
@@ -142,7 +150,23 @@ export default function Weltkarte() {
   const schluessel = karte && ansicht !== undefined ? `${karte.id}:${ansicht}` : null;
   const orte = geladen && geladen.schluessel === schluessel ? geladen.orte : null;
   const gmGesamt = istGm && ansicht === null;
-  const vorschau = istGm && ansicht !== null && ansicht !== undefined;
+
+  // Lens: which places the group in view doesn't know, and the names it knows
+  // the others by. A map the group can't see at all leaves everything unknown.
+  const karteBekannt = blick === null || !karte || (karte.sichtbarFuer ?? []).includes(blick);
+  const blickDaten = useMemo(() => {
+    if (blick === null || !orte) return null;
+    const unbekannt = new Set<number>();
+    const namen = new Map<number, string>();
+    for (const o of orte) {
+      if (!karteBekannt || !ortBekannt(o, blick)) unbekannt.add(o.id);
+      else {
+        const n = ortNameFuer(o, blick);
+        if (n !== o.name) namen.set(o.id, n);
+      }
+    }
+    return { unbekannt, namen };
+  }, [orte, blick, karteBekannt]);
 
   // Live refetch: the answer is applied only if it still describes what is
   // on screen (the viewer may have switched groups meanwhile).
@@ -206,6 +230,13 @@ export default function Weltkarte() {
   }, [karte, karten]);
 
   const ansichtWaehlen = (wert: string) => {
+    if (istGm) {
+      // Only the lens changes: nothing is refetched, selection and tools stay.
+      const g = wert === 'alle' ? null : Number(wert);
+      setBlick(g);
+      schreib(SPEICHER.ansicht, g === null ? 'alle' : String(g));
+      return;
+    }
     const a: Ansicht = wert === 'alle' ? null : Number(wert);
     setAnsicht(a);
     schreib(SPEICHER.ansicht, a === null ? 'alle' : String(a));
@@ -227,15 +258,17 @@ export default function Weltkarte() {
       if (fHerkunft.size && !fHerkunft.has(herkunftKey(o))) return false;
       if (fKategorien.size && !o.eintraege.some((e) => fKategorien.has(e.kategorie))) return false;
       if (!q) return true;
-      if (o.name.toLocaleLowerCase('de').includes(q)) return true;
+      if (`${o.name} ${blickDaten?.namen.get(o.id) ?? ''}`.toLocaleLowerCase('de').includes(q)) return true;
       return o.eintraege.some((e) => `${e.titel} ${e.text}`.toLocaleLowerCase('de').includes(q));
     },
-    [fTypen, fHerkunft, fKategorien, q],
+    [fTypen, fHerkunft, fKategorien, q, blickDaten],
   );
-  const gezeigt = useMemo(
-    () => (orte ?? []).filter(passt).sort((a, b) => a.name.localeCompare(b.name, 'de')),
-    [orte, passt],
-  );
+  // With a lens: what the group knows first, each part by the name shown.
+  const gezeigt = useMemo(() => {
+    const unbekannt = (o: KartenOrt) => (blickDaten?.unbekannt.has(o.id) ? 1 : 0);
+    const name = (o: KartenOrt) => blickDaten?.namen.get(o.id) ?? o.name;
+    return (orte ?? []).filter(passt).sort((a, b) => unbekannt(a) - unbekannt(b) || name(a).localeCompare(name(b), 'de'));
+  }, [orte, passt, blickDaten]);
   const gewaehlterOrt = orte?.find((o) => o.id === gewaehlt) ?? null;
   const aktiveFilter = fTypen.size + fHerkunft.size + fKategorien.size;
 
@@ -348,14 +381,13 @@ export default function Weltkarte() {
         <div className="wk-hinweisseite">
           <h1>Karte nicht gefunden</h1>
           <p>Diese Karte gibt es nicht, oder sie ist in dieser Ansicht nicht sichtbar.</p>
-          {gruppen.length > 0 && (
+          {!istGm && gruppen.length > 0 && (
             <label className="wk-ansicht">
-              <span className="wk-etikett">{istGm ? 'Ansicht' : 'Ansicht als Gruppe'}</span>
-              <select value={ansicht === null ? 'alle' : String(ansicht ?? '')} onChange={(e) => ansichtWaehlen(e.target.value)}>
-                {istGm && <option value="alle">Spielleitung: alles</option>}
+              <span className="wk-etikett">Ansicht als Gruppe</span>
+              <select value={String(ansicht ?? '')} onChange={(e) => ansichtWaehlen(e.target.value)}>
                 {gruppen.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {istGm ? `Vorschau: ${g.name}` : g.name}
+                    {g.name}
                   </option>
                 ))}
               </select>
@@ -432,7 +464,9 @@ export default function Weltkarte() {
   const hinweis =
     werkzeug === 'ort'
       ? gmGesamt
-        ? 'Auf die Karte klicken: neuer Ort, zunächst nur für die Spielleitung sichtbar.'
+        ? blick !== null
+          ? `Auf die Karte klicken: neuer Ort, sichtbar für die Spielleitung und ${gruppenName(blick)}.`
+          : 'Auf die Karte klicken: neuer Ort, zunächst nur für die Spielleitung sichtbar.'
         : `Auf die Karte klicken: neuer Ort für ${gruppenName(ansicht ?? 0)}.`
       : werkzeug === 'verschieben'
         ? `Auf die Karte klicken: neue Position für ${gewaehlterOrt?.name ?? 'den Ort'}.`
@@ -501,100 +535,94 @@ export default function Weltkarte() {
   return (
     <div className="wk-seite">
       <div className={`wk-flaeche${leisteZu ? ' wk-leiste-zu' : ''}${ohneAnimation ? ' wk-ohne-animation' : ''}`}>
-        {(!vorschau || obere || zeigeWahl) && (
-          <div className="wk-werkzeuge" role="toolbar" aria-label="Kartenwerkzeuge">
-            {zeigeWahl && (
-              <>
-                <KartenWahl
-                  karten={hauptkarten}
-                  aktuell={karte.id}
-                  verwalten={gmGesamt}
-                  onWaehlen={(id) => navigate(`/karte/${id}`)}
-                  onNeu={() => setBildDialog('neu')}
-                  onOrdnen={async (ids) => {
-                    await ordneHauptkarten(ids);
-                    await kartenNeu();
-                  }}
-                  onLoeschen={async (id) => {
-                    await loescheKarte(id, null);
-                    await kartenNeu();
-                    if (id === karte.id) navigate(`/karte/${hauptkarten.find((k) => k.id !== id)!.id}`);
-                  }}
-                  onFehler={setFehler}
-                />
-                {!vorschau && <span className="wk-trenner" />}
-              </>
-            )}
-            {obere && (
-              <>
-                <button
-                  type="button"
-                  title={`Zurück zu „${obere.name}“, dort ist ${karte.ortName ? `„${karte.ortName}“` : 'der Ort'} ausgewählt`}
-                  onClick={() => navigate(kartenLink(obere), { state: { ort: karte.ortId } })}
-                >
-                  ↑ {obere.name}
-                </button>
-                {!vorschau && <span className="wk-trenner" />}
-              </>
-            )}
-            {!vorschau && (
-              <>
-            <button
-              type="button"
-              className={werkzeug === 'ort' ? 'wk-an' : ''}
-              aria-pressed={werkzeug === 'ort'}
-              title="Neuen Ort setzen"
-              onClick={() => setWerkzeug(werkzeug === 'ort' ? null : 'ort')}
-            >
-              📍 Ort setzen
-            </button>
-            <button
-              type="button"
-              className={werkzeug === 'route' ? 'wk-an' : ''}
-              aria-pressed={werkzeug === 'route'}
-              title="Strecke zeichnen und Reisezeit berechnen"
-              onClick={() => setWerkzeug(werkzeug === 'route' ? null : 'route')}
-            >
-              🧭 Reiseroute
-            </button>
-            {darfBearbeiten && (
-              <>
-                <span className="wk-trenner" />
-                {bildKarte && (
-                  <>
-                    <button
-                      type="button"
-                      className={werkzeug === 'massstab' ? 'wk-an' : ''}
-                      aria-pressed={werkzeug === 'massstab'}
-                      title="Maßstab festlegen"
-                      onClick={() => setWerkzeug(werkzeug === 'massstab' ? null : 'massstab')}
-                    >
-                      📏 Maßstab
-                    </button>
-                    <button type="button" title="Kartenbild ersetzen" onClick={() => setBildDialog('ersetzen')}>
-                      🖼 Kartenbild
-                    </button>
-                  </>
-                )}
-                {planKarte && (
+        <div className="wk-werkzeuge" role="toolbar" aria-label="Kartenwerkzeuge">
+          {zeigeWahl && (
+            <>
+              <KartenWahl
+                karten={hauptkarten}
+                aktuell={karte.id}
+                verwalten={gmGesamt}
+                onWaehlen={(id) => navigate(`/karte/${id}`)}
+                onNeu={() => setBildDialog('neu')}
+                onOrdnen={async (ids) => {
+                  await ordneHauptkarten(ids);
+                  await kartenNeu();
+                }}
+                onLoeschen={async (id) => {
+                  await loescheKarte(id, null);
+                  await kartenNeu();
+                  if (id === karte.id) navigate(`/karte/${hauptkarten.find((k) => k.id !== id)!.id}`);
+                }}
+                onFehler={setFehler}
+              />
+              <span className="wk-trenner" />
+            </>
+          )}
+          {obere && (
+            <>
+              <button
+                type="button"
+                title={`Zurück zu „${obere.name}“, dort ist ${karte.ortName ? `„${karte.ortName}“` : 'der Ort'} ausgewählt`}
+                onClick={() => navigate(kartenLink(obere), { state: { ort: karte.ortId } })}
+              >
+                ↑ {obere.name}
+              </button>
+              <span className="wk-trenner" />
+            </>
+          )}
+          <button
+            type="button"
+            className={werkzeug === 'ort' ? 'wk-an' : ''}
+            aria-pressed={werkzeug === 'ort'}
+            title="Neuen Ort setzen"
+            onClick={() => setWerkzeug(werkzeug === 'ort' ? null : 'ort')}
+          >
+            📍 Ort setzen
+          </button>
+          <button
+            type="button"
+            className={werkzeug === 'route' ? 'wk-an' : ''}
+            aria-pressed={werkzeug === 'route'}
+            title="Strecke zeichnen und Reisezeit berechnen"
+            onClick={() => setWerkzeug(werkzeug === 'route' ? null : 'route')}
+          >
+            🧭 Reiseroute
+          </button>
+          {darfBearbeiten && (
+            <>
+              <span className="wk-trenner" />
+              {bildKarte && (
+                <>
                   <button
                     type="button"
-                    title="Das Bild des Ortsplans neu zeichnen"
-                    disabled={planBildLaeuft}
-                    onClick={() => void bildErneuern()}
+                    className={werkzeug === 'massstab' ? 'wk-an' : ''}
+                    aria-pressed={werkzeug === 'massstab'}
+                    title="Maßstab festlegen"
+                    onClick={() => setWerkzeug(werkzeug === 'massstab' ? null : 'massstab')}
                   >
-                    {planBildLaeuft ? '⏳ Wird gezeichnet …' : '🖼 Bild erneuern'}
+                    📏 Maßstab
                   </button>
-                )}
-                <button type="button" title="Karte umbenennen" onClick={() => setUmbenennen(true)}>
-                  ✏ Umbenennen
+                  <button type="button" title="Kartenbild ersetzen" onClick={() => setBildDialog('ersetzen')}>
+                    🖼 Kartenbild
+                  </button>
+                </>
+              )}
+              {planKarte && (
+                <button
+                  type="button"
+                  title="Das Bild des Ortsplans neu zeichnen"
+                  disabled={planBildLaeuft}
+                  onClick={() => void bildErneuern()}
+                >
+                  {planBildLaeuft ? '⏳ Wird gezeichnet …' : '🖼 Bild erneuern'}
                 </button>
-              </>
-            )}
-              </>
-            )}
-          </div>
-        )}
+              )}
+              <button type="button" title="Karte umbenennen" onClick={() => setUmbenennen(true)}>
+                ✏ Umbenennen
+              </button>
+            </>
+          )}
+        </div>
         {hinweis && <div className="wk-hinweis">{hinweis} (Esc bricht ab)</div>}
 
         <aside ref={leisteRef} className="wk-leiste" aria-label="Orte und Filter">
@@ -624,19 +652,28 @@ export default function Weltkarte() {
               </button>
             </div>
             {unterkarte && karte.ortName && <div className="wk-unterzeile">Karte zu „{karte.ortName}“</div>}
-            <label className="wk-ansicht">
-              <span className="wk-etikett">{istGm ? 'Ansicht' : 'Ansicht als Gruppe'}</span>
-              <select value={ansicht === null ? 'alle' : String(ansicht ?? '')} onChange={(e) => ansichtWaehlen(e.target.value)}>
-                {istGm && <option value="alle">Spielleitung: alles</option>}
-                {gruppen.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {istGm ? `Vorschau: ${g.name}` : g.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {vorschau && (
-              <div className="wk-vorschau-hinweis">Vorschau: so sieht diese Gruppe die Karte. Geheimes ist ausgeblendet.</div>
+            {(!istGm || gruppen.length > 0) && (
+              <label className="wk-ansicht">
+                <span className="wk-etikett">{istGm ? 'Gruppe im Blick' : 'Ansicht als Gruppe'}</span>
+                <select
+                  value={istGm ? (blick === null ? 'alle' : String(blick)) : String(ansicht ?? '')}
+                  onChange={(e) => ansichtWaehlen(e.target.value)}
+                >
+                  {istGm && <option value="alle">keine</option>}
+                  {gruppen.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {blick !== null && (
+              <div className="wk-blick-hinweis">
+                {karteBekannt
+                  ? `Was ${gruppenName(blick)} nicht kennt, ist blass.`
+                  : `${gruppenName(blick)} kennt diese Karte nicht.`}
+              </div>
             )}
             {karte.entwurf && (
               <div className="wk-vorschau-hinweis">
@@ -755,7 +792,9 @@ export default function Weltkarte() {
               {orte !== null && gezeigt.length === 0 && (
                 <p className="wk-leer">{alleOrte.length ? 'Keine Orte passen zum Filter.' : 'Noch keine Orte.'}</p>
               )}
-              {gezeigt.map((o) => {
+              {gezeigt.map((o, i) => {
+                const unbekannt = !!blickDaten?.unbekannt.has(o.id);
+                const ersterUnbekannter = unbekannt && (i === 0 || !blickDaten!.unbekannt.has(gezeigt[i - 1].id));
                 let unter = typName(o.typ);
                 if (o.herkunft === 'gruppe' && gmGesamt && o.gruppeId !== null) unter += ` · ${gruppenName(o.gruppeId)}`;
                 else if (o.herkunft === 'geheim') unter += ' · geheim';
@@ -766,10 +805,13 @@ export default function Weltkarte() {
                 const nKarten = kartenAmOrt(o.id).length;
                 if (nKarten) unter += ` · ${nKarten} ${nKarten === 1 ? 'Karte' : 'Karten'}`;
                 return (
+                  <Fragment key={o.id}>
+                  {ersterUnbekannter && blick !== null && (
+                    <div className="wk-trennlinie wk-trennlinie--liste">Für {gruppenName(blick)} unbekannt</div>
+                  )}
                   <button
-                    key={o.id}
                     type="button"
-                    className={`wk-zeile${o.id === gewaehlt ? ' wk-zeile--gewaehlt' : ''}`}
+                    className={`wk-zeile${o.id === gewaehlt ? ' wk-zeile--gewaehlt' : ''}${unbekannt ? ' wk-zeile--unbekannt' : ''}`}
                     onClick={() => {
                       if (werkzeug === 'route') fliegeZu(o);
                       else waehle(o.id, true);
@@ -780,10 +822,11 @@ export default function Weltkarte() {
                       <Glyphe k={o.typ} />
                     </span>
                     <span className="wk-zeile-text">
-                      <span className="wk-zeile-name">{o.name}</span>
+                      <span className="wk-zeile-name">{blickDaten?.namen.get(o.id) ?? o.name}</span>
                       <span className="wk-zeile-unter">{unter}</span>
                     </span>
                   </button>
+                  </Fragment>
                 );
               })}
             </div>
@@ -802,6 +845,8 @@ export default function Weltkarte() {
               onOrtKlick={ortKlick}
               onKartenKlick={(p) => void kartenKlick(p)}
               onZoom={setZoom}
+              unbekannt={blickDaten?.unbekannt}
+              namen={blickDaten?.namen}
             />
           ) : (
             <div className="wk-hinweisseite">
@@ -854,7 +899,8 @@ export default function Weltkarte() {
               ort={gewaehlterOrt}
               ansicht={ansicht ?? null}
               gmGesamt={gmGesamt}
-              vorschau={vorschau}
+              blick={blick}
+              karteBekannt={karteBekannt}
               gruppen={gruppen}
               dKategorien={dKategorien}
               setDKategorien={setDKategorien}
@@ -879,10 +925,18 @@ export default function Weltkarte() {
         offen={!!neuerOrt}
         titel="Neuer Ort"
         start={{ name: '', typ: 'sonstiges' as OrtTyp }}
-        hinweis={gmGesamt ? 'Der Ort ist zunächst nur für die Spielleitung sichtbar.' : `Der Ort gehört ${gruppenName(ansicht ?? 0)}.`}
+        hinweis={
+          gmGesamt
+            ? blick !== null
+              ? `Der Ort ist für die Spielleitung und ${gruppenName(blick)} sichtbar.`
+              : 'Der Ort ist zunächst nur für die Spielleitung sichtbar.'
+            : `Der Ort gehört ${gruppenName(ansicht ?? 0)}.`
+        }
         onAbbrechen={() => setNeuerOrt(null)}
         onSpeichern={async (d) => {
-          const o = await legeOrtAn(karte.id, ansicht ?? null, { ...neuerOrt!, ...d });
+          // With the lens on, the new GM place is revealed to that group in the same request.
+          const aufdecken = gmGesamt && blick !== null ? { aufdecken: blick } : {};
+          const o = await legeOrtAn(karte.id, ansicht ?? null, { ...neuerOrt!, ...d, ...aufdecken });
           setNeuerOrt(null);
           setWerkzeug(null);
           nachSchreiben(o);

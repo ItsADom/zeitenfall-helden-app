@@ -162,6 +162,25 @@ function ortGeaendert(mapId: number, vorher: KartenOrtVoll | undefined, ortId: n
   pruefeAbos();
 }
 
+/**
+ * `aufdecken` in a create body: the group the GM's lens is on, revealed to in
+ * the same step. null = none; undefined = the request was answered (refused).
+ * GM full view only, and only a fixed group.
+ */
+function anfangsGruppe(req: Request, res: Response, b: KartenBetrachter): number | null | undefined {
+  const roh: unknown = req.body?.aufdecken;
+  if (roh === undefined || roh === null) return null;
+  if (!istGmGesamt(b)) {
+    verboten(res);
+    return undefined;
+  }
+  if (!Number.isInteger(roh) || (roh as number) <= 0 || !betrachterFuer(nutzer(req), roh as number)) {
+    nichtGefunden(res, 'Gruppe nicht gefunden');
+    return undefined;
+  }
+  return roh as number;
+}
+
 function beruehreOrt(ortId: number): void {
   db.prepare("UPDATE map_places SET updated_at = datetime('now') WHERE id = ?").run(ortId);
 }
@@ -178,14 +197,19 @@ weltkarteApi.get('/karten', requireAuth, (req, res) => {
   const b = betrachter(req, res);
   if (!b) return;
   const baum = ladeKartenBaum();
+  // The GM's lens needs to know which groups see each map; by the same rule
+  // every route uses, so it can't drift from what players get.
+  const gruppen = istGmGesamt(b) ? festeGruppen() : null;
+  const mitSicht = (info: ReturnType<typeof karteInfo>) =>
+    gruppen ? { ...info, sichtbarFuer: [...gruppenMitKarte(info.id, baum, gruppen)] } : info;
   const karten = listeKarten()
     .filter((k) => karteSichtbar(k.id, baum, b))
     .map((k) => {
       const ort = k.ort_id === null ? undefined : baum.orte.get(k.ort_id);
-      if (!ort) return karteInfo(k);
+      if (!ort) return mitSicht(karteInfo(k));
       // The place under the name this viewer knows (a reveal label), never more.
       const gesehen = fuerBetrachter(ladeOrteVoll(ort.mapId, ort.id), b)[0];
-      return karteInfo(k, { elternId: ort.mapId, ortName: gesehen?.name ?? '' });
+      return mitSicht(karteInfo(k, { elternId: ort.mapId, ortName: gesehen?.name ?? '' }));
     });
   res.json({ karten });
 });
@@ -416,15 +440,22 @@ weltkarteApi.post('/karten/:id/orte', requireAuth, (req, res) => {
   if (!name) return ungueltig(res, 'Name fehlt oder ist zu lang.');
   if (!istOrtTyp(typ)) return ungueltig(res, 'Unbekannter Ortstyp.');
   if (req.body?.fuerAlle !== undefined && !istGmGesamt(b)) return verboten(res);
-  const ortId = Number(
-    db
-      .prepare(
-        `INSERT INTO map_places (map_id, x, y, typ, name, owner_group_id, fuer_alle, erstellt_von)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      // GM places have no owner; a player's place belongs to the group they look as.
-      .run(karte.id, x, y, typ, name, b.gruppeId, req.body?.fuerAlle ? 1 : 0, nutzer(req).id).lastInsertRowid,
-  );
+  const aufdecken = anfangsGruppe(req, res, b);
+  if (aufdecken === undefined) return;
+  const ortId = db.transaction(() => {
+    const id = Number(
+      db
+        .prepare(
+          `INSERT INTO map_places (map_id, x, y, typ, name, owner_group_id, fuer_alle, erstellt_von)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        // GM places have no owner; a player's place belongs to the group they look as.
+        .run(karte.id, x, y, typ, name, b.gruppeId, req.body?.fuerAlle ? 1 : 0, nutzer(req).id).lastInsertRowid,
+    );
+    // Created with the GM's lens on: revealed to that group in the same step.
+    if (aufdecken !== null) db.prepare('INSERT INTO map_place_reveals (place_id, group_id) VALUES (?, ?)').run(id, aufdecken);
+    return id;
+  })();
   ortGeaendert(karte.id, undefined, ortId);
   res.status(201).json(ortAntwort(karte.id, ortId, b));
 });
@@ -621,14 +652,21 @@ weltkarteApi.post('/orte/:id/eintraege', requireAuth, (req, res) => {
   if (titel === null || text === null) return ungueltig(res, 'Titel oder Text ist zu lang.');
   if (!titel && !text) return ungueltig(res, 'Der Eintrag ist leer.');
   if (req.body?.fuerAlle !== undefined && !istGmGesamt(b)) return verboten(res);
-  const eintragId = Number(
-    db
-      .prepare(
-        `INSERT INTO map_entries (place_id, kategorie, titel, text, owner_group_id, fuer_alle, autor_user_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(ort.id, kategorie, titel, text, b.gruppeId, req.body?.fuerAlle ? 1 : 0, nutzer(req).id).lastInsertRowid,
-  );
+  const aufdecken = anfangsGruppe(req, res, b);
+  if (aufdecken === undefined) return;
+  const eintragId = db.transaction(() => {
+    const id = Number(
+      db
+        .prepare(
+          `INSERT INTO map_entries (place_id, kategorie, titel, text, owner_group_id, fuer_alle, autor_user_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(ort.id, kategorie, titel, text, b.gruppeId, req.body?.fuerAlle ? 1 : 0, nutzer(req).id).lastInsertRowid,
+    );
+    // Created with the GM's lens on: visible to that group in the same step.
+    if (aufdecken !== null) db.prepare('INSERT INTO map_entry_groups (entry_id, group_id) VALUES (?, ?)').run(id, aufdecken);
+    return id;
+  })();
   beruehreOrt(ort.id);
   const mapId = mapVonOrt(ort.id)!;
   ortGeaendert(mapId, ort, ort.id, eintragId);

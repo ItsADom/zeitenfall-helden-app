@@ -183,14 +183,14 @@ export function ortSichtbar(ort: Pick<KartenOrtVoll, 'gruppeId' | 'fuerAlle' | '
 }
 
 /** The name group `gruppeId` knows a visible place by. */
-export function ortLabel(ort: KartenOrtVoll, gruppeId: number): string {
+export function ortLabel(ort: Pick<KartenOrtVoll, 'gruppeId' | 'name' | 'aufgedeckt'>, gruppeId: number): string {
   if (ort.gruppeId !== null) return ort.name;
   const label = ort.aufgedeckt.find((a) => a.gruppeId === gruppeId)?.label?.trim();
   return label || ort.name;
 }
 
 /** May group `gruppeId` read this entry? (Assumes the place itself is visible.) */
-export function eintragSichtbar(e: KartenEintragVoll, gruppeId: number): boolean {
+export function eintragSichtbar(e: Pick<KartenEintragVoll, 'gruppeId' | 'fuerAlle' | 'gruppen'>, gruppeId: number): boolean {
   if (e.gruppeId !== null) return e.gruppeId === gruppeId;
   return e.fuerAlle || e.gruppen.includes(gruppeId);
 }
@@ -278,6 +278,33 @@ export function fuerBetrachter(orte: KartenOrtVoll[], b: KartenBetrachter): Kart
           bearbeitbar: darfEintragBearbeiten(e, o, b),
         })),
     }));
+}
+
+// ---------------------------------------------------------------------------
+// GM lens ("Gruppe im Blick")
+// ---------------------------------------------------------------------------
+//
+// The GM always holds the full payload; the lens only marks what one group
+// knows. These read the GM-only `gm` fields and go through the same rules as
+// fuerBetrachter, so the lens marks exactly what that group receives (pinned
+// by a test). On a payload without `gm` fields (a player's) they say false.
+
+/** Does group `gruppeId` know this place (from the GM's full payload)? */
+export function ortBekannt(o: KartenOrt, gruppeId: number): boolean {
+  if (!o.gm) return false;
+  return ortSichtbar({ gruppeId: o.gruppeId, fuerAlle: o.gm.fuerAlle, aufgedeckt: o.gm.aufgedeckt }, gruppeId);
+}
+
+/** The name group `gruppeId` knows a place by (from the GM's full payload). */
+export function ortNameFuer(o: KartenOrt, gruppeId: number): string {
+  if (!o.gm) return o.name;
+  return ortLabel({ gruppeId: o.gruppeId, name: o.name, aufgedeckt: o.gm.aufgedeckt }, gruppeId);
+}
+
+/** Does group `gruppeId` read this entry? (Assumes the place is known to it.) */
+export function eintragBekannt(e: KartenEintrag, gruppeId: number): boolean {
+  if (!e.gm) return false;
+  return eintragSichtbar(e.gm, gruppeId);
 }
 
 // ---------------------------------------------------------------------------

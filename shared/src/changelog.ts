@@ -236,7 +236,9 @@ export const CHANGELOG: ChangelogEntry[] = [
         ],
         admin: [
           '(Spielleiter) Die Spielleitung lädt das Kartenbild hoch und setzt eigene Orte und Einträge, die zunächst nur für sie sichtbar sind. Beides lässt sich einzeln für bestimmte Gruppen oder für alle aufdecken, ein Ort auf Wunsch je Gruppe unter einem eigenen Namen. Die Notizen aller Gruppen sind für die Spielleitung einsehbar.',
-          '(Spielleiter) Die Ansicht „Vorschau“ zeigt die Karte genau so, wie eine Gruppe sie sieht. Der Maßstab wird einmalig über eine gemessene Strecke mit bekannter Länge festgelegt.',
+          '(Spielleiter) Die Auswahl „Gruppe im Blick“ hebt hervor, was eine Gruppe kennt: Unbekannte Orte erscheinen blass auf der Karte und am Ende der Liste, unbekannte Einträge eines Ortes blass unter einer Trennlinie. Alles bleibt dabei bearbeitbar. Kennt die Gruppe einen Ort unter eigenem Namen, steht dieser Name vorn und der echte darunter. Neue Orte und Einträge sind dann gleich für diese Gruppe aufgedeckt.',
+          '(Spielleiter) Farbige Punkte an jedem Eintrag zeigen auch im zugeklappten Zustand, welche Gruppen ihn sehen.',
+          '(Spielleiter) Der Maßstab wird einmalig über eine gemessene Strecke mit bekannter Länge festgelegt.',
           '(Spielleiter) Neue Karten der Spielleitung an Orten sind zunächst Entwürfe und werden erst nach dem Freigeben für Gruppen sichtbar.',
           '(Spielleiter) Weitere Karten wie Kontinente oder Ebenen werden in der Kartenauswahl angelegt, sortiert und gelöscht. Sie sind sofort für alle Gruppen sichtbar, ihre Orte wie gewohnt erst nach dem Aufdecken.',
         ],

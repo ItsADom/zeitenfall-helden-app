@@ -1,8 +1,10 @@
 // Detail panel for the selected place: what this viewer knows about it, the
-// GM's reveal controls, and the group's notebook.
-import { useState } from 'react';
+// GM's reveal controls, and the group's notebook. With the GM's lens on
+// ("Gruppe im Blick"), what that group knows comes first and the rest is
+// dimmed below a divider; everything stays editable.
+import { Fragment, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { EINTRAG_KATEGORIEN, ORT_TYPEN } from 'shared';
+import { EINTRAG_KATEGORIEN, eintragBekannt, ORT_TYPEN, ortBekannt, ortNameFuer } from 'shared';
 import type { EintragKategorie, KartenEintrag, KartenOrt, OrtTyp } from 'shared';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
 import type { Ansicht, KarteInfo, KartenGruppe } from './api';
@@ -25,7 +27,10 @@ interface Props {
   ort: KartenOrt;
   ansicht: Ansicht;
   gmGesamt: boolean;
-  vorschau: boolean;
+  /** GM lens: the group in view (null = none). */
+  blick: number | null;
+  /** Whether the group in view sees the map this place is on at all. */
+  karteBekannt: boolean;
   gruppen: KartenGruppe[];
   /** Category filter inside the panel (starts as the sidebar's). */
   dKategorien: ReadonlySet<string>;
@@ -45,7 +50,7 @@ interface Props {
 }
 
 export function Detail(p: Props) {
-  const { ort, ansicht, gmGesamt, vorschau, gruppen } = p;
+  const { ort, ansicht, gmGesamt, gruppen, blick } = p;
   const [neu, setNeu] = useState<{ kategorie: EintragKategorie; titel: string; text: string }>({
     kategorie: 'allgemein',
     titel: '',
@@ -59,6 +64,10 @@ export function Detail(p: Props) {
   const [offen, setOffen] = useState<ReadonlySet<number>>(new Set());
   const [eintragSuche, setEintragSuche] = useState('');
   const gruppenName = (id: number | null) => gruppen.find((g) => g.id === id)?.name ?? 'Gruppe';
+  // Lens: does the group in view know this place, and which entries on it?
+  const blickKenntOrt = blick !== null && p.karteBekannt && ortBekannt(ort, blick);
+  const kenntEintrag = (e: KartenEintrag) => blick === null || (blickKenntOrt && eintragBekannt(e, blick));
+  const blickName = blickKenntOrt ? ortNameFuer(ort, blick) : null;
 
   const ausfuehren = async (aufruf: () => Promise<KartenOrt | null>) => {
     try {
@@ -73,9 +82,13 @@ export function Detail(p: Props) {
   // Same matching as the place search in the sidebar: title and text.
   const passtZu = (e: KartenEintrag, q: string) => !q || `${e.titel} ${e.text}`.toLocaleLowerCase('de').includes(q);
   const eq = eintragSuche.trim().toLocaleLowerCase('de');
-  const gezeigt = (p.dKategorien.size ? alleEintraege.filter((e) => p.dKategorien.has(e.kategorie)) : alleEintraege).filter(
+  const gefiltert = (p.dKategorien.size ? alleEintraege.filter((e) => p.dKategorien.has(e.kategorie)) : alleEintraege).filter(
     (e) => passtZu(e, eq),
   );
+  // Known to the group in view first, the rest after the divider.
+  const bekannte = gefiltert.filter(kenntEintrag);
+  const unbekannte = gefiltert.filter((e) => !kenntEintrag(e));
+  const gezeigt = [...bekannte, ...unbekannte];
   const alleOffen = gezeigt.length > 0 && gezeigt.every((e) => offen.has(e.id));
   const umschalten = (id: number) =>
     setOffen((alt) => {
@@ -91,12 +104,21 @@ export function Detail(p: Props) {
     const q = wert.trim().toLocaleLowerCase('de');
     setOffen(new Set(q ? alleEintraege.filter((e) => passtZu(e, q)).map((e) => e.id) : []));
   };
-  const darfAnlegen = !vorschau;
   const leer = !neu.titel.trim() && !neu.text.trim();
+  // With the lens on a group that knows the place, a new GM entry starts
+  // visible to that group (one request on the server).
+  const aufdeckenFuer = gmGesamt && blickKenntOrt ? blick : null;
 
   const hinzufuegen = async () => {
     if (leer) return;
-    await ausfuehren(() => legeEintragAn(ort.id, ansicht, { ...neu, titel: neu.titel.trim(), text: neu.text.trim() }));
+    await ausfuehren(() =>
+      legeEintragAn(ort.id, ansicht, {
+        ...neu,
+        titel: neu.titel.trim(),
+        text: neu.text.trim(),
+        ...(aufdeckenFuer !== null ? { aufdecken: aufdeckenFuer } : {}),
+      }),
+    );
     setNeu({ kategorie: neu.kategorie, titel: '', text: '' });
   };
 
@@ -196,6 +218,9 @@ export function Detail(p: Props) {
           </button>
           {gruppen.map((gr) => {
             const drin = g.gruppen.includes(gr.id);
+            // An entry reaches a group only through its place: revealing it
+            // to a group that doesn't know the place would do nothing.
+            const gesperrt = !g.fuerAlle && !drin && !ortBekannt(ort, gr.id);
             return (
               <button
                 key={gr.id}
@@ -203,7 +228,14 @@ export function Detail(p: Props) {
                 className={`wk-vis${g.fuerAlle || drin ? '' : ' wk-vis--aus'}`}
                 style={{ ['--c' as string]: gruppenFarbe(gr.id) }}
                 aria-pressed={g.fuerAlle || drin}
-                title={g.fuerAlle || drin ? 'Für diese Gruppe verbergen' : 'Für diese Gruppe aufdecken'}
+                disabled={gesperrt}
+                title={
+                  gesperrt
+                    ? 'Der Ort ist für diese Gruppe nicht aufgedeckt'
+                    : g.fuerAlle || drin
+                      ? 'Für diese Gruppe verbergen'
+                      : 'Für diese Gruppe aufdecken'
+                }
                 onClick={() =>
                   ausfuehren(() =>
                     g.fuerAlle
@@ -228,6 +260,35 @@ export function Detail(p: Props) {
     );
   };
 
+  // Who sees an entry, at a glance on the collapsed row (GM view): one dot per
+  // group, or one marker for "für alle" / "nur Spielleitung".
+  const sichtPunkte = (e: KartenEintrag) => {
+    if (!gmGesamt || !e.gm) return null;
+    const g = e.gm;
+    const bekannt = g.gruppen.filter((id) => gruppen.some((x) => x.id === id));
+    const titel =
+      g.gruppeId !== null
+        ? `Notiz von ${gruppenName(g.gruppeId)}`
+        : g.fuerAlle
+          ? 'Für alle'
+          : bekannt.length
+            ? `Sichtbar für ${bekannt.map(gruppenName).join(', ')}`
+            : 'Nur Spielleitung';
+    return (
+      <span className="wk-sicht" title={titel} aria-label={titel}>
+        {g.gruppeId !== null ? (
+          <i style={{ ['--c' as string]: gruppenFarbe(g.gruppeId) }} />
+        ) : g.fuerAlle ? (
+          <i className="wk-sicht--alle" />
+        ) : bekannt.length ? (
+          bekannt.map((id) => <i key={id} style={{ ['--c' as string]: gruppenFarbe(id) }} />)
+        ) : (
+          <i className="wk-sicht--sl" />
+        )}
+      </span>
+    );
+  };
+
   const herkunftText =
     ort.herkunft === 'gruppe'
       ? `Ort der Gruppe ${gruppenName(ort.gruppeId)}`
@@ -245,7 +306,9 @@ export function Detail(p: Props) {
         ×
       </button>
       <div className="wk-detail-kopf">
-        <h2>{ort.name}</h2>
+        <h2>{blickName ?? ort.name}</h2>
+        {blickName !== null && blickName !== ort.name && <div className="wk-echter-name">eigentlich „{ort.name}“</div>}
+        {blick !== null && !blickKenntOrt && <div className="wk-echter-name">Für {gruppenName(blick)} unbekannt</div>}
         <div className="wk-art">
           {ort.bearbeitbar ? (
             <label className="wk-kat-wahl">
@@ -290,6 +353,7 @@ export function Detail(p: Props) {
           karten={p.karten}
           ansicht={ansicht}
           istGm={p.istGm}
+          blick={blick}
           gruppen={gruppen}
           onOeffnen={p.onKarteOeffnen}
           onGeaendert={p.onKartenGeaendert}
@@ -358,12 +422,16 @@ export function Detail(p: Props) {
                 : 'Keine Einträge in dieser Kategorie.'}
           </p>
         )}
-        {gezeigt.map((e) => {
+        {gezeigt.map((e, i) => {
           const auf = offen.has(e.id);
+          const unbekannt = i >= bekannte.length;
           return (
+            <Fragment key={e.id}>
+            {i === bekannte.length && blick !== null && (
+              <div className="wk-trennlinie">Für {gruppenName(blick)} unbekannt</div>
+            )}
             <article
-              key={e.id}
-              className={`wk-eintrag${auf ? ' wk-eintrag--offen' : ''}${gmGesamt && e.sichtbarkeit === 'sl' ? ' wk-eintrag--sl' : ''}`}
+              className={`wk-eintrag${auf ? ' wk-eintrag--offen' : ''}${gmGesamt && e.sichtbarkeit === 'sl' ? ' wk-eintrag--sl' : ''}${unbekannt ? ' wk-eintrag--unbekannt' : ''}`}
             >
               <div className="wk-eintrag-kopf">
                 <h3>
@@ -398,6 +466,7 @@ export function Detail(p: Props) {
                     {kategorieName(e.kategorie)}
                   </span>
                 )}
+                {sichtPunkte(e)}
               </div>
               {auf && e.text && <p>{e.text}</p>}
               {auf && (
@@ -421,88 +490,84 @@ export function Detail(p: Props) {
                 </div>
               )}
             </article>
+            </Fragment>
           );
         })}
 
-        {darfAnlegen && (
-          <>
-            <div className="wk-abschnitt">Neuer Eintrag</div>
-            <form
-              className="wk-neu"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void hinzufuegen();
-              }}
+        <div className="wk-abschnitt">Neuer Eintrag</div>
+        <form
+          className="wk-neu"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void hinzufuegen();
+          }}
+        >
+          <label className="wk-kat-wahl">
+            <Glyphe k={neu.kategorie} />
+            <select
+              value={neu.kategorie}
+              aria-label="Kategorie"
+              onChange={(e) => setNeu({ ...neu, kategorie: e.target.value as EintragKategorie })}
             >
-              <label className="wk-kat-wahl">
-                <Glyphe k={neu.kategorie} />
-                <select
-                  value={neu.kategorie}
-                  aria-label="Kategorie"
-                  onChange={(e) => setNeu({ ...neu, kategorie: e.target.value as EintragKategorie })}
-                >
-                  {EINTRAG_KATEGORIEN.map((k) => (
-                    <option key={k.key} value={k.key}>
-                      {k.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <input
-                value={neu.titel}
-                maxLength={200}
-                placeholder="Titel, z. B. Name der Person"
-                aria-label="Titel"
-                onChange={(e) => setNeu({ ...neu, titel: e.target.value })}
-              />
-              <textarea
-                rows={3}
-                value={neu.text}
-                maxLength={20000}
-                placeholder="Was ist über diesen Ort bekannt?"
-                aria-label="Text"
-                onChange={(e) => setNeu({ ...neu, text: e.target.value })}
-              />
-              <div className="wk-neu-fuss">
-                <span className="wk-hinweistext">
-                  {gmGesamt ? 'Nur Spielleitung, danach aufdecken' : `Sichtbar für ${gruppenName(ansicht)}`}
-                </span>
-                <button type="submit" className="primary" disabled={leer}>
-                  Hinzufügen
-                </button>
-              </div>
-            </form>
-          </>
-        )}
-
-        {!vorschau && (
-          <div className="wk-ort-aktionen">
-            <button type="button" className="small" onClick={p.onRouteAbHier}>🧭 Route ab hier</button>
-            {ort.bearbeitbar && (
-              <>
-            <button type="button" className="small" onClick={() => setUmbenennen(true)}>Umbenennen</button>
-            <button type="button" className="small" onClick={p.onVerschieben}>Verschieben</button>
-            <ConfirmDeleteButton
-              className="danger"
-              title="Ort löschen"
-              onConfirm={async () => {
-                try {
-                  await loescheOrt(ort.id, ansicht);
-                  p.onAktualisiert(null, ort.id);
-                } catch (e) {
-                  p.onFehler(e instanceof Error ? e.message : 'Das hat nicht geklappt.');
-                }
-              }}
-            >
-              Ort löschen
-            </ConfirmDeleteButton>
-              </>
-            )}
+              {EINTRAG_KATEGORIEN.map((k) => (
+                <option key={k.key} value={k.key}>
+                  {k.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <input
+            value={neu.titel}
+            maxLength={200}
+            placeholder="Titel, z. B. Name der Person"
+            aria-label="Titel"
+            onChange={(e) => setNeu({ ...neu, titel: e.target.value })}
+          />
+          <textarea
+            rows={3}
+            value={neu.text}
+            maxLength={20000}
+            placeholder="Was ist über diesen Ort bekannt?"
+            aria-label="Text"
+            onChange={(e) => setNeu({ ...neu, text: e.target.value })}
+          />
+          <div className="wk-neu-fuss">
+            <span className="wk-hinweistext">
+              {gmGesamt
+                ? aufdeckenFuer !== null
+                  ? `Sichtbar für Spielleitung und ${gruppenName(aufdeckenFuer)}`
+                  : 'Nur Spielleitung, danach aufdecken'
+                : `Sichtbar für ${gruppenName(ansicht)}`}
+            </span>
+            <button type="submit" className="primary" disabled={leer}>
+              Hinzufügen
+            </button>
           </div>
-        )}
-        {vorschau && (
-          <p className="wk-hinweistext">Vorschau: so sieht {gruppenName(ansicht)} diesen Ort. Bearbeiten in der Gesamtansicht.</p>
-        )}
+        </form>
+
+        <div className="wk-ort-aktionen">
+          <button type="button" className="small" onClick={p.onRouteAbHier}>🧭 Route ab hier</button>
+          {ort.bearbeitbar && (
+            <>
+          <button type="button" className="small" onClick={() => setUmbenennen(true)}>Umbenennen</button>
+          <button type="button" className="small" onClick={p.onVerschieben}>Verschieben</button>
+          <ConfirmDeleteButton
+            className="danger"
+            title="Ort löschen"
+            onConfirm={async () => {
+              try {
+                await loescheOrt(ort.id, ansicht);
+                p.onAktualisiert(null, ort.id);
+              } catch (e) {
+                p.onFehler(e instanceof Error ? e.message : 'Das hat nicht geklappt.');
+              }
+            }}
+          >
+            Ort löschen
+          </ConfirmDeleteButton>
+            </>
+          )}
+        </div>
       </div>
 
       {createPortal(

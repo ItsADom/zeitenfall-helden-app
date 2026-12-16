@@ -7,12 +7,15 @@ import {
   darfEintragAnlegen,
   darfEintragBearbeiten,
   darfOrtBearbeiten,
+  eintragBekannt,
   eintragSichtbar,
   fuerBetrachter,
   istEintragKategorie,
   istOrtTyp,
   kmProPxAusKalibrierung,
+  ortBekannt,
   ortLabel,
+  ortNameFuer,
   ortSichtbar,
   streckeInPx,
 } from '../src/weltkarte.js';
@@ -201,6 +204,31 @@ describe('fuerBetrachter: GM', () => {
     const vorher = JSON.stringify(w.alle);
     fuerBetrachter(w.alle, SL)[0].gm!.aufgedeckt.push({ gruppeId: 99, label: 'x' });
     expect(JSON.stringify(w.alle)).toBe(vorher);
+  });
+});
+
+describe('GM lens', () => {
+  // The lens must mark exactly what fuerBetrachter sends that group: the
+  // same places, under the same names, with the same entries.
+  it('marks exactly what each group receives', () => {
+    const w = welt();
+    const gm = fuerBetrachter(w.alle, SL);
+    for (const g of [G1, G2, G3]) {
+      const echt = fuerBetrachter(w.alle, spieler(g));
+      const bekannt = gm.filter((o) => ortBekannt(o, g));
+      expect(bekannt.map((o) => o.id)).toEqual(echt.map((o) => o.id));
+      for (const o of bekannt) {
+        const e = echt.find((x) => x.id === o.id)!;
+        expect(ortNameFuer(o, g)).toBe(e.name);
+        expect(o.eintraege.filter((x) => eintragBekannt(x, g)).map((x) => x.id)).toEqual(e.eintraege.map((x) => x.id));
+      }
+    }
+  });
+  it('knows nothing on a payload without GM fields', () => {
+    const [o] = fuerBetrachter([welt().gareth], spieler(G1));
+    expect(ortBekannt(o, G1)).toBe(false);
+    expect(eintragBekannt(o.eintraege[0], G1)).toBe(false);
+    expect(ortNameFuer(o, G1)).toBe(o.name);
   });
 });
 

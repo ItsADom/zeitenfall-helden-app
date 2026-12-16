@@ -45,6 +45,8 @@ export interface KarteInfo {
   elternId: number | null;
   /** Sub-maps in the map list: their place's name as this viewer knows it. */
   ortName: string | null;
+  /** GM full view only: the fixed groups that see this map (the GM's lens dims by it). */
+  sichtbarFuer?: number[];
 }
 
 export function karteInfo(k: KarteZeile, pfad?: { elternId: number; ortName: string }): KarteInfo {

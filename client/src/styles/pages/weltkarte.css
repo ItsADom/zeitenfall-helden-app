@@ -148,6 +148,28 @@ button.wk-einklappen {
 .wk-vorschau-hinweis .wk-linkknopf {
   margin-left: 0.4rem;
 }
+/* GM lens ("Gruppe im Blick"): one quiet line under the selector. */
+.wk-blick-hinweis {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+/* Lens divider: "Für <Gruppe> unbekannt" between known and unknown things. */
+.wk-trennlinie {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.wk-trennlinie::before,
+.wk-trennlinie::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+.wk-trennlinie--liste {
+  padding: 0.5rem 0.9rem 0.2rem;
+}
 
 /* Phase 2: breadcrumb of maps above the title, the place a map belongs to. */
 .wk-pfad {
@@ -188,6 +210,9 @@ button.wk-einklappen {
 }
 .wk-ortkarte--entwurf {
   border-style: dashed;
+}
+.wk-ortkarte--unbekannt {
+  opacity: 0.5;
 }
 /* A .small button, but it reads as the map's name, so it keeps the text colour. */
 button.wk-ortkarte-name {
@@ -377,6 +402,9 @@ button.wk-zeile:hover {
 button.wk-zeile--gewaehlt,
 button.wk-zeile--gewaehlt:hover {
   background: var(--accent-soft);
+}
+button.wk-zeile--unbekannt {
+  opacity: 0.5;
 }
 .wk-zeile-text {
   display: flex;
@@ -671,6 +699,13 @@ button.wk-griff {
 .wk-pin--gewaehlt i {
   box-shadow: 0 0 0 3px var(--accent), 0 1px 3px rgba(0, 0, 0, 0.45);
 }
+/* Lens: a place the group in view doesn't know (still clickable). */
+.wk-pin--unbekannt {
+  opacity: 0.4;
+}
+.wk-pin--unbekannt.wk-pin--gewaehlt {
+  opacity: 0.75;
+}
 /* Labels sit on the map image, which is light in both modes. */
 .wk-pin-label {
   position: absolute;
@@ -738,6 +773,11 @@ button.wk-x {
   font-size: 0.8125rem;
   margin-top: 0.3rem;
 }
+/* Lens: the real name under the group's name, or "unbekannt". */
+.wk-echter-name {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
 .wk-detail-inhalt {
   overflow-y: auto;
   padding: 0.75rem 1rem 1rem;
@@ -791,6 +831,32 @@ button.wk-x {
 .wk-eintrag--sl {
   background: var(--wk-geheim-soft);
   border-style: dashed;
+}
+.wk-eintrag--unbekannt {
+  opacity: 0.55;
+}
+.wk-eintrag--unbekannt:hover,
+.wk-eintrag--unbekannt:focus-within {
+  opacity: 0.85;
+}
+/* Who sees an entry, on its collapsed row (GM view). */
+.wk-sicht {
+  display: inline-flex;
+  gap: 0.2rem;
+  flex: none;
+}
+.wk-sicht i {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--c);
+}
+.wk-sicht i.wk-sicht--alle {
+  --c: var(--accent);
+}
+.wk-sicht i.wk-sicht--sl {
+  background: transparent;
+  border: 1px dashed var(--wk-geheim);
 }
 /* Collapsed by default: one row of title and category; a click on the title
    opens text, visibility and actions below it. */
@@ -916,6 +982,10 @@ button.wk-vis {
 }
 button.wk-vis:hover {
   background: color-mix(in srgb, var(--c) 24%, var(--panel));
+}
+button.wk-vis:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 button.wk-vis--aus,
 button.wk-vis--aus:hover {

@@ -2,7 +2,8 @@
 
 Status: **MVP built (steps 1–9). Phase 2 (sub-maps and place plans) settled,
 build plan in its own section below. Phase 3 (GM upkeep: group lens and
-adopting group content) settled on 2026-12-16, not built yet.**
+adopting group content) settled on 2026-12-16; round 1 (lens) built, round 2
+(adopting) not yet.**
 Worked out with the developer on 2026-12-10, with a clickable mockup.
 
 ## Goal
@@ -486,10 +487,15 @@ first, then adopting.
   null`) and stays fully editable; the lens only changes presentation, so
   switching it makes no request. The Vorschau option goes away (the GM does
   not use it as it is). The player selector is unchanged. The server's
-  read-only GM-as-group path (`darfOrtBearbeiten`'s "preview is read-only"
-  branch and friends) then has no caller left (the VTT's plan picker already
-  gives the GM the full view); step 2 removes it after checking that. The lens is remembered in browser
-  storage like the old view choice.
+  read-only GM-as-group path (`?gruppe=` for a GM) stays: the page no longer
+  uses it, but it is harmless, covered by tests, and is the handiest way to
+  check the lens against what a group really receives. The lens is
+  remembered in browser storage under the old view key, so a remembered
+  Vorschau group becomes the lens.
+- **Sub-maps**: the GM's map list carries `sichtbarFuer` (the fixed groups
+  that see each map, from `gruppenMitKarte`), so sub-maps dim by the server's
+  own chain rule, and a whole map a group can't see leaves every place on it
+  unknown.
 - **Same rules as the server.** Which places, entries and sub-maps the group
   in view knows is computed from the GM payload by shared functions that
   reuse `ortSichtbar`/`ortLabel`/`eintragSichtbar` and the map chain rule. A
