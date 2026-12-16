@@ -136,6 +136,10 @@ not duplicate „people know and invite the hero“:
 - **Shooting into a melee** hits an ally usually only on a Patzer; then a roll
   decides whom it hits.
 - **Knocking down and pushing** exist as combat actions.
+- **AU costs** exist for many actions. The most prominent: Blocken turns
+  damage into AU damage.
+- **Provisions** have no fixed rule; the table settles them by the time that
+  has passed in the game.
 - **Two-handed weapons in one hand** are normally not possible.
 
 ## Design guidelines
@@ -807,10 +811,13 @@ Gelingt dem Helden die Verteidigung gegen einen Angriff mit einer Waffe, entwind
 **Meuchler** · „Messer im Rücken“, Kampf · `anzeige` · 1 Stufe · Auto: `T`
 Gegen einen Treffer des Helden, den der Gegner nicht bemerkt hat, ist dessen Wundschwelle halbiert.
 
-**Flinker Rückzug** · Koordination, Kampf · `anzeige` · 1 Stufe · Auto: `T`
-Löst sich der Held aus dem Nahkampf, kann auch ein Gegner, der Passierschläge beherrscht, keinen gegen ihn ausführen.
+**Sand in die Augen** · Gaukeleien, Kampf · `aktiv`, ohne Aktion · 2 Stufen · Auto: `Z` `B−`
+Der Held blendet einen Gegner in Wurfweite mit Sand, Staub, einem Mantel oder einem Taschenspielertrick. Bis zum Ende der Runde sind alle Angriffe gegen diesen Gegner um 2 erleichtert und seine eigenen Angriffe um 2 erschwert:
+1. 1x pro Kampf,
+2. 2x pro Kampf.
 
-> Situational: only matters against beings with the Passierschlag ability.
+> Replaces *Flinker Rückzug*, which only mattered against beings with the
+> Passierschlag ability. Helps every fighting style in the group.
 
 **Notbehelf** · Koordination · `anzeige` · 2 Stufen · Auto: `B−`
 Erschwernisse durch schlechtes Werkzeug sind bei Handwerks- und Fingerfertigkeitsproben (ansatzweise brauchbares Werkzeug muss vorhanden sein)
@@ -937,12 +944,12 @@ Erschwernisse beim Ausweichen vor Flächenangriffen (Feueratem, Explosion, Fläc
 **Ausweichkünstler** · Ausweichen, Kampf · `anzeige` · 1 Stufe · Auto: `T`
 Gelingt dem Helden ein Ausweichen mit kritischem Erfolg, trifft er diesen Gegner sofort und ohne Aktion: Der Gegenangriff braucht keine Probe und lässt sich nicht verteidigen.
 
-**Durch die Reihen** · Geschwindigkeit, Kampf · `anzeige` · 1 Stufe · Auto: `T`
-Bewegt sich der Held durch Felder, die Gegner besetzen, können auch Gegner, die Passierschläge beherrschen, dabei keinen gegen ihn ausführen.
+**Nicht zu fassen** · Beweglichkeit, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Festhalten, Umklammern, Netze und Fesseln halten den Helden nicht: Er befreit sich ohne Probe und ohne Aktion. Magische Effekte, die ihn festhalten oder seine Bewegung verhindern, wirken nur halb so lange.
 
-> Moving through opponents costs nothing extra anyway, so only the
-> Passierschlag part is left. Thin for 32+, like *Flinker Rückzug* (FF):
-> candidate for replacement.
+> Replaces *Durch die Reihen*: moving through opponents costs nothing extra,
+> so only a Passierschlag niche was left. Also the answer to *Klammern*
+> (bridge Nahkampf).
 
 **Schattenhaft** · Heimlichkeit, Kampf · `anzeige` · 1 Stufe · Auto: `B−`
 Bei schlechter Sicht (Dämmerung, Nebel, Rauch, Dunkelheit) sind alle Angriffe gegen den Helden um 4 erschwert.
@@ -1363,7 +1370,10 @@ Gefährten mit eigenem Charakterbogen, die dem Helden folgen (Gefolgsleute, Tier
 ### Welt und Reise
 
 **Weltenbummler** · Reise · `anzeige` · 2 Stufen · Auto: `T`
-Reisen der Gruppe zu Fuß oder zu Pferd dauern ein Zehntel / ein Fünftel weniger, und der Proviantbedarf sinkt im selben Maß.
+Reisen der Gruppe zu Fuß oder zu Pferd dauern ein Zehntel / ein Fünftel weniger.
+
+> Provisions follow the time passed, so they shrink with the travel time;
+> no provision rule needed.
 
 **Aufsehen** · Welt · `anzeige` · 3 Stufen · Auto: `T`
 Jede Änderung des Rufs fällt um ein Zehntel / ein Fünftel / ein Viertel größer aus, Gewinn wie Verlust. Wer auffällt, wird gefeiert oder gefürchtet.
