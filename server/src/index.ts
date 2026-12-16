@@ -112,26 +112,6 @@ app.use(express.json({ limit: '2mb' }));
 app.use(attachUser);
 app.use('/api', api);
 
-// Static easter-egg images, committed in server/data/easter-eggs; there is no
-// upload path. Ungeschützt (kein /api, kein attachUser-Gate): ein albernes
-// Bild ist keine sensible Information, wie der Client-Bundle auch.
-//
-// In production the path comes from an env var (like HELDEN_DB/BACKUP_DIR),
-// not the code-relative default, which is only meant for dev: ein
-// code-relativer Pfad läge unter /srv/helden/app, das
-// unter ProtectSystem=strict schreibgeschützt ist — mkdirSync auf einen dort
-// noch nicht existierenden Ordner brach mit EROFS beim Start ab und riss den
-// ganzen Dienst in eine Restart-Schleife (502). Der Ordner muss in
-// /srv/helden/data liegen, das in ReadWritePaths steht, genau wie helden.db.
-const easterEggAssets =
-  process.env.EASTER_EGG_DIR ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data', 'easter-eggs');
-try {
-  fs.mkdirSync(easterEggAssets, { recursive: true });
-  app.use('/easter-eggs', express.static(easterEggAssets));
-} catch (err) {
-  console.warn(`Easter-Egg-Ordner nicht anlegbar (${easterEggAssets}), Route bleibt aus:`, err);
-}
-
 // Produktionsmodus: gebauten Client ausliefern (client/dist), SPA-Fallback auf index.html
 const clientDist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'client', 'dist');
 if (fs.existsSync(clientDist)) {

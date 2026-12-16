@@ -7,9 +7,8 @@
 // Effekten. Rein lokal: kein Server-Aufruf, keine Chat-Zeile, keine geteilte
 // Ansage; nur bei der Person, die die Sequenz getippt hat.
 //
-// The images live in server/data/easter-eggs (committed) and are served under
-// /easter-eggs/ (see server/src/index.ts). In production the server reads them
-// from EASTER_EGG_DIR instead; a missing file just shows a broken image icon.
+// The images live in client/public/easter-eggs and ship with the client build;
+// a missing file just shows a broken image icon.
 import { useEffect, useRef, useState } from 'react';
 import { reportEasterEggFound } from '../easterEggs';
 
