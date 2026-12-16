@@ -107,9 +107,14 @@ not duplicate „people know and invite the hero“:
 ## Other sheet values (for reference)
 
 - **Schicksalspunkte** exist per character (`schicksalspunkteAktuell` /
-  `schicksalspunkteMax`), with a daily amount.
+  `schicksalspunkteMax`). They reset to their maximum every in-game day, through
+  the GM's „Neuer Spieltag“ button on the group overview. NSC and companions
+  have none.
 - **Learning** caps progress at 20 % per Lerneinheit; perks that speed up
   learning keep that cap.
+- **QS (Qualitätsstufen)** exist in Zeitenfall, but are not determined
+  automatically by the app.
+- **AsP and AsE** are synonyms; players use either. Perk texts may use both.
 
 ## Combat facts (developer, for reference)
 
@@ -119,8 +124,19 @@ not duplicate „people know and invite the hero“:
 - **Passierschläge are not universal.** Only a being that has the matching
   ability can make one.
 - **There is no encumbrance rule.** Neither load nor armour imposes
-  Erschwernisse, so no perk may reduce such penalties. (Traglast itself exists
-  as a value.)
+  Erschwernisse or slows a character, so no perk may reduce such penalties.
+  (Traglast itself exists as a value.)
+- **Being unnoticed exists, surprise rules do not.** A character can act
+  unnoticed by an opponent, and perks may build on that. There is just no rule
+  like „the surprised lose a round“.
+- **Rough terrain** slows a character only at the GM's discretion.
+- **Moving through fields occupied by opponents** costs nothing extra.
+- **Area attacks** can usually be dodged, with an Erschwernis, because more
+  distance has to be covered.
+- **Shooting into a melee** hits an ally usually only on a Patzer; then a roll
+  decides whom it hits.
+- **Knocking down and pushing** exist as combat actions.
+- **Two-handed weapons in one hand** are normally not possible.
 
 ## Design guidelines
 
@@ -128,10 +144,10 @@ not duplicate „people know and invite the hero“:
 
 - **Erschwernisse halbieren oder aufheben:** in general or from a named
   source (see "Flat Erleichterungen are weak at 20+" below).
-- **Neuwurf:** limited re-rolls (per fight, day, week), never on a confirmed
-  Patzer (see hard rules).
+- **Neuwurf:** limited re-rolls (per fight, day, week), at most one per roll;
+  a Patzer may be re-rolled once too (see the Patzer rule).
 - **Schwellen:** move the confirmation threshold for a critical success or a
-  Patzer by **one** point (see the Patzer rule).
+  Patzer by **one** point (see the Patzer rule). Shifts never stack.
 - **QS / Qualität:** better results instead of a higher chance.
 - **Zeit, Kosten, Aktionen:** faster, cheaper, free actions.
 - **Zugang:** make something possible that was not possible before.
@@ -194,8 +210,9 @@ group effects, and at most two plain number perks.
 - **No deity names in perk names or effects.** Not every character follows
   the Twelve Gods. A tree keeps its deity association as flavour for design
   (the tags in the header lines), but what a player reads names no god.
-- **There is no surprise mechanic.** No perk may reference being surprised,
-  ambushed rounds or similar.
+- **There is no surprise mechanic.** No perk may reference a surprise round
+  or „the surprised lose their turn“. Acting unnoticed by an opponent is fine
+  (see "Combat facts").
 - **Perks do not replace everyday checks.** Whatever a talent covers and scales
   with its TaW (Fährtensuche, Wildnisleben, Orientierung, Menschenkenntnis …)
   stays with the talent. A perk adds what no talent does.
@@ -216,7 +233,14 @@ group effects, and at most two plain number perks.
   success, or stacks re-rolls on the same roll. Shown to players as one global
   rule: „Ein Wurf lässt sich durch Perks höchstens einmal wiederholen, auch ein
   Patzer. Der neue Wurf kann seinerseits wieder patzen.“ Re-roll perks
-  therefore need no clause of their own.
+  therefore need no clause of their own. Re-rolling the confirmation roll
+  counts as that one re-roll.
+- **Threshold shifts never stack** (developer). Two perks that both move the
+  same threshold on the same roll (e.g. *Sicherer Instinkt* and
+  *Lieblingswaffe* on an attack) still move it by one point: the effect was
+  bought twice. Shown to players as: „Perks verschieben die Schwelle für
+  kritische Erfolge und Patzer höchstens um einen Punkt, auch wenn mehrere
+  Perks das bewirken.“
 - **Combat perks serve more than one fighting style.** A perk that only helps
   melee (or only ranged) belongs in a bridge for that style, not in a tree.
 
@@ -294,7 +318,7 @@ Ein ausdrücklich gegebenes Wort des Helden wird geglaubt:
 2. auch von Fremden und Misstrauischen,
 3. auch vor Obrigkeit und Gericht, wo es als Beweis zählt.
 
-Ein gebrochenes Ehrenwort hebt die Wirkung auf, bis die Spielleitung sie wieder zugesteht.
+Ein gebrochenes Ehrenwort hebt die Wirkung auf, bis die Spielleitung sie wieder zugesteht. Wie weit das Wort im Einzelfall trägt, liegt im Ermessen der Spielleitung.
 
 **Ruf der Tapferkeit** · Welt · `anzeige` · 3 Stufen · Auto: `T`
 Wo der Held bekannt ist, eilt ihm sein Ruf voraus:
@@ -390,8 +414,11 @@ Einmal Gelesenes, Gehörtes oder Gesehenes kann der Held wortgetreu wiedergeben:
 2. Nach einem Tag Zuhören ist eine einfache Verständigung in jeder Sprache möglich.
 3. Nach einer Stunde Zuhören.
 
-**Schriftgelehrter** · Sprache · `anzeige` · 1 Stufe · Auto: `T`
-Bei jedem Schriftstück erkennt der Held ungefähre Entstehungszeit, Herkunftsregion und Bildungsstand des Verfassers, und ob es sich um eine Fälschung handelt.
+**Schriftgelehrter** · Sprache · `anzeige` · 1 Stufe · Auto: `B−`
+Um ein Schriftstück zu prüfen (Entstehungszeit, Herkunft, Verfasser, Echtheit), genügt dem Helden ein kurzer Blick. Die Probe bleibt nötig, doch Erschwernisse durch Alter, Beschädigung oder fremde Schrift sind halbiert.
+
+> Was automatic, including forgery detection: replaced a check and overrode
+> *Fälscherhand* (FF), which itself requires a check.
 
 **Schwachstelle** · Problemlösung, Kampf · `aktiv`, kostet eine Aktion · 3 Stufen · Auto: `B−` `T`
 Der Held analysiert einen Gegner, den er seit mindestens einer Runde beobachtet:
@@ -431,9 +458,12 @@ Eine Probe darf mit einem anderen, ungewöhnlichen Talent abgelegt werden, wenn 
 2. Zweimal täglich.
 3. Zusätzlich sind Erschwernisse auf die wiederholte Probe halbiert.
 
-**Lagebild** · Kampf · `anzeige` · 2 Stufen · Auto: `T`
-1. Zu Beginn jeder Kampfrunde erfährt der Held die Absicht eines Gegners seiner Wahl (Ziel und Art der nächsten Aktion).
-2. Er darf sie ohne Aktionskosten an die Gruppe weitergeben.
+**Lagebild** · Kampf · `aktiv` · 2 Stufen · Auto: `Z` `T`
+Zu Beginn einer Kampfrunde erfährt der Held die Absicht eines Gegners seiner Wahl (Ziel und Art der nächsten Aktion) und darf sie ohne Aktion an die Gruppe weitergeben:
+1. 1x pro Kampf,
+2. 2x pro Kampf.
+
+> Was unlimited (every round), too strong (developer).
 
 **Zunge der Völker** · Sprache · `anzeige` · 1 Stufe · Auto: `T`
 In jeder beherrschten Sprache spricht der Held einen frei gewählten Dialekt so, dass er für Einheimische als einer der ihren gilt.
@@ -573,7 +603,7 @@ Erschwernisse auf Wahrnehmungsproben durch Ablenkung, Lärm und Kampfgetümmel s
 Erschwernisse durch Dunkelheit entfallen für Wahrnehmung und Kampf vollständig, im Nah- wie im Fernkampf. Gegen unsichtbare Gegner, die der Held hören oder riechen kann, sind sie halbiert.
 
 **Spurlos** · Firun · `anzeige` · 1 Stufe · Auto: `T`
-Wählt der Held in der Wildnis den Weg, lässt sich die Gruppe nur noch mit magischen Mitteln verfolgen.
+Wählt der Held den Weg, lässt sich die Gruppe nur noch mit magischen Mitteln verfolgen, in der Wildnis wie in Städten.
 
 **Zuvorkommen** · Kampf · `aktiv`, 1x pro Kampf · 1 Stufe · Auto: `Z` `T`
 Nachdem ein Gegner seine Aktion angesagt hat, darf der Held sofort vor ihm handeln.
@@ -613,7 +643,10 @@ Schlägt der Held in einem Gespräch einen neuen Weg ein, darf er eine misslunge
 2. 1x pro Gespräch.
 
 **Frohnatur** · Rahja · `berechnet` · 3 Stufen · Auto: `W`
-Maximale Psyche +5 / +10 / +15.
+Die maximale Psyche steigt um ein Zehntel / ein Fünftel / ein Viertel.
+
+> Proportional like *Zäh* (KO), so the neutral *Seelenstärke* can stay
+> measurably below it.
 
 **Gastrecht** · Travia, Welt · `anzeige` · 3 Stufen · Auto: `T`
 Wo der Held um Obdach bittet, findet die Gruppe Aufnahme:
@@ -684,7 +717,7 @@ Bietet der Held einem Gegner mit eigenem Willen die Aufgabe an, ist dessen Mutpr
 ### 32+ Meisterliche (3, single stage)
 
 **Unvergesslich** · Ausstrahlung, Welt · `anzeige` · 1 Stufe · Auto: `T`
-Wer dem Helden einmal begegnet ist, erinnert sich an ihn und an seine Worte. Bei einem Wiedersehen ist die Begegnung mindestens so freundlich wie der letzte Abschied, sofern seither nichts zwischen ihnen vorgefallen ist.
+Wer dem Helden einmal begegnet ist, erinnert sich an ihn und an seine Worte. Bei einem Wiedersehen ist die Begegnung mindestens so freundlich wie der letzte Abschied, sofern seither nichts zwischen ihnen vorgefallen ist. Im Einzelfall entscheidet die Spielleitung.
 
 **Fürsprecher** · Soziales, Gruppe · `aktiv`, 1x täglich · 1 Stufe · Auto: `Z` `T`
 Muss ein Verbündeter eine Gesellschaftsprobe ablegen, darf der Held für ihn einspringen und die Probe selbst ablegen, auch wenn er nicht angesprochen war.
@@ -808,7 +841,7 @@ Eine Handgreiflichkeit vor den Augen anderer (etwas einstecken, vertauschen, in 
 
 **Dieb des Unfassbaren** · Halbgöttlich · Auto: `T`
 - *Dauerhaft:* Nichts, was der Held am Körper trägt, kann ihm gegen seinen Willen genommen werden, auch nicht durch Magie.
-- *Der große Griff:* Durch Berührung stiehlt der Held etwas Unfassbares: eine Erinnerung, die Schicksalspunkte eines Tages, oder eine Fähigkeit bzw. einen Zauber, den das Opfer eine Woche lang nicht einsetzen kann, während der Held ihn in dieser Zeit beherrscht. Der Held hält immer nur eine Beute zugleich: Der nächste Griff gelingt erst, wenn die vorige verbraucht, zurückgegeben oder zurückgekehrt ist.
+- *Der große Griff:* Durch Berührung stiehlt der Held etwas Unfassbares: eine Erinnerung oder eine Fähigkeit bzw. einen Zauber, den das Opfer eine Woche lang nicht einsetzen kann, während der Held ihn in dieser Zeit beherrscht. Der Held hält immer nur eine Beute zugleich: Der nächste Griff gelingt erst, wenn die vorige verbraucht, zurückgegeben oder zurückgekehrt ist.
 
 ---
 
@@ -844,7 +877,7 @@ Der Held zwängt sich durch Öffnungen, die
 2. nur so groß wie sein Kopf sind.
 
 **Leichtfüßig** · Geschwindigkeit · `anzeige` · 2 Stufen · Auto: `B−`
-Der Geschwindigkeitsverlust auf unwegsamem Gelände (Geröll, Morast, Unterholz, Schnee) ist
+Verlangsamt unwegsames Gelände (Geröll, Morast, Unterholz, Schnee) den Helden nach Ermessen der Spielleitung, ist der Geschwindigkeitsverlust
 1. halbiert,
 2. aufgehoben.
 
@@ -891,10 +924,10 @@ Der Held bewegt sich in einer Runde doppelt so weit, ohne dafür eine Aktion auf
 **Zweiter Schatten** · Heimlichkeit · `aktiv`, 1x täglich · 1 Stufe · Auto: `N` `Z`
 Eine misslungene Probe auf Schleichen oder Sich verstecken darf wiederholt werden.
 
-**Aus der Schusslinie** · Ausweichen, Kampf · `anzeige` · 2 Stufen · Auto: `T`
-Der Held darf auch Flächenangriffen ausweichen (Feueratem, Explosion, Flächenzauber). Gelingt das Ausweichen, erleidet er
-1. nur den halben Schaden,
-2. keinen Schaden.
+**Aus der Schusslinie** · Ausweichen, Kampf · `anzeige` · 2 Stufen · Auto: `B−`
+Erschwernisse beim Ausweichen vor Flächenangriffen (Feueratem, Explosion, Flächenzauber) sind
+1. halbiert,
+2. aufgehoben.
 
 > Replaces *Sturmläufer*: weather can stay calm for weeks, so a weather perk
 > may never fire.
@@ -905,7 +938,11 @@ Der Held darf auch Flächenangriffen ausweichen (Feueratem, Explosion, Flächenz
 Gelingt dem Helden ein Ausweichen mit kritischem Erfolg, trifft er diesen Gegner sofort und ohne Aktion: Der Gegenangriff braucht keine Probe und lässt sich nicht verteidigen.
 
 **Durch die Reihen** · Geschwindigkeit, Kampf · `anzeige` · 1 Stufe · Auto: `T`
-Der Held bewegt sich ohne Mehrkosten durch Felder, die Gegner besetzen, und auch Gegner, die Passierschläge beherrschen, können dabei keinen gegen ihn ausführen.
+Bewegt sich der Held durch Felder, die Gegner besetzen, können auch Gegner, die Passierschläge beherrschen, dabei keinen gegen ihn ausführen.
+
+> Moving through opponents costs nothing extra anyway, so only the
+> Passierschlag part is left. Thin for 32+, like *Flinker Rückzug* (FF):
+> candidate for replacement.
 
 **Schattenhaft** · Heimlichkeit, Kampf · `anzeige` · 1 Stufe · Auto: `B−`
 Bei schlechter Sicht (Dämmerung, Nebel, Rauch, Dunkelheit) sind alle Angriffe gegen den Helden um 4 erschwert.
@@ -1067,8 +1104,11 @@ Die Traglast steigt um ein Viertel / die Hälfte / das Doppelte.
 **Kraftakt** · Hebekraft · `aktiv`, 1x täglich · 1 Stufe · Auto: `Z` `T`
 Für einen Augenblick hebt, stemmt oder zieht der Held das Doppelte dessen, was er sonst könnte: ein Fallgitter halten, einen Karren anheben, einen Balken aufstemmen.
 
-**Träger** · Hebekraft, Gruppe · `anzeige` · 1 Stufe · Auto: `T`
-Der Held trägt einen Verletzten oder Bewusstlosen, ohne langsamer zu werden.
+**Räuberleiter** · Hebekraft, Gruppe · `aktiv`, kostet eine Aktion · 1 Stufe · Auto: `T`
+Der Held stemmt oder wirft einen Verbündeten in direktem Kontakt auf eine Mauer, über einen Spalt oder an einen anderen Platz: so viele Felder weit, wie der Held KK über 20 hat. Der Verbündete landet auf den Füßen.
+
+> Replaces *Träger*, which assumed carrying slows a character (there is no
+> encumbrance rule).
 
 **Rammbock** · Durchschlagskraft · `anzeige` · 2 Stufen · Auto: `B−`
 Erschwernisse beim Aufbrechen und Zerschlagen von Türen, Truhen, Gittern und Hindernissen sind
@@ -1199,7 +1239,7 @@ Erschwernisse durch Entfernung beim Fernkampf sind
 Verwendet der Held eine Aktion auf das Zielen, ist sein nächster Fernkampfangriff um 4 erleichtert.
 
 **Ins Getümmel** · `anzeige` · 1 Stufe · Auto: `T`
-Schießt oder wirft der Held in einen Nahkampf, läuft er nicht Gefahr, einen Verbündeten zu treffen.
+Patzt der Held beim Schuss oder Wurf in einen Nahkampf, geht das Geschoss einfach daneben, statt einen zufällig bestimmten Beteiligten zu treffen.
 
 ## Bridge: Nahkampf (GE 20+ und KK 20+)
 
@@ -1207,9 +1247,11 @@ Identity: GE guides the blade, KK drives it. The only place for perks that
 serve melee alone.
 
 **Zweihänder in einer Hand** · `anzeige` · 2 Stufen · Auto: `B−`
-Erschwernisse, wenn der Held eine Zweihandwaffe einhändig führt, sind
-1. halbiert,
-2. aufgehoben.
+Der Held kann eine Zweihandwaffe einhändig führen. Seine Angriffe damit sind
+1. um 4 erschwert,
+2. nicht erschwert.
+
+> Access perk: one-handed use of a two-hander is normally not possible.
 
 **Wirbel** · `aktiv`, 1x pro Kampf · 1 Stufe · Auto: `Z` `T`
 Ein Angriff trifft alle Gegner in direktem Kontakt. Gegen jeden wird einzeln gewürfelt, und jeder darf sich verteidigen.
@@ -1229,29 +1271,30 @@ and meta effects. 30 perks.
 Structure is still open (decision 3): how the neutral pool is gated and how
 its spent points count toward rule 6. **No tiers for now** (developer); the
 perks are grouped by topic only. The pool is not bound to the 10/5/3/1/1 shape
-and has no Heldenkraft. Energy and carrying perks here are deliberately
-smaller than their attribute counterparts (*Zäh* in KO, *Frohnatur* in CH,
-*Packesel* in KK), so a tree stays the better source for its own focus.
+and has no Heldenkraft. Wherever a tree has a counterpart (*Zäh* in KO,
+*Frohnatur*, *Fromm* in CH, *Packesel* in KK, *Schnelle Genesung* in KO), the
+pool perk is **clearly weaker per point spent**, so a tree stays the better
+source for its own focus (developer).
 
 ### Energien
 
 **Lebensreserve** · Energie · `berechnet` · 2 Stufen · Auto: `W`
-Die maximale LE steigt um ein Zehntel / ein Fünftel.
+Die maximale LE steigt um ein Zwanzigstel / ein Zehntel.
 
 **Ausdauerreserve** · Energie · `berechnet` · 2 Stufen · Auto: `W`
-Die maximale AU steigt um ein Zehntel / ein Fünftel.
+Die maximale AU steigt um ein Zwanzigstel / ein Zehntel.
 
 **Astrale Tiefe** · Energie · `berechnet` · 2 Stufen · Auto: `W`
-Die maximale AsE steigt um ein Zehntel / ein Fünftel.
+Die maximale AsE steigt um ein Zwanzigstel / ein Zehntel.
 
 **Seelenstärke** · Energie · `berechnet` · 2 Stufen · Auto: `W`
-Die maximale Psyche steigt um ein Zehntel / ein Fünftel.
+Die maximale Psyche steigt um ein Zwanzigstel / ein Zehntel.
 
 **Besondere Quelle** · Energie · `berechnet` · 2 Stufen · Auto: `W`
-Das Maximum einer Spezialenergie des Helden (Wut, Chi, Blut …) steigt um ein Zehntel / ein Fünftel.
+Das Maximum einer Spezialenergie des Helden (Wut, Chi, Blut …) steigt um ein Zwanzigstel / ein Zehntel.
 
 **Erholung** · Energie · `anzeige` · 3 Stufen · Auto: `T`
-Die Regeneration einer gewählten Energie (LE, AU, AsE oder Psyche) fällt um ein Zehntel / ein Fünftel / ein Viertel höher aus. Die Wahl ist fest; der Perk lässt sich für jede Energie einzeln nehmen.
+Die Regeneration einer gewählten Energie (LE, AU, AsE oder Psyche) fällt um ein Zwanzigstel / ein Zehntel / ein Fünftel höher aus. Die Wahl ist fest; der Perk lässt sich für jede Energie einzeln nehmen.
 
 **Gefasst** · Energie · `anzeige` · 2 Stufen · Auto: `T`
 Psycheschaden ist um ein Zehntel / ein Fünftel verringert.
@@ -1264,7 +1307,8 @@ Die verfügbaren Schicksalspunkte pro Tag steigen um 1 / 2.
 **Schicksalsgunst** · Glück · `aktiv`, 1x täglich · 1 Stufe · Auto: `N` `Z`
 Der Bestätigungswurf für einen eigenen Patzer darf wiederholt werden.
 
-> Within the Patzer rule: one re-roll, no immunity.
+> Within the Patzer rule: this is the one re-roll of that roll and does not
+> stack with another re-roll perk.
 
 **Lebenslinie** · Lebenskraft · `anzeige`, 1x wöchentlich · 1 Stufe · Auto: `Z` `T`
 Würde die LE des Helden auf 0 oder darunter fallen, bleibt er stattdessen mit 1 LE stehen. Der Perk greift von selbst, sobald das zum ersten Mal in der Woche eintritt; er lässt sich nicht aufsparen. Die Spielleitung kann Ausnahmen festlegen, etwa einen Sturz aus großer Höhe.
@@ -1302,9 +1346,9 @@ Der Held erhält eine Gabe seiner Wahl (Empathie, Gefahreninstinkt, Magiegespür
 Für gute Taten im Sinne einer Gottheit steigt das Karma um ein Zehntel / ein Fünftel / ein Viertel mehr.
 
 **Andächtig** · Glaube · `anzeige` · 1 Stufe · Auto: `T`
-Die wöchentliche Regeneration des Karma-Guthabens fällt um ein Zehntel höher aus (höchstens bis zum Karma).
+Die wöchentliche Regeneration des Karma-Guthabens fällt um ein Zwanzigstel höher aus (höchstens bis zum Karma).
 
-> Smaller than *Fromm* (CH).
+> Half of *Fromm* (CH) stage 1.
 
 ### Gefährten
 
@@ -1345,6 +1389,8 @@ Bei Waffen, Schilden und Rüstungen erkennt der Held auf einen Blick Qualität, 
 **Lieblingswaffe** · Kampf · `anzeige` · 1 Stufe · Auto: `P`
 Mit einer festgelegten Waffe (ein bestimmtes Stück, keine Waffengattung) bestätigt sich ein kritischer Treffer schon ab 9. Geht die Waffe verloren, darf der Held nach einer Woche Übung eine neue festlegen.
 
+> Does not stack with *Sicherer Instinkt* (IN): threshold shifts never stack.
+
 **Erzfeind** · Kampf · `anzeige` · 3 Stufen · Auto: `B−`
 Gegen eine bei der Wahl festgelegte Art von Gegnern (etwa Orks, Untote, Echsenwesen) steigt der Schaden des Helden um ein Zehntel / ein Fünftel / ein Viertel.
 
@@ -1384,8 +1430,10 @@ build plan.
   automatically in the feed.
 - **Combat board** with rounds and initiative order (`server/src/board.ts`).
 - **Charges** on items (Ladungen), a precedent for limited uses.
+- **In-game days** exist as the GM's „Neuer Spieltag“ button, which resets
+  Schicksalspunkte and the learning-session counter. In-game weeks do not.
 - **Not there:** re-rolls, overriding a computed result, perk-bound use
-  counters, in-game time (the app does not know when an in-game day passes).
+  counters.
 
 ### Levels
 
@@ -1397,7 +1445,7 @@ build plan.
 | `B−` | Bedingung, App kennt sie nicht | Modifier under a condition only the table knows (target lied, place observed, darkness, GM-set penalty halved) | manual through the existing `modifier` field |
 | `N` | Neuwurf | Re-roll a resolved roll, at most once per roll | new feature: re-roll action on a feed entry |
 | `E` | Ergebnis überschreiben | Perk changes a computed result („gilt als gelungen“) | new feature: a visible override on the feed entry; without it the feed contradicts the table |
-| `Z` | Zähler | Limited uses (pro Kampf, täglich, wöchentlich) | new feature. *Pro Kampf* could reset with the board's combat; *täglich*/*wöchentlich* follow in-game time, so the reset stays manual |
+| `Z` | Zähler | Limited uses (pro Kampf, täglich, wöchentlich) | new feature. *Pro Kampf* could reset with the board's combat, *täglich* with „Neuer Spieltag“; *wöchentlich* has no hook yet and stays manual |
 | `T` | Nur Text | GM adjudication or narrative; the app only shows the text | display only |
 
 The code of each perk stands in its header line („Auto: …“). How these

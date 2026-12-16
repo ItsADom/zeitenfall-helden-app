@@ -37,6 +37,9 @@ The PDF's own three rules, plus what was clarified in the concept session:
    tree has the identical shape: **10 / 5 / 3 / 1 / 1** perks per tier.
 5. **The pool is earned per attribute point above 20.** The 21st point in MU
    grants one perk point in the Mut tree. Pool size = `attribut − 20`.
+   *Superseded in part:* `perk-content.md` decision 3 has one pool of usable
+   points, with only *spent* points tracked per tree (or neutral). How that
+   meets rule 6 is still open.
 6. **Points are spent, not banked into progress.** Points may accumulate, but a
    later column only opens once enough points have actually been *spent*.
    Hoarding never skips a tier.
@@ -429,9 +432,10 @@ Confirmed by the developer, and it changes how the following must be read.
   document (*Vorhersehung*, *Blitzschnell*, *Wandelnde Festung*) are the GM-side
   content for exactly those hidden boxes, not stray data. They are listed in the
   catalog above with a `(Kasten leer)` marker for that reason.
-- **All eight 60-tier slots are unwritten on purpose.** Halbgöttliche Talente
-  demand extreme dedication to a single attribute, so they are written when they
-  become relevant, not up front.
+- **The 60-tier was unwritten in the PDF on purpose.** Halbgöttliche Talente
+  demand extreme dedication to a single attribute. A first draft for all eight
+  trees now exists in `perk-content.md`; it stays hidden from players like the
+  34+ tier.
 
 **This is a real data-model requirement, not a content gap.** A perk needs a
 reveal state, and the app has to honour it the same way the wiki honours
