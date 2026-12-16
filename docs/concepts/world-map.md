@@ -1,7 +1,8 @@
 # World map ("Weltkarte") — concept draft
 
 Status: **MVP built (steps 1–9). Phase 2 (sub-maps and place plans) settled,
-build plan in its own section below.**
+build plan in its own section below. Phase 3 (GM upkeep: group lens and
+adopting group content) settled on 2026-12-16, not built yet.**
 Worked out with the developer on 2026-12-10, with a clickable mockup.
 
 ## Goal
@@ -460,6 +461,139 @@ One commit per step on `develop`; each step leaves the app working.
 9. **Verification** in the browser (GM, players in two groups, an event
    group table, live, light + dark, phone width).
 10. **Changelog** note in the newest draft entry.
+
+## Phase 3: GM upkeep with several groups
+
+Decided with the developer on 2026-12-16.
+
+### The problem
+
+With two or more groups on the same places, the GM's full view gets hard to
+read. A place panel lists GM truths, group A's notes and group B's notes in
+one flat list; who sees an entry only shows once it is expanded; answering
+"what does group A know here?" means switching to the read-only Vorschau and
+back. Groups also create their own places for things the GM already has
+(a group's „Seltsame Hütte" is the GM's „Versteck der Rotpelze"), and the
+same discovery made by two groups ends up written down twice.
+
+Two rounds, built in this order and independent of each other: the lens
+first, then adopting.
+
+### Round 1: "Gruppe im Blick" replaces the Vorschau
+
+- **The GM's view selector** becomes a lens: „Gruppe im Blick: keine ·
+  Gruppe A · Gruppe B …". The GM always loads the full payload (`ansicht =
+  null`) and stays fully editable; the lens only changes presentation, so
+  switching it makes no request. The Vorschau option goes away (the GM does
+  not use it as it is). The player selector is unchanged. The server's
+  read-only GM-as-group path (`darfOrtBearbeiten`'s "preview is read-only"
+  branch and friends) then has no caller left (the VTT's plan picker already
+  gives the GM the full view); step 2 removes it after checking that. The lens is remembered in browser
+  storage like the old view choice.
+- **Same rules as the server.** Which places, entries and sub-maps the group
+  in view knows is computed from the GM payload by shared functions that
+  reuse `ortSichtbar`/`ortLabel`/`eintragSichtbar` and the map chain rule. A
+  test pins that the lens marks exactly what `fuerBetrachter` would send that
+  group. That test is what replaces the Vorschau as the check that the GM's
+  picture matches the players'.
+- **Map**: places the group in view doesn't know are drawn half-transparent
+  (still clickable and draggable). Known places look as usual.
+- **Sidebar list**: known places first, then unknown ones, dimmed.
+- **Place panel**: header shows the name the group knows the place by (a
+  reveal label), with the canonical name smaller below it. Entries: known
+  first, then a divider „Für <Gruppe> unbekannt", then the rest dimmed, still
+  editable and revealable (a reveal moves the entry up). Other groups' notes
+  are not set apart: an entry is either known to the group in view or not.
+  Sub-maps in the „Karten" section dim the same way.
+- **Visibility dots** on collapsed entries in the GM view (lens or not): one
+  dot per group colour that sees the entry, plus markers for "SL only" and
+  "für alle", so the GM reads who knows what without expanding.
+- **Creating with a lens on** starts the new thing revealed to the group in
+  view: a new GM entry gets that group's visibility row, a new place is a GM
+  place revealed to that group (no label). One request each (the create
+  endpoints accept the initial group from a GM), so nothing is ever briefly
+  GM-only or half-made. Without a lens, creating works as today (SL-only /
+  secret).
+- **Reveal chips** for an entry are disabled for groups that can't see its
+  place (tooltip says why); the place has to be revealed first.
+
+### Round 2: adopting group content („übernehmen")
+
+One idea for places and entries: the GM takes something a group made and
+makes it GM content, so it can be shared without copies. GM-only, no undo
+(the confirmation dialog says what will happen).
+
+**Merge a group place into a GM place** („Zusammenführen mit …"):
+
+- On a group place, the GM picks the target the way „Verschieben" works: the
+  map goes into a picking mode, nearby places are listed in the panel as a
+  shortcut. Target: a live GM place on the same map. Two groups' places for
+  the same spot: convert one (below), then merge the other into it.
+- Confirmation names the effect: „„Seltsame Hütte" (Gruppe A) wird mit
+  „Versteck der Rotpelze" zusammengeführt. Gruppe A kennt den Ort danach als
+  „Seltsame Hütte". 3 Notizen und 1 Karte ziehen mit um." It also warns if the
+  marker will move noticeably.
+- One transaction: move **every** entry of the source (soft-deleted ones
+  included) and every map hanging on it (`maps.ort_id`) to the target; give
+  the group a reveal row on the target with the source's name as label (an
+  existing reveal of that group is kept as it is; a `fuer_alle` target still
+  gets the row, so the group's name survives); then **hard-delete** the
+  source place. The hard delete is decided (no need to return to merged
+  places, saves space) and safe only because of the moves:
+  `map_entries` cascade on a place delete, so an entry left behind,
+  including one players had already deleted softly, would be destroyed.
+  The source's type and position are dropped; the target's win.
+- The group's notes stay the group's notes (owner unchanged), and its
+  sub-maps stay its own; both are now visible on the target, which the group
+  sees through the new reveal.
+- Live pings: the group and the GM.
+
+**Convert a group place** („In SL-Ort umwandeln"), no target: the place
+becomes a GM place where it is (`owner_group_id` → null, not `fuer_alle`), and
+the group gets a reveal with its name as label, so nothing changes for its
+players. The GM can then rename it, reveal it to other groups or keep it
+secret. Notes and sub-maps stay the group's.
+
+**Adopt a group note** („Als SL-Wissen übernehmen"):
+
+- Why not just reveal a group note to another group: the note shows its
+  author (a player of another group, which tells group B another group was
+  there), it's written in that group's voice, and the group could keep
+  editing what another group reads.
+- Instead the GM turns it into a GM entry. It opens the entry dialog with the
+  text filled in, so the GM can smooth "wir"-phrasing or drop guesses before
+  saving. On save: `owner_group_id` → null (shown as written by
+  „Spielleitung", as GM entries already are; `autor_user_id` stays stored),
+  plus a visibility row for the group that wrote it, so it keeps seeing it.
+- **The group loses its edit rights** on the note (decided). If they learn
+  more, they write a new note.
+- From then on it's an ordinary GM entry: the GM reveals it to group B with
+  the usual chips, one text for both groups. A note on a group's own place
+  can only reach other groups after the place has been merged or converted
+  (reveal rule from round 1).
+
+No schema change for round 2: every step is an update of existing columns,
+new reveal/visibility rows and one delete.
+
+### Phase 3 build plan
+
+One commit per step on `develop`.
+
+1. **Shared lens rules** + test against `fuerBetrachter`; create endpoints
+   accept an initial group from a GM.
+2. **Client lens**: selector, map dimming, sidebar order, panel order and
+   divider, group-name header, sub-map dimming, visibility dots, create with
+   lens, disabled chips; Vorschau removed from the page.
+3. **Verification** of round 1 in the browser (GM with lens on two groups,
+   player of each group, light + dark, phone width) and changelog note
+   („(Spielleiter)").
+4. **Adopt API**: merge, convert, adopt note; transactional, live pings;
+   tested on a copy of the dev DB (entry counts before and after, soft-deleted
+   entries included).
+5. **Client adopt**: pick mode and confirmation for merge, convert button,
+   adopt dialog.
+6. **Verification** of round 2 (a player of the merged group sees no loss,
+   the other group sees nothing new until revealed) and changelog note.
 
 ## The base map
 
