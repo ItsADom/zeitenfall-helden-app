@@ -11,6 +11,10 @@ Gewandtheit, Konstitution, Körperkraft, bridges Dominanz, Magie, Handwerk,
 Fernkampf, Nahkampf, and the neutral pool. Every part has a first draft. All
 numbers are tuning placeholders.
 
+**Next step: the GM reviews the whole concept** (developer, 2026-12-16).
+Until then, *Vorausgedacht* (KL) and *Zuvorkommen* (IN) stay as they are,
+although they assume actions are announced before they happen.
+
 Perk texts are player-facing German: no em-dashes, no direct address (no
 du/ihr, no imperatives). Design notes stay English.
 
