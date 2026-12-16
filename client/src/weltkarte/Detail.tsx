@@ -54,6 +54,10 @@ export function Detail(p: Props) {
   const [aufdecken, setAufdecken] = useState<KartenGruppe | null>(null);
   const [bearbeite, setBearbeite] = useState<KartenEintrag | null>(null);
   const [umbenennen, setUmbenennen] = useState(false);
+  // Entries start collapsed (title and category only); the panel is keyed by
+  // the place, so this resets when another place is opened.
+  const [offen, setOffen] = useState<ReadonlySet<number>>(new Set());
+  const [eintragSuche, setEintragSuche] = useState('');
   const gruppenName = (id: number | null) => gruppen.find((g) => g.id === id)?.name ?? 'Gruppe';
 
   const ausfuehren = async (aufruf: () => Promise<KartenOrt | null>) => {
@@ -66,7 +70,27 @@ export function Detail(p: Props) {
 
   const alleEintraege = ort.eintraege;
   const vorhanden = EINTRAG_KATEGORIEN.filter((k) => alleEintraege.some((e) => e.kategorie === k.key));
-  const gezeigt = p.dKategorien.size ? alleEintraege.filter((e) => p.dKategorien.has(e.kategorie)) : alleEintraege;
+  // Same matching as the place search in the sidebar: title and text.
+  const passtZu = (e: KartenEintrag, q: string) => !q || `${e.titel} ${e.text}`.toLocaleLowerCase('de').includes(q);
+  const eq = eintragSuche.trim().toLocaleLowerCase('de');
+  const gezeigt = (p.dKategorien.size ? alleEintraege.filter((e) => p.dKategorien.has(e.kategorie)) : alleEintraege).filter(
+    (e) => passtZu(e, eq),
+  );
+  const alleOffen = gezeigt.length > 0 && gezeigt.every((e) => offen.has(e.id));
+  const umschalten = (id: number) =>
+    setOffen((alt) => {
+      const s = new Set(alt);
+      if (s.has(id)) s.delete(id);
+      else s.add(id);
+      return s;
+    });
+  // A search opens what it found, so the hit is readable at once; clearing it
+  // goes back to all collapsed.
+  const sucheEintraege = (wert: string) => {
+    setEintragSuche(wert);
+    const q = wert.trim().toLocaleLowerCase('de');
+    setOffen(new Set(q ? alleEintraege.filter((e) => passtZu(e, q)).map((e) => e.id) : []));
+  };
   const darfAnlegen = !vorschau;
   const leer = !neu.titel.trim() && !neu.text.trim();
 
@@ -271,7 +295,28 @@ export function Detail(p: Props) {
           onGeaendert={p.onKartenGeaendert}
           onFehler={p.onFehler}
         />
-        <div className="wk-abschnitt">Wissen</div>
+        <div className="wk-abschnitt-zeile">
+          <div className="wk-abschnitt">Wissen</div>
+          {gezeigt.length > 1 && (
+            <button
+              type="button"
+              className="wk-linkknopf"
+              onClick={() => setOffen(alleOffen ? new Set() : new Set(gezeigt.map((e) => e.id)))}
+            >
+              {alleOffen ? 'Alle zuklappen' : 'Alle aufklappen'}
+            </button>
+          )}
+        </div>
+        {alleEintraege.length > 3 && (
+          <input
+            type="search"
+            className="wk-eintrag-suche"
+            value={eintragSuche}
+            placeholder="Einträge durchsuchen …"
+            aria-label="Einträge dieses Ortes durchsuchen"
+            onChange={(e) => sucheEintraege(e.target.value)}
+          />
+        )}
         {vorhanden.length > 1 && (
           <div className="wk-chips">
             <button
@@ -305,55 +350,79 @@ export function Detail(p: Props) {
           </div>
         )}
         {gezeigt.length === 0 && (
-          <p className="wk-leer">{alleEintraege.length ? 'Keine Einträge in dieser Kategorie.' : 'Noch keine Einträge.'}</p>
+          <p className="wk-leer">
+            {!alleEintraege.length
+              ? 'Noch keine Einträge.'
+              : eq
+                ? `Kein Eintrag passt zu „${eintragSuche.trim()}“.`
+                : 'Keine Einträge in dieser Kategorie.'}
+          </p>
         )}
-        {gezeigt.map((e) => (
-          <article key={e.id} className={`wk-eintrag${gmGesamt && e.sichtbarkeit === 'sl' ? ' wk-eintrag--sl' : ''}`}>
-            {e.bearbeitbar ? (
-              <label className="wk-kat-wahl">
-                <Glyphe k={e.kategorie} />
-                <select
-                  value={e.kategorie}
-                  aria-label="Kategorie"
-                  onChange={(ev) =>
-                    ausfuehren(() => aendereEintrag(e.id, ansicht, { kategorie: ev.target.value as EintragKategorie }))
-                  }
-                >
-                  {EINTRAG_KATEGORIEN.map((k) => (
-                    <option key={k.key} value={k.key}>
-                      {k.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <span className="wk-kat">
-                <Glyphe k={e.kategorie} />
-                {kategorieName(e.kategorie)}
-              </span>
-            )}
-            {e.titel && <h3>{e.titel}</h3>}
-            {e.text && <p>{e.text}</p>}
-            <div className="wk-meta">
-              {eintragSichtbarkeit(e)}
-              <span>· {e.autorName}</span>
-              {e.bearbeitbar && (
-                <span className="wk-meta-aktionen">
-                  <button type="button" className="wk-linkknopf" onClick={() => setBearbeite(e)}>
-                    Bearbeiten
+        {gezeigt.map((e) => {
+          const auf = offen.has(e.id);
+          return (
+            <article
+              key={e.id}
+              className={`wk-eintrag${auf ? ' wk-eintrag--offen' : ''}${gmGesamt && e.sichtbarkeit === 'sl' ? ' wk-eintrag--sl' : ''}`}
+            >
+              <div className="wk-eintrag-kopf">
+                <h3>
+                  <button type="button" className="wk-eintrag-schalter" aria-expanded={auf} onClick={() => umschalten(e.id)}>
+                    <span className="wk-eintrag-pfeil" aria-hidden="true">
+                      ▸
+                    </span>
+                    {/* An untitled entry shows the start of its text instead. */}
+                    <span className={`wk-eintrag-titel${e.titel ? '' : ' wk-eintrag-titel--ohne'}`}>{e.titel || e.text}</span>
                   </button>
-                  <ConfirmDeleteButton
-                    className="wk-linkknopf"
-                    title="Eintrag löschen"
-                    onConfirm={() => ausfuehren(() => loescheEintrag(e.id, ansicht))}
-                  >
-                    Löschen
-                  </ConfirmDeleteButton>
-                </span>
+                </h3>
+                {e.bearbeitbar ? (
+                  <label className="wk-kat-wahl">
+                    <Glyphe k={e.kategorie} />
+                    <select
+                      value={e.kategorie}
+                      aria-label="Kategorie"
+                      onChange={(ev) =>
+                        ausfuehren(() => aendereEintrag(e.id, ansicht, { kategorie: ev.target.value as EintragKategorie }))
+                      }
+                    >
+                      {EINTRAG_KATEGORIEN.map((k) => (
+                        <option key={k.key} value={k.key}>
+                          {k.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <span className="wk-kat">
+                    <Glyphe k={e.kategorie} />
+                    {kategorieName(e.kategorie)}
+                  </span>
+                )}
+              </div>
+              {auf && e.text && <p>{e.text}</p>}
+              {auf && (
+                <div className="wk-meta">
+                  {eintragSichtbarkeit(e)}
+                  <span>· {e.autorName}</span>
+                  {e.bearbeitbar && (
+                    <span className="wk-meta-aktionen">
+                      <button type="button" className="wk-linkknopf" onClick={() => setBearbeite(e)}>
+                        Bearbeiten
+                      </button>
+                      <ConfirmDeleteButton
+                        className="wk-linkknopf"
+                        title="Eintrag löschen"
+                        onConfirm={() => ausfuehren(() => loescheEintrag(e.id, ansicht))}
+                      >
+                        Löschen
+                      </ConfirmDeleteButton>
+                    </span>
+                  )}
+                </div>
               )}
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
 
         {darfAnlegen && (
           <>
