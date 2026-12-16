@@ -2,7 +2,8 @@
 
 Status: **MVP built (steps 1–9). Phase 2 (sub-maps and place plans) settled,
 build plan in its own section below. Phase 3 (GM upkeep: group lens and
-adopting group content) settled and built on 2026-12-16.**
+adopting group content) settled and built on 2026-12-16. Phase 4 (drawn
+layers: regions and lines) settled on 2026-12-16, not built.**
 Worked out with the developer on 2026-12-10, with a clickable mockup.
 
 ## Goal
@@ -226,8 +227,9 @@ presets, rest days; routes are not saved).
 
 **Phase 2**: sub-maps and place plans, see below.
 
-**Later**: saved group routes, overlay
-layers (borders/roads as toggleable vectors), wiki links from places,
+**Phase 4**: drawn layers (regions and lines), see below.
+
+**Later**: saved group routes, group-drawn shapes, wiki links from places,
 GM-editable type/category catalogs.
 
 ## MVP build plan
@@ -610,6 +612,187 @@ One commit per step on `develop`.
    adopt dialog.
 6. **Verification** of round 2 (a player of the merged group sees no loss,
    the other group sees nothing new until revealed) and changelog note.
+
+## Phase 4: drawn layers (regions and lines)
+
+Decided with the developer on 2026-12-16. Status: **concept settled, not
+built.**
+
+### The problem
+
+The base map's borders are baked into the PNG, and many things a campaign
+tracks don't follow them. The first concrete case: on Myranor the continent
+is split into regions, each held by a powerful beast, independent of any
+country borders. Whoever bests a beast takes over its region. The group
+knows where every region lies, but not who holds some of them.
+
+The feature is meant to be general, not built around that case: political
+control, guild territory, danger zones, trade roads, rivers, climate. It all
+becomes **layers** of drawn **shapes** with a **legend**.
+
+### Decisions
+
+- **Layers** (`Ebenen`) belong to one map (world map, sub-map or plan, the
+  same coordinate rule as places: original-image pixels). Named, ordered,
+  switchable on and off by every viewer (remembered per user in browser
+  storage). Layer switches work on phones too.
+- **Two shape kinds in v1**: area (polygon) and line (polyline). No freehand,
+  circles or free-standing labels.
+- **Legend per layer**: entries with name and colour (e.g. „Sturmgreif",
+  „Die Aschenmutter", „Herrenlos"). A shape points at one entry or none. When
+  control changes, the GM reassigns the shape to another entry: the outline
+  stays, colour and label follow. A shape also has an optional name of its
+  own (the region, e.g. „Sturmklippen"), separate from the legend entry (who
+  holds it).
+- **Current state only.** No history of who held a region before; an entry
+  of hand-written lore can live in the wiki or on a place if wanted.
+- **GM only draws in v1.** The GM is the source of truth. Shapes still carry
+  `owner_group_id` (NULL = GM) like places, so **group drawing** (a group's
+  shared-notebook shapes, e.g. "where we think the territory ends") can come
+  later without a migration. Planned follow-up, not v1.
+- **Desktop only for drawing and editing.** Phones view and switch layers.
+
+### Visibility: three levels per shape and group
+
+| Level | The group receives |
+|---|---|
+| **Verborgen** | nothing about the shape |
+| **Umriss** (shrouded) | geometry and kind only; no name, no legend entry. Drawn grey and hatched. |
+| **Bekannt** | everything: geometry, name, legend entry (name + colour) |
+
+- Set per shape: a `fuer_alle` level (NULL / umriss / bekannt) for common
+  knowledge, plus reveal rows per group carrying a level. The higher of the
+  two wins.
+- **A layer** is sent to a group only if at least one of its shapes is visible
+  to it (Umriss or higher); then its name is sent too.
+- **A legend entry** is sent to a group only if at least one shape that group
+  sees as Bekannt points at it. Unrevealed beasts' names never leave the
+  server.
+- **Shroud areas.** Two neighbouring shrouded regions would still show the
+  border between them, telling the group there are two. When that must stay
+  open, the GM draws an area without a legend entry over the unknown territory
+  and reveals only that one; the real regions underneath stay Verborgen. No
+  extra mechanism: it is an ordinary shape. The GM view draws legend-less
+  areas hatched so they read as shrouds.
+- Same enforcement as everything else on the map: pure functions in
+  `shared/` (`formStufe`, stripping for Umriss), covered by vitest, applied by
+  `fuerBetrachter`; content-free live pings; 404 for what a viewer may not
+  see.
+- **„Gruppe im Blick" lens**: shapes Verborgen for the group in view are drawn
+  half-transparent; Umriss ones get the hatch on top of their real colour. A
+  test pins the lens against `fuerBetrachter`, like for places.
+
+### Viewing
+
+- Draw order: areas (fill ~25 % opacity, solid outline) below lines, both
+  below place markers. Layers stack in their configured order.
+- **Areas are not clickable.** Regions may cover the whole continent, and a
+  click on "free space" must keep deselecting a place. Shapes show a hover
+  tooltip (shape name · legend entry), but clicks pass through to the map
+  (Leaflet's default bubbling), and nothing on a shape is draggable outside
+  edit mode.
+- **Labels**: an area's name (else its legend entry's name) sits at its pole
+  of inaccessibility (inside even for concave shapes; small pure function in
+  `shared/`), not the centroid.
+- **Legend in the sidebar**: per visible layer a toggle and its legend
+  entries with colour swatch and shape count; Umriss shapes are listed as
+  „Unbekannt". Clicking an entry highlights its shapes and dims the rest of
+  the layer until clicked again. There is **no region panel** (decided:
+  legend only).
+
+### Drawing and editing (GM, desktop)
+
+Shapes are **locked by default**. Changes happen only in explicit modes,
+entered from a layer in the sidebar: **Fläche zeichnen**, **Linie zeichnen**,
+**Bearbeiten**. Panning never moves a shape; a corner moves only by grabbing
+its handle.
+
+**Drawing** (same click-to-add pattern as the route tool):
+
+- Click adds a corner. Clicking the start point closes an area (hit radius
+  in screen pixels, so it works at every zoom). Double-click or Enter
+  finishes a line.
+- Backspace removes the last corner, Esc cancels.
+- A self-crossing area gets a warning before it can be saved.
+
+**Snapping with linked corners** (decided over independent shapes and over
+true shared edges; storage stays one corner list per shape):
+
+- A new or dragged corner near an existing corner of another shape **in the
+  same layer** snaps onto it (radius in screen pixels). Shift held while
+  placing switches snapping off.
+- Snapping onto another shape's **edge** puts the corner on that edge **and
+  inserts the same corner into the neighbour**, so the two are linked from
+  then on.
+- **Linked = identical coordinates.** Dragging a corner moves every corner of
+  the same layer at exactly that spot, so neighbouring regions follow. Alt +
+  drag moves only the corner itself (detaches it).
+- Every edit that touches several shapes is saved in **one batch request,
+  one transaction**, so neighbours never end up half moved.
+- Known limit, accepted: inserting a corner in the middle of a shared border
+  without snapping changes only one region.
+
+**Edit mode**:
+
+- Click a shape to select it; only then do corner handles appear, plus
+  midpoint handles on each edge (drag one to insert a corner).
+- Delete key or right-click on a corner removes it (areas keep at least 3,
+  lines at least 2). Esc or a click on empty space ends the selection.
+- A small shape panel for the selected shape: name, legend entry (dropdown,
+  this is the "winner takes over" action), `fuer_alle` level, per-group level
+  chips, delete (soft).
+- The layer's legend entries are edited in the sidebar (name, colour, order,
+  delete; deleting an entry leaves its shapes without one).
+
+**Shortcut overlay**: while any of the three modes is active, a small control
+legend sits on the map listing the shortcuts for that mode (e.g. Klick:
+Punkt setzen · Klick auf Startpunkt: Fläche schließen · Backspace: letzten
+Punkt entfernen · Esc: abbrechen · Shift: Einrasten aus · Alt + Ziehen:
+Punkt lösen · Entf: Punkt löschen). Collapsible, the collapsed state is
+remembered. Sizes in rem, capped width.
+
+### Data model
+
+New tables only (`CREATE TABLE IF NOT EXISTS`, no ALTER, no re-derive):
+
+```
+map_layers          (id, map_id, name, sort, erstellt_von,
+                     geloescht_at, created_at, updated_at)
+map_legend_entries  (id, layer_id, name, farbe, sort,
+                     geloescht_at, created_at, updated_at)
+map_shapes          (id, layer_id, art 'flaeche'|'linie', punkte_json,
+                     name NULL, legende_id NULL -> map_legend_entries
+                       ON DELETE SET NULL,
+                     owner_group_id NULL  -- NULL = GM; groups later
+                     fuer_alle_stufe NULL|'umriss'|'bekannt',
+                     erstellt_von, geloescht_at, created_at, updated_at)
+map_shape_reveals   (shape_id, group_id, stufe 'umriss'|'bekannt')
+                    -- cascades with shape and group
+```
+
+Deletes are soft. A hard map delete cascades down through layers; no assets
+are involved.
+
+### Phase 4 build plan
+
+One commit per step on `develop`.
+
+1. **Schema + shared rules**: types, `formStufe`, Umriss stripping, layer and
+   legend inclusion rules, lens rules, pole-of-inaccessibility helper; tests
+   (incl. that an unrevealed legend name is never sent).
+2. **API**: layers, legend entries, shapes (create/patch/soft delete), batch
+   save for linked edits, reveal levels; shapes in the map payload through
+   `fuerBetrachter`; live pings.
+3. **Client view**: render layers (fill, hatch, labels, hover), sidebar legend
+   with toggles and highlight, lens dimming.
+4. **Client drawing**: draw modes, close on start point, undo/cancel,
+   self-crossing warning, shortcut overlay.
+5. **Client editing**: selection, corner and midpoint handles, snapping to
+   corners and edges, linked drag, Alt detach, delete corner, shape panel,
+   legend editor.
+6. **Verification** in the browser (GM drawing neighbouring regions; players
+   of two groups with Verborgen/Umriss/Bekannt mixes and a shroud area; light
+   + dark; phone viewing) and changelog note.
 
 ## The base map
 
