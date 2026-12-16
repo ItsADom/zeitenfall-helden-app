@@ -5,6 +5,10 @@ source for the `TODO.md` user-feedback bullet "20+ perk picker". This file holds
 the **extracted and classified data**, not a build plan. Nothing here is
 implemented.
 
+**The perk content is being overhauled in `perk-content.md`.** The catalog
+below is the PDF's original content and now serves as inspiration only; pure
+TaW perks are dropped entirely. The rules section still applies.
+
 Status: **[sketch]**. The rules below are confirmed by the developer; the data
 still has open conflicts (see the last section) that block seeding a catalog,
 because the perk name is the natural key and several names disagree between the

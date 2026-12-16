@@ -1,0 +1,1240 @@
+# 20+ Perks — content overhaul
+
+Content draft for the 20+ perk trees. The rules and data model live in
+`perk-trees.md`; this file is only about **what the perks do**. The catalog in
+`perk-trees.md` (taken from `20er_Baume.pdf`) is **inspiration, not a base**:
+this is a full overhaul, no perk carries over automatically.
+
+Status: **[draft]**. Mut is the signed-off template for tone, strength and
+format. Written so far: Mut, Klugheit, Intuition, Charisma, Fingerfertigkeit,
+Gewandtheit, Konstitution, Körperkraft, bridges Dominanz, Magie, Handwerk,
+Fernkampf, Nahkampf. Every tree has a first draft; the neutral pool is still
+seeds only. All
+numbers are tuning placeholders.
+
+Perk texts are player-facing German: no em-dashes, no direct address (no
+du/ihr, no imperatives). Design notes stay English.
+
+---
+
+## Decisions (developer, 2026-12-16)
+
+1. **No pure TaW perks.** A flat TaW bonus decays: the check adds only
+   `ceil(TaW/5)`, so +20 TaW is +4 against attribute sums of 60 and more. At 20+
+   a check almost only fails through Erschwerungen and confirmed 20s.
+2. **Bridge perks need both attributes at 20+.** Themes that the player
+   brainstorm placed between two attributes (see the theme map) become perks
+   that require **both** attributes at 20 or more. Since at most two trees are
+   ever live, a bridge rewards exactly that combination.
+   *Open:* which tier column a bridge perk sits in and which tree's spent-points
+   count it raises. Working assumption: listed in both trees, tier gated by the
+   **lower** of the two attributes.
+3. **Points.** There is one pool of usable points. Only *spent* points are
+   tracked per tree (attribute or neutral). How neutral spending interacts with
+   rule 6 (column unlock by spent points) is unresolved and does not block
+   content.
+4. **Gaben are not handed out by tree perks.** A perk that grants or raises a
+   Gabe (Zwergennase, Gefahreninstinkt, Empathie, Tierempathie, …) is either
+   cut or moves to the neutral pool.
+5. **A ninth, neutral pool** exists alongside the eight attribute trees; perks
+   there are attribute-independent.
+
+## Theme map (player brainstorm)
+
+| Attribut | Eigene Themen | Brücken |
+|---|---|---|
+| MU | Psyche, Anführer, Beherrschung | Dominanz (CH) |
+| KL | Wissen, Sprache, Problemlösung | Magie (IN), Handwerk (FF) |
+| IN | Selbstwahrnehmung, Wahrnehmung, „Den Raum lesen“ | Magie (KL), Fernkampf (FF) |
+| CH | Soziales, Glaube, Ausstrahlung | Dominanz (MU) |
+| FF | Gaukeleien, Koordination, „Bamm, Messer im Rücken“, „Ich nehm das mal“ | Fernkampf (IN), Handwerk (KL) |
+| GE | Ausweichen, Beweglichkeit, Heimlichkeit, Geschwindigkeit | Nahkampf (KK) |
+| KO | Ausdauer (in jedem Sinne), Lebenskraft, Gesundheit, Stur, Widerstandsfähig | none |
+| KK | Haudrauf, Hebekraft, Durchschlagskraft | Nahkampf (GE) |
+
+KO is the only attribute without a bridge.
+
+## Wound rules (developer, for reference)
+
+Wounds are mostly GM-adjudicated. The only fixed rules:
+
+- Two small wounds equal one large wound.
+- Three large wounds normally mean death.
+- Lost limbs reduce a being's maximum LE.
+
+There is **no fixed check penalty per wound**. Perks must not assume one: a
+perk can scale a GM-imposed penalty (halve it, remove it) or work on the wound
+count itself (e.g. raise the large-wound threshold, a natural KO theme).
+
+## Karma (developer, for reference)
+
+Two values, both already on the sheet (`Meta.karma`, `Meta.karmaGuthaben` in
+`shared/src/types.ts`):
+
+- **Karma** is the cap: the karmic energy a character has earned. Gained
+  through good deeds in the sense of the hero's own deity (more rarely another
+  god's), reduced for acting against them. It almost only rises. Planned for
+  later: a link to the character's Priesterstufe.
+- **Karma-Guthaben** is the spendable resource. It regenerates weekly
+  (in-game) by a set amount, up to Karma. It pays for Liturgien and for asking
+  a göttliche Intervention.
+- **Liturgien** are still an open concept. **Göttliche Interventionen** are
+  always at the GM's discretion.
+- **Every character has Karma**, not only priests and believers.
+- **Regeneration** happens every Monday (in-game). The amount depends on the
+  Karma value: the more Karma, the smaller the weekly share, down to a minimum
+  of 50 % of max Karma. Exact amounts are not known to the developer.
+
+Rules for Karma perks (developer):
+
+- They address faith and believers in general, never a single deity, even in
+  a tree flavoured with specific gods.
+- Allowed levers: lower Karma costs, more regeneration, more Karma gained.
+- **Göttliche Interventionen stay untouched.** No perk changes their cost,
+  chance or number.
+- **Liturgien are not named** while the concept is open; a cost perk speaks of
+  „Karmakosten“ in general.
+
+## Ruf (developer, for reference)
+
+`Meta.ruf` already exists. Reputation brings its own effects, so perks must
+not duplicate „people know and invite the hero“:
+
+- from **500 Ruf** a first title, based on the hero's personality, with a
+  unique power,
+- from **1000 Ruf** a second title,
+- from **5000 Ruf** a third title.
+
+## Combat facts (developer, for reference)
+
+- **Repeated defences** in one round get harder.
+- **There is no outnumbering penalty.**
+- **Movement:** 1 Feld = 1 Schritt = 1 point of Geschwindigkeit.
+- **Passierschläge are not universal.** Only a being that has the matching
+  ability can make one.
+
+## Design guidelines
+
+**What a perk may do** (mechanics that keep their value as the character grows):
+
+- **Erschwernisse halbieren oder aufheben:** in general or from a named
+  source (see "Flat Erleichterungen are weak at 20+" below).
+- **Neuwurf:** limited re-rolls (per fight, day, week), never on a confirmed
+  Patzer (see hard rules).
+- **Schwellen:** move the confirmation threshold for a critical success or a
+  Patzer by **one** point (see the Patzer rule).
+- **QS / Qualität:** better results instead of a higher chance.
+- **Zeit, Kosten, Aktionen:** faster, cheaper, free actions.
+- **Zugang:** make something possible that was not possible before.
+- **Welt:** NSC attitude, reputation, contacts, prices, followers, morale of
+  opponents.
+- **Gruppe:** effects on allies. These scale with the group, not with the
+  character's own numbers.
+- **Basiswerte / Energien:** still allowed, in moderation. They stay relevant
+  longer than TaW because they are not divided by 5.
+
+**Stages are optional.** A perk has one to three stages, each costing one
+point. Use stages only where the effect has a natural progression; a perk that
+is complete as one effect stays single-stage.
+
+**Strength follows the tier, not the stage count.** A perk's power is set by
+the attribute progress its column demands: a single-stage 20+ perk is by
+definition weaker than a single-stage 28+ perk, which is weaker than a 32+ one.
+A single-stage perk is not measured against stage 1 of a staged perk; within
+one column, staged and single-stage perks sit in the same power band. Rough
+target: about a third of the Reguläre and Fortgeschrittene are
+single-stage; the 32+ and 34+ tiers are single-stage by default.
+
+**Flat Erleichterungen are weak at 20+** (developer). A check compares the
+total of all dice against the Probe-Zahl, so with an attribute at 20+ a flat
++2 or +4 barely moves anything; +4 is about what the old +20 TaW did. Use
+effects that scale with the situation instead:
+
+- **halve or remove Erschwernisse** (in general, or from a named source:
+  Furcht, Schmerz, Fremdheit, Dunkelheit …), since the GM's Erschwernis is
+  what actually makes a high-level check fail,
+- **re-rolls** (once per roll),
+- **result overrides** („gilt als knapp gelungen“; never on a confirmed Patzer),
+- **threshold shifts by one point**, QS, access, actions.
+
+Flat modifiers stay fine on combat **rolls** against opponents (attack,
+defence: a single d20 against a target around 15 to 20) and on NSC checks
+(confirmed by the developer). **Flat damage bonuses do not**: high-level
+characters deal 50 and more damage, so +6 vanishes. Damage perks scale
+proportionally (a quarter more, half again) or work on armour or the wound
+threshold instead.
+The narrow-pass margin (`NARROW_PASS_MARGIN`) counts as a flat modifier too and
+is no longer used.
+
+**Where there are stages, they should change quality, not only quantity.** „wohlwollend /
+großzügig / generös“ is better than „+1 / +2 / +3“. Where only a number
+grows, it must be a number that matters at 20+.
+
+**Mix per tree** (rough target for the 10 Reguläre): about a third combat, a
+third out of combat (social, exploration, crafting), at least two world or
+group effects, and at most two plain number perks.
+
+**Hard rules from review** (developer, after the IN draft):
+
+- **No weather effects.** Weather is rolled daily by a player; a perk can
+  neither predict nor influence it. Reducing a penalty the weather causes is
+  fine.
+- **No situational niches.** A perk that only fires in rare conditions (one
+  terrain, one kind of weather, which can stay calm for weeks, poisons and
+  especially diseases) is too specific.
+- **There is no surprise mechanic.** No perk may reference being surprised,
+  ambushed rounds or similar.
+- **Perks do not replace everyday checks.** Whatever a talent covers and scales
+  with its TaW (Fährtensuche, Wildnisleben, Orientierung, Menschenkenntnis …)
+  stays with the talent. A perk adds what no talent does.
+- **Perks do not counter roleplay.** No lie detection, no revealing what an NSC
+  thinks or wants. Social perks change the hero's own options, not the GM's
+  information.
+- **No „pro Szene“.** The term is too vague. Use concrete units: pro Kampf,
+  täglich, wöchentlich, pro Gespräch, bis zum Verlassen des Ortes.
+- **No immunity to Patzer (or to critical success).** At higher levels a
+  confirmed Patzer is often the only way a check can still fail at all, so it
+  is the GM's last lever. Allowed, symmetrically for Patzer and critical
+  success:
+  - a **one-time re-roll**, and
+  - moving the confirmation threshold by **one point** (Patzer confirms at 11
+    instead of 10; critical success at 9 instead of 10).
+
+  Never allowed: anything that makes a Patzer impossible, converts it into a
+  success, or stacks re-rolls on the same roll. Shown to players as one global
+  rule: „Ein Wurf lässt sich durch Perks höchstens einmal wiederholen, auch ein
+  Patzer. Der neue Wurf kann seinerseits wieder patzen.“ Re-roll perks
+  therefore need no clause of their own.
+- **Combat perks serve more than one fighting style.** A perk that only helps
+  melee (or only ranged) belongs in a bridge for that style, not in a tree.
+
+**Heldenkraft = one pick, two aspects:** one usable in combat, one outside
+combat (resolved earlier, see `perk-trees.md` §10).
+
+**Format per perk:** name, theme, type (`berechnet` / `anzeige` / `aktiv`),
+number of stages (`1 Stufe` / `2 Stufen` / `3 Stufen`), the effect as German
+player text, optional design note, and its automation code („Auto: …“, see the
+"Automation levels" appendix).
+
+---
+
+## Mut (Rondra / Praios)
+
+Identity: the one who stands firm and makes others stand firm. Rondra brings
+honourable combat and defiance, Praios brings truth, oath and order. Themes:
+Psyche, Anführer, Beherrschung.
+
+### 20+ Reguläre (10)
+
+**Standhaft** · Beherrschung · `anzeige` · 3 Stufen · Auto: `B−` `T`
+1. Furcht- und Schreckeffekte wirken nur halb so lange.
+2. Zusätzlich sind ihre Erschwernisse halbiert.
+3. Ein Furchteffekt kann den Helden nicht mehr zur Flucht oder Handlungsunfähigkeit zwingen; es bleiben nur Erschwernisse.
+
+**Schmerzgrenze** · Beherrschung · `anzeige` · 3 Stufen · Auto: `B−` `T`
+1. Erschwernisse, die durch Schmerz entstehen (Wunden, Folter, Gift, Verbrennung), sind halbiert.
+2. Zusätzlich kann Folter dem Helden nichts abringen, was er nicht preisgeben will.
+3. Erschwernisse durch Schmerz entfallen vollständig.
+
+> Wounds carry no fixed penalty in Zeitenfall (see "Wound rules" below), so
+> this perk works on whatever pain penalty the GM imposes, as a fraction.
+
+**Trotz** · Beherrschung · `anzeige` · 1 Stufe · Auto: `B+`
+Liegt die LE des Helden unter einem Viertel des Maximums, sind alle Erschwernisse auf seine Proben halbiert.
+
+**Fels in der Brandung** · Psyche · `anzeige` · 3 Stufen · Auto: `T`
+1. Der erste Psycheschaden eines Tages ist um ein Viertel verringert.
+2. Um die Hälfte verringert.
+3. Er entfällt vollständig.
+
+**Mit gutem Beispiel** · Anführer · `anzeige` · 3 Stufen · Auto: `B−` `E`
+Besteht der Held eine Mutprobe, gilt das auch für seine Verbündeten:
+1. Erschwernisse auf ihre Probe gegen dieselbe Gefahr sind halbiert.
+2. Sie entfallen.
+3. Die Probe gilt für alle Verbündeten in Sichtweite als bestanden.
+
+**Sammelruf** · Anführer · `aktiv`, 1x pro Kampf, kostet eine Aktion · 3 Stufen · Auto: `Z` `T`
+Verbündete in Hörweite regenerieren Psyche: 1W6 / 2W6 / 3W6. Auf Stufe 3 endet zusätzlich bei jedem von ihnen ein Furchteffekt.
+
+**Vorhut** · Rondra, Kampf · `anzeige` · 1 Stufe · Auto: `B+`
+In der ersten Kampfrunde handelt der Held immer zuerst.
+
+**Herausforderung** · Rondra, Kampf · `aktiv`, 1x pro Kampf · 3 Stufen · Auto: `Z` `B−`
+Der Held fordert einen Gegner offen heraus. Bis zum Ende des Kampfes gilt für diesen Gegner:
+1. Angriffe gegen andere Ziele als den Helden sind um 2 erschwert.
+2. Um 4 erschwert.
+3. Er muss den Helden angreifen, solange dieser steht. Gegner mit eigenem Willen dürfen sich mit einer Mutprobe einmal pro Runde widersetzen.
+
+> A taunt: protects weaker party members and gives a front-line role that is
+> not about damage.
+
+**Ehrenwort** · Praios, Welt · `anzeige` · 3 Stufen · Auto: `T`
+Ein ausdrücklich gegebenes Wort des Helden wird geglaubt:
+1. von Gleichgestellten und Bekannten,
+2. auch von Fremden und Misstrauischen,
+3. auch vor Obrigkeit und Gericht, wo es als Beweis zählt.
+
+Ein gebrochenes Ehrenwort hebt die Wirkung auf, bis die Spielleitung sie wieder zugesteht.
+
+**Ruf der Tapferkeit** · Welt · `anzeige` · 3 Stufen · Auto: `T`
+Wo der Held bekannt ist, eilt ihm sein Ruf voraus:
+1. Gesindel und Wegelagerer zögern; ein Angriff auf die Gruppe bleibt aus, wenn sie nicht klar überlegen sind.
+2. Gegner mit geringer Moral fliehen, sobald der erste von ihnen fällt.
+3. Solche Gegner suchen vor dem Kampf die Verhandlung oder legen die Waffen nieder.
+
+> GM-adjudicated morale. Adds an effect on the world rather than on the sheet.
+
+### 28+ Fortgeschrittene (5)
+
+**Eiserner Wille** · Beherrschung · `anzeige` · 3 Stufen · Auto: `N` `Z` `T`
+Gegen Beeinflussung (Beherrschungs- und Psychezauber, Einschüchterung, Verführung):
+1. Einmal täglich darf eine misslungene Probe dagegen wiederholt werden.
+2. Zweimal täglich.
+3. Jede solche Beeinflussung verlangt vom Urheber zwei gelungene Proben statt einer.
+
+**Todesverachtung** · Beherrschung, Kampf · `anzeige` · 3 Stufen · Auto: `T`
+Fällt die LE auf 0, bleibt der Held noch handlungsfähig: 1 / 3 / 5 Aktionen lang. Erst danach greifen Ohnmacht und Todesschwelle.
+
+**Feldherr** · Anführer · `aktiv`, 1x pro Runde, kostet eine Aktion · 3 Stufen · Auto: `Z` `B−`
+Der Held koordiniert: Erschwernisse auf die nächste Probe von
+1. einem Verbündeten,
+2. zwei Verbündeten,
+3. allen Verbündeten in Hörweite
+
+sind halbiert.
+
+**Bannerträger** · Anführer · `anzeige` · 2 Stufen · Auto: `T`
+Solange der Held ein sichtbares Zeichen trägt (Banner, Wappen, Götterzeichen), gilt für Verbündete in Sichtweite:
+1. Gruppenpsychemali sind halbiert.
+2. Sie entfallen.
+
+**Richtspruch** · Praios, Kampf · `anzeige` · 3 Stufen · Auto: `B−`
+Gegen einen Gegner, der nachweislich gelogen, einen Eid gebrochen oder ein Unrecht begangen hat, das der Held bezeugt hat:
+1. Der Schaden des Helden steigt um ein Viertel.
+2. Zusätzlich sinkt seine Magieresistenz gegen Zauber des Helden um 5.
+3. Der Schaden steigt um die Hälfte und die Magieresistenz sinkt um 10; das gilt auch gegen seine Gefolgsleute, die von dem Unrecht wussten.
+
+### 32+ Meisterliche (3, single stage)
+
+**Unbeugsam** · Beherrschung · `aktiv`, 1x täglich · 1 Stufe · Auto: `E` `Z`
+Eine misslungene Probe des Helden gilt als knapp gelungen. Ein bestätigter Patzer bleibt ein Patzer.
+
+**Der Eid** · Praios · `aktiv` · 1 Stufe · Auto: `T` `B−`
+Der Held schwört vor Zeugen eine konkrete Aufgabe. Bis sie erfüllt ist, kann seine Psyche nicht unter die Hälfte ihres Maximums fallen, und Erschwernisse auf alle Proben, die der Aufgabe direkt dienen, sind halbiert. Ein gebrochener Eid kostet sofort die Hälfte der maximalen Psyche. Es ist immer nur ein Eid zugleich möglich.
+
+> A narrative engine: the player proposes the oath, the GM approves it.
+
+**Löwenherz** · Anführer · `anzeige` · 1 Stufe · Auto: `T`
+Solange der Held steht und handlungsfähig ist, sind Verbündete in Hörweite gegen Furchteffekte immun.
+
+### 34+ Heldenhaft (1, hidden until reached)
+
+**Rondras Ruf** · Heldenkraft · `aktiv`, 1x wöchentlich · Auto: `Z` `T`
+- *Im Kampf:* Alle Verbündeten in Hörweite erhalten sofort eine zusätzliche Aktion, und alle Furcht- und Psycheeffekte auf ihnen enden.
+- *Außerhalb des Kampfes:* Eine Ansprache bewegt eine ganze Menge (Dorf, Truppe, Schiffsbesatzung) zu einer Tat, die sie fürchtet, solange sie nicht offensichtlich in den Tod führt.
+
+### 60 Halbgöttlich
+
+Written when it becomes relevant (see `perk-trees.md` §9). Direction:
+something that outlives the character (a legend that acts in the world on its
+own), not a bigger number.
+
+---
+
+## Klugheit (Hesinde / Tsa)
+
+Identity: the one who knows, plans and finds a way. Hesinde brings knowledge,
+writing and teaching, Tsa brings invention and the unexpected solution. Themes:
+Wissen, Sprache, Problemlösung. KL is naturally out-of-combat heavy; its combat
+share comes from analysis and planning, not from hitting harder.
+
+> Round 1 accepted (developer): ideas approved, some perks partly too strong.
+> Needs a balancing pass later. Likely candidates: *Das habe ich gelesen*,
+> *Kalkül*, *Hesindes Einsicht*, *Belesen* stage 3.
+
+### 20+ Reguläre (10)
+
+**Belesen** · Wissen · `anzeige` · 3 Stufen · Auto: `B−` `T`
+1. Erschwernisse auf Wissensproben sind halbiert.
+2. Sie entfallen.
+3. Zusätzlich liefert auch eine misslungene Wissensprobe eine Teilinformation, sofern sie kein Patzer war.
+
+**Gedächtnispalast** · Wissen · `anzeige` · 3 Stufen · Auto: `T`
+Einmal Gelesenes, Gehörtes oder Gesehenes kann der Held wortgetreu wiedergeben:
+1. für einen Tag,
+2. für eine Woche,
+3. dauerhaft.
+
+**Polyglott** · Sprache · `anzeige` · 3 Stufen · Auto: `T`
+1. Bei einem Text in einer unbekannten, aber mit einer beherrschten Sprache verwandten Sprache erschließt der Held die grobe Bedeutung.
+2. Nach einem Tag Zuhören ist eine einfache Verständigung in jeder Sprache möglich.
+3. Nach einer Stunde Zuhören.
+
+**Schriftgelehrter** · Sprache · `anzeige` · 1 Stufe · Auto: `T`
+Bei jedem Schriftstück erkennt der Held ungefähre Entstehungszeit, Herkunftsregion und Bildungsstand des Verfassers, und ob es sich um eine Fälschung handelt.
+
+**Schwachstelle** · Problemlösung, Kampf · `aktiv`, kostet eine Aktion · 3 Stufen · Auto: `B−` `T`
+Der Held analysiert einen Gegner, den er seit mindestens einer Runde beobachtet:
+1. Er erfährt eine Schwäche (verwundbare Stelle, Resistenz, Rüstungslücke).
+2. Zusätzlich sind seine Angriffe gegen diesen Gegner um 2 erleichtert.
+3. Die Erleichterung gilt auch für Verbündete, denen er die Schwäche mitteilt.
+
+**Taktiker** · Kampf · `anzeige` · 1 Stufe · Auto: `B−`
+Hatte die Gruppe vor einem Kampf Zeit, einen Plan des Helden zu hören, ist die Initiative aller, die ihm folgen, in der ersten Kampfrunde um 4 erhöht.
+
+**Vorausgedacht** · Kampf · `aktiv`, 1x pro Kampf · 1 Stufe · Auto: `Z` `T`
+Der Held darf eine bereits angesagte Aktion zurücknehmen und neu wählen, nachdem ein Gegner gehandelt hat.
+
+**Lehrmeister** · Hesinde, Gruppe · `anzeige` · 3 Stufen · Auto: `T`
+Wer eine Fähigkeit vom Helden lernt, gewinnt zusätzlichen Lernfortschritt:
+1. +10 %,
+2. +25 %,
+3. +50 %.
+
+> Hooks into the existing Lernfortschritt of abilities. A group perk: its value
+> grows with the people around the hero, not with his own numbers.
+
+**Archivar** · Hesinde, Welt · `anzeige` · 3 Stufen · Auto: `T`
+1. Öffentliche Archive und Bibliotheken stehen dem Helden offen, auch ohne Stand oder Bezahlung.
+2. Akademien und Tempelarchive gewähren Einsicht.
+3. Gelehrte suchen von sich aus den Austausch und teilen auch Wissen, das sie sonst zurückhalten.
+
+**Tsas Funke** · Tsa, Problemlösung · `aktiv`, 1x täglich · 1 Stufe · Auto: `Z` `T`
+Eine Probe darf mit einem anderen, ungewöhnlichen Talent abgelegt werden, wenn der Held einen plausiblen Lösungsweg beschreibt, den die Spielleitung anerkennt.
+
+> Creative access: rewards the player for thinking around a problem.
+
+### 28+ Fortgeschrittene (5)
+
+**Geistesblitz** · Wissen · `aktiv` · 3 Stufen · Auto: `N` `Z`
+1. Einmal täglich darf eine misslungene Wissensprobe wiederholt werden.
+2. Zweimal täglich.
+3. Zusätzlich sind Erschwernisse auf die wiederholte Probe halbiert.
+
+**Lagebild** · Kampf · `anzeige` · 2 Stufen · Auto: `T`
+1. Zu Beginn jeder Kampfrunde erfährt der Held die Absicht eines Gegners seiner Wahl (Ziel und Art der nächsten Aktion).
+2. Er darf sie ohne Aktionskosten an die Gruppe weitergeben.
+
+**Zunge der Völker** · Sprache · `anzeige` · 1 Stufe · Auto: `T`
+In jeder beherrschten Sprache spricht der Held einen frei gewählten Dialekt so, dass er für Einheimische als einer der ihren gilt.
+
+**Neuerer** · Tsa, Problemlösung · `anzeige` · 3 Stufen · Auto: `T`
+Bei der Entwicklung von etwas Neuem (Rezept, Konstruktion, Zauberformel):
+1. Die Entwicklungszeit sinkt um ein Viertel.
+2. Um die Hälfte.
+3. Zusätzlich gelingt der erste Versuch mit einer QS mehr.
+
+**Lehrbuch** · Hesinde, Welt · `anzeige` · 1 Stufe · Auto: `T`
+Der Held kann sein Wissen niederschreiben. Ein solches Werk wirkt für jeden Leser wie Unterricht beim Helden (einschließlich *Lehrmeister*) und kann verkauft, verschenkt oder einer Akademie überlassen werden.
+
+### 32+ Meisterliche (3, single stage)
+
+**Das habe ich gelesen** · Wissen · `aktiv`, 1x täglich · 1 Stufe · Auto: `Z` `T`
+Der Held kennt die Antwort auf eine Wissensfrage, sofern sie irgendwo in der Welt niedergeschrieben steht. Die Spielleitung liefert die Information ohne Probe.
+
+**Kalkül** · Kampf · `aktiv`, 1x pro Kampf · 1 Stufe · Auto: `Z` `B−`
+Der Held plant eine Kampfrunde für die Gruppe: Alle Verbündeten handeln in dieser Runde in der von ihm bestimmten Reihenfolge, und jeder von ihnen darf in dieser Runde eine misslungene Probe wiederholen.
+
+**Zweigleisig** · Problemlösung · `anzeige` · 1 Stufe · Auto: `T`
+Der Held kann pro Runde eine zusätzliche rein geistige Handlung ausführen (Analyse, Wissensprobe, kurzer Befehl, Berechnung), ohne dass eine andere Handlung dadurch erschwert wird.
+
+### 34+ Heldenhaft (1, hidden until reached)
+
+**Hesindes Einsicht** · Heldenkraft · `aktiv`, 1x wöchentlich · Auto: `Z` `T` `B−`
+- *Im Kampf:* Für eine Runde kennt der Held alle gegnerischen Aktionen im Voraus. Angriffe gegen ihn und gegen Verbündete, die er warnt, sind in dieser Runde um 4 erschwert.
+- *Außerhalb des Kampfes:* Eine Frage zu einem Rätsel, Geheimnis oder Problem beantwortet die Spielleitung wahrheitsgemäß und vollständig.
+
+### 60 Halbgöttlich
+
+Direction: knowledge that changes the world itself, e.g. a discovery that
+becomes established fact in the setting.
+
+---
+
+## Intuition (Firun)
+
+Identity: the one who notices first and trusts the gut. Firun brings the hunt,
+wilderness and winter. Themes: Selbstwahrnehmung, Wahrnehmung, „Den Raum
+lesen“. No perk grants a Gabe (Gefahreninstinkt, Magiegespür, Prophezeien,
+Empathie stay out, decision 4). Strength deliberately a notch below the KL
+draft.
+
+> Round 2 (after review): Spurenleser, Jagdgemeinschaft (replaced talents),
+> Wetterfühlig (weather is rolled), Witterung (no surprise mechanic), Lügen
+> riechen and Das Unausgesprochene (counter roleplay) and Blindkampf (melee
+> only) are gone. Nachtjäger moved to 32+ and got stronger.
+
+### 20+ Reguläre (10)
+
+**Den Raum lesen** · `anzeige` · 3 Stufen · Auto: `B−` `N`
+Hat der Held einen Ort mit mehreren Personen eine Weile beobachtet, gilt für seine eigenen Gesellschaftsproben dort bis zum Verlassen des Ortes:
+1. Erschwernisse auf die erste Probe sind halbiert.
+2. Erschwernisse auf alle Proben sind halbiert.
+3. Zusätzlich darf eine misslungene einmal wiederholt werden.
+
+> Changes the hero's own options instead of handing over information, so it
+> neither replaces Menschenkenntnis nor counters the GM's roleplay.
+
+**Bauchgefühl** · `aktiv`, 1x täglich · 1 Stufe · Auto: `Z` `T`
+Der Held fragt die Spielleitung, ob eine geplante Handlung eine gute Idee ist. Die Antwort lautet „gutes Gefühl“, „schlechtes Gefühl“ oder „unklar“.
+
+> From the PDF author's own note on *Vorhersehung* („Bauchgefühl“). Kept
+> vague on purpose so it never replaces play.
+
+**Körpergespür** · Selbstwahrnehmung · `anzeige` · 3 Stufen · Auto: `T`
+Der Held erkennt an sich selbst genau
+1. Art und Schwere seiner Verletzungen,
+2. zusätzlich Vergiftungen und Krankheiten samt ihrem Verlauf,
+3. zusätzlich jede Beeinflussung seines Geistes (Zauber, Wahn), auch wenn sie unbemerkt wirken soll.
+
+**Trugbilder durchschauen** · Wahrnehmung · `anzeige` · 2 Stufen · Auto: `N` `Z` `B−`
+1. Einmal täglich darf eine misslungene Probe gegen eine Illusion wiederholt werden.
+2. Zusätzlich sind Erschwernisse durch Illusionen für den Helden halbiert.
+
+**Augenmaß** · Wahrnehmung · `anzeige` · 1 Stufe · Auto: `T`
+Entfernungen, Höhen, Gewichte und Mengen schätzt der Held auf einen Blick genau ein.
+
+**Gegner lesen** · Kampf · `anzeige` · 2 Stufen · Auto: `B−`
+Gegen einen Gegner, mit dem der Held schon kämpft, sind seine Verteidigungen um 2 erleichtert:
+1. ab der dritten Kampfrunde,
+2. ab der zweiten Kampfrunde.
+
+**Instinktive Abwehr** · Kampf · `anzeige` · 1 Stufe · Auto: `B−`
+Erschwernisse auf Verteidigungen gegen Angriffe von hinten oder aus dem Verborgenen sind halbiert.
+
+> Works on whatever penalty the GM sets, like *Schmerzgrenze*.
+
+**Reflex** · Kampf · `aktiv`, 1x pro Kampf · 1 Stufe · Auto: `N` `Z`
+Eine misslungene Verteidigung darf wiederholt werden.
+
+**Warnruf** · Gruppe, Kampf · `aktiv`, ohne Aktion · 2 Stufen · Auto: `N` `Z`
+Ein Verbündeter in Hörweite darf eine misslungene Verteidigung wiederholen:
+1. 1x pro Kampf,
+2. 2x pro Kampf.
+
+**Leichter Schlaf** · Wahrnehmung · `anzeige` · 2 Stufen · Auto: `T`
+1. Nähert sich im Schlaf Gefahr in Hörweite, wacht der Held auf.
+2. Zusätzlich ist er sofort voll handlungsfähig und kann die Gruppe ohne eigene Aktion wecken.
+
+### 28+ Fortgeschrittene (5)
+
+**Vorahnung** · Kampf · `anzeige` · 1 Stufe · Auto: `B−`
+In der ersten Kampfrunde sind alle Angriffe gegen den Helden um 2 erschwert.
+
+**Zweiter Blick** · Wahrnehmung · `aktiv` · 3 Stufen · Auto: `N` `Z`
+1. Einmal täglich darf eine misslungene Wahrnehmungsprobe wiederholt werden.
+2. Zweimal täglich.
+3. Zusätzlich sind Erschwernisse auf die wiederholte Probe halbiert.
+
+**Sicherer Instinkt** · `anzeige` · 1 Stufe · Auto: `P`
+Bei Wahrnehmungs- und Kampfproben bestätigt sich eine einzelne 1 schon ab 9 statt ab 10 als kritischer Erfolg.
+
+> Uses the confirmation threshold from `dice.ts`.
+
+**In sich ruhen** · Selbstwahrnehmung · `aktiv` · 3 Stufen · Auto: `Z` `T`
+Der Held unterdrückt einen Zustand an sich selbst (Rausch, Übelkeit, Wahn, Erschöpfung) für eine Stunde:
+1. 1x wöchentlich,
+2. 1x täglich,
+3. 2x täglich.
+
+Der Zustand kehrt danach zurück; er wird nur aufgeschoben, nicht geheilt.
+
+**Ruhender Pol** · Wahrnehmung · `anzeige` · 2 Stufen · Auto: `B−`
+Erschwernisse auf Wahrnehmungsproben durch Ablenkung, Lärm und Kampfgetümmel sind
+1. halbiert,
+2. aufgehoben.
+
+> Replaces *Winterkind* (weather niche).
+
+### 32+ Meisterliche (3, single stage)
+
+**Nachtjäger** · Firun, Kampf · `anzeige` · 1 Stufe · Auto: `B−`
+Erschwernisse durch Dunkelheit entfallen für Wahrnehmung und Kampf vollständig, im Nah- wie im Fernkampf. Gegen unsichtbare Gegner, die der Held hören oder riechen kann, sind sie halbiert.
+
+**Spurlos** · Firun · `anzeige` · 1 Stufe · Auto: `T`
+Wählt der Held in der Wildnis den Weg, lässt sich die Gruppe nur noch mit magischen Mitteln verfolgen.
+
+**Zuvorkommen** · Kampf · `aktiv`, 1x pro Kampf · 1 Stufe · Auto: `Z` `T`
+Nachdem ein Gegner seine Aktion angesagt hat, darf der Held sofort vor ihm handeln.
+
+### 34+ Heldenhaft (1, hidden until reached)
+
+**Firuns Blick** · Heldenkraft · `aktiv`, 1x wöchentlich · Auto: `Z` `T`
+- *Im Kampf:* Eine Runde lang darf der Held jeden Angriff gegen sich abwehren, ohne dass weitere Abwehren dadurch erschwert werden.
+- *Außerhalb des Kampfes:* Der Held spürt Richtung und ungefähre Entfernung einer Person, eines Ortes oder eines Gegenstands, den er sucht und schon einmal gesehen hat.
+
+### 60 Halbgöttlich
+
+Direction: perception beyond the present, e.g. sensing what happened at a place
+or what is about to happen there.
+
+---
+
+## Charisma (Travia / Rahja)
+
+Identity: the one people gather around. Travia brings hearth, hospitality and
+loyalty, Rahja brings beauty, art and joy. Themes: Soziales, Glaube,
+Ausstrahlung. Social talents (Überreden, Betören, Etikette, Menschenkenntnis …)
+keep their own work; CH perks change the hero's options around them and never
+dictate what an NSC thinks. Empathie and Tierempathie stay out (decision 4).
+
+### 20+ Reguläre (10)
+
+**Gewinnende Art** · Soziales · `anzeige` · 2 Stufen · Auto: `B−`
+Erschwernisse auf Gesellschaftsproben durch Standesunterschied, fremde Kultur oder Sprachbarriere sind
+1. halbiert,
+2. aufgehoben.
+
+**Zweiter Anlauf** · Soziales · `aktiv` · 2 Stufen · Auto: `N` `Z`
+Schlägt der Held in einem Gespräch einen neuen Weg ein, darf er eine misslungene Gesellschaftsprobe wiederholen:
+1. 1x täglich,
+2. 1x pro Gespräch.
+
+**Frohnatur** · Rahja · `berechnet` · 3 Stufen · Auto: `W`
+Maximale Psyche +5 / +10 / +15.
+
+**Gastrecht** · Travia, Welt · `anzeige` · 3 Stufen · Auto: `T`
+Wo der Held um Obdach bittet, findet die Gruppe Aufnahme:
+1. in Gasthäusern, auch wenn sie eigentlich voll sind,
+2. auch bei einfachen Leuten für eine Nacht,
+3. auch auf Höfen und Burgen, unter dem Schutz des Gastrechts.
+
+**Herdfeuer** · Travia, Gruppe · `aktiv`, bei einer Rast · 3 Stufen · Auto: `T`
+Richtet der Held bei einer Rast ein gemeinsames Mahl oder Lagerfeuer aus, fällt die Regeneration aller Energien (LE, AU, AsE, Psyche) für alle Teilnehmer um ein Zehntel / ein Fünftel / ein Drittel höher aus.
+
+**Beistand** · Glaube, Gruppe · `aktiv`, ohne Aktion · 2 Stufen · Auto: `N` `Z`
+Ein Verbündeter in Hörweite darf eine misslungene Probe gegen Furcht, Verzweiflung oder Beeinflussung wiederholen:
+1. 1x täglich,
+2. 2x täglich.
+
+**Spott** · Ausstrahlung, Kampf · `aktiv`, 1x pro Kampf, kostet eine Aktion · 3 Stufen · Auto: `Z` `B−`
+Der Held reizt einen Gegner bis aufs Blut. Dessen nächste Verteidigung ist
+1. um 2 erschwert,
+2. um 4 erschwert,
+3. um 4 erschwert, und das gilt für alle Gegner, die ihn hören und verstehen.
+
+> Helps every fighting style in the group, since anyone can exploit the opening.
+
+**Schlachtgesang** · Rahja, Kampf · `aktiv`, 1x pro Kampf, kostet eine Aktion · 3 Stufen · Auto: `Z` `B−`
+Singt, spielt oder ruft der Held den Takt vor, sind Erschwernisse durch Furcht, Schmerz und Erschöpfung für alle Verbündeten in Hörweite halbiert:
+1. für drei Kampfrunden,
+2. für fünf Kampfrunden,
+3. bis zum Ende des Kampfes.
+
+**Parlamentär** · Soziales, Kampf · `anzeige` · 1 Stufe · Auto: `B−`
+Reden kostet den Helden im Kampf keine Aktion, und seine Gesellschaftsproben während eines Kampfes sind nicht durch das Kampfgeschehen erschwert.
+
+> Reworked: the first draft paused all opponents for a round, an area stun.
+
+**Fromm** · Glaube · `anzeige` · 3 Stufen · Auto: `T`
+Die wöchentliche Regeneration des Karma-Guthabens fällt um ein Zehntel / ein Fünftel / ein Drittel höher aus (höchstens bis zum Karma).
+
+### 28+ Fortgeschrittene (5)
+
+**Glanzvoller Auftritt** · Ausstrahlung · `anzeige` · 1 Stufe · Auto: `E`
+Misslingt die erste Gesellschaftsprobe des Helden an einem Ort, an dem er neu ist, gilt sie als knapp gelungen. Ein bestätigter Patzer bleibt ein Patzer.
+
+> Replaces *Bekannte Größe*, whose effects the Ruf titles already cover.
+
+**Rahjas Gunst** · Soziales · `anzeige` · 2 Stufen · Auto: `P`
+Bei Gesellschaftsproben
+1. bestätigt sich eine einzelne 1 schon ab 9 als kritischer Erfolg,
+2. zusätzlich bestätigt sich eine 20 erst ab 11 als Patzer.
+
+**Seelenhirte** · Glaube · `aktiv` · 3 Stufen · Auto: `Z` `T`
+Der Held schiebt einen Zustand bei einer anderen Person (Furcht, Verzweiflung, Wahn) für eine Stunde auf:
+1. 1x wöchentlich,
+2. 1x täglich,
+3. 2x täglich.
+
+Der Zustand kehrt danach zurück; er wird nur aufgeschoben, nicht geheilt.
+
+> Counterpart to *In sich ruhen* (IN), which works on the hero himself.
+
+**Demut** · Glaube · `anzeige` · 3 Stufen · Auto: `T`
+Alle Karmakosten des Helden sinken um ein Zehntel / ein Fünftel / ein Drittel.
+
+**Ehrenvoller Ausweg** · Soziales, Kampf · `aktiv`, 1x pro Kampf · 1 Stufe · Auto: `Z` `B−`
+Bietet der Held einem Gegner mit eigenem Willen die Aufgabe an, ist dessen Mutprobe, um weiterzukämpfen, um 4 erschwert.
+
+> Gives the GM a mechanical lever instead of dictating the outcome.
+
+### 32+ Meisterliche (3, single stage)
+
+**Unvergesslich** · Ausstrahlung, Welt · `anzeige` · 1 Stufe · Auto: `T`
+Wer dem Helden einmal begegnet ist, erinnert sich an ihn und an seine Worte. Bei einem Wiedersehen ist die Begegnung mindestens so freundlich wie der letzte Abschied, sofern seither nichts zwischen ihnen vorgefallen ist.
+
+**Fürsprecher** · Soziales, Gruppe · `aktiv`, 1x täglich · 1 Stufe · Auto: `Z` `T`
+Muss ein Verbündeter eine Gesellschaftsprobe ablegen, darf der Held für ihn einspringen und die Probe selbst ablegen, auch wenn er nicht angesprochen war.
+
+> Replaces *Bund*, which belongs to a future Travia Liturgie rather than a perk.
+
+**Seite an Seite** · Gruppe, Kampf · `aktiv`, 1x pro Kampf · 1 Stufe · Auto: `Z` `B−`
+Der Held und ein Verbündeter handeln in einer Runde gemeinsam. Erschwernisse auf ihre Proben dieser Runde entfallen, und jeder darf eine misslungene Probe wiederholen, gleich ob im Nah-, Fern- oder Zauberkampf.
+
+### 34+ Heldenhaft (1, hidden until reached)
+
+**Rahjas Glanz** · Heldenkraft · `aktiv`, 1x wöchentlich · Auto: `Z` `T`
+- *Im Kampf:* Für eine Runde greift kein Gegner mit eigenem Willen an, der den Helden sehen kann; sie sind von ihm gebannt.
+- *Außerhalb des Kampfes:* Zwei verfeindete Parteien setzen sich für einen Tag an einen Tisch und lassen die Waffen ruhen. Ob sie sich einigen, bleibt offen.
+
+### 60 Halbgöttlich
+
+Direction: something that forms around the hero and outlasts him, e.g. a
+community, an order or a cult in his name.
+
+---
+
+## Fingerfertigkeit (Phex)
+
+Identity: quick hands, in a fight and in someone else's pocket. Phex brings
+thieves, tricksters and traders. Themes: Gaukeleien, Koordination, „Bamm,
+Messer im Rücken“, „Ich nehm das mal“. The FF talents (Taschendiebstahl,
+Schlösserknacken, Falschspiel, Gaukeleien, Feinmechanik) keep their checks;
+the perks add speed, access and combat use around them.
+
+### 20+ Reguläre (10)
+
+**Hinterhältig** · „Messer im Rücken“, Kampf · `anzeige` · 3 Stufen · Auto: `B−`
+Angriffe gegen einen Gegner, der dem Helden den Rücken zukehrt oder ihn nicht bemerkt hat, im Nah- wie im Fernkampf:
+1. Der Schaden steigt um ein Viertel.
+2. Der Schaden steigt um die Hälfte.
+3. Der Schaden steigt um die Hälfte, und die Rüstung des Gegners zählt nur halb.
+
+**Lange Finger** · „Ich nehm das mal“, Kampf · `aktiv`, ersetzt einen Angriff · 3 Stufen · Auto: `T`
+Statt anzugreifen entwendet der Held einem Gegner in direktem Kontakt einen Gegenstand (der Gegner darf sich verteidigen):
+1. Lose Getragenes (Beutel, Schlüssel, Amulett),
+2. auch Befestigtes (Gürteltasche, Scheide samt Waffe, Trankgürtel),
+3. auch die Waffe aus der Hand.
+
+**Zuwurf** · Koordination, Gruppe · `anzeige` · 1 Stufe · Auto: `T`
+Einmal pro Runde wirft oder fängt der Held einen Gegenstand (Waffe, Trank, Seil) ohne Aktion, an einen Verbündeten oder von ihm in Wurfweite.
+
+**Schnelle Hände** · Koordination, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Einmal pro Runde kostet es keine Aktion, eine Waffe zu ziehen oder zu wechseln oder einen Gegenstand aus Gürtel oder Beutel zu nehmen.
+
+**Versteckte Taschen** · „Ich nehm das mal“ · `anzeige` · 3 Stufen · Auto: `T`
+Bei einer Durchsuchung bleiben am Körper des Helden 1 / 2 / 3 kleine Gegenstände (Münze, Dietrich, Phiole, Wurfmesser) unentdeckt, sofern ohne Magie gesucht wird.
+
+**Phexens Fingerzeig** · Phex · `anzeige` · 1 Stufe · Auto: `P`
+Bei Proben auf Taschendiebstahl, Schlösserknacken, Falschspiel, Gaukeleien und Feinmechanik bestätigt sich eine einzelne 1 schon ab 9 als kritischer Erfolg.
+
+**Dietrichkunst** · „Ich nehm das mal“ · `anzeige` · 3 Stufen · Auto: `T`
+1. Schlösser öffnet der Held in der halben Zeit.
+2. In einem Viertel der Zeit.
+3. Zusätzlich genügt ihm improvisiertes Werkzeug (Draht, Haarnadel) ohne Erschwernis.
+
+**Hehlerkontakte** · Phex, Welt · `anzeige` · 3 Stufen · Auto: `T`
+In jeder größeren Stadt findet der Held einen Hehler, der
+1. Diebesgut zu einem Viertel seines Werts abnimmt,
+2. zur Hälfte seines Werts,
+3. zusätzlich Verbotenes oder Seltenes auf Bestellung beschafft.
+
+**Fälscherhand** · Phex · `anzeige` · 3 Stufen · Auto: `T`
+Dem Helden genügt ein kurzer Blick auf ein Vorbild, um es später nachzuahmen. Die Nachbildung selbst verlangt weiterhin eine Probe. Möglich sind
+1. Handschriften,
+2. auch Siegel und Wappen,
+3. auch amtliche Dokumente samt Prüfzeichen.
+
+**Helfende Hand** · Koordination, Gruppe · `anzeige` · 2 Stufen · Auto: `B−`
+Hilft der Held einem Verbündeten bei einer Handwerks- oder Fingerfertigkeitsprobe, sind Erschwernisse auf dessen Probe
+1. halbiert,
+2. aufgehoben.
+
+### 28+ Fortgeschrittene (5)
+
+**Entwinden** · Kampf · `aktiv` · 2 Stufen · Auto: `Z` `T`
+Gelingt dem Helden die Verteidigung gegen einen Angriff mit einer Waffe, entwindet er dem Gegner die Waffe:
+1. 1x pro Kampf,
+2. 2x pro Kampf.
+
+**Meuchler** · „Messer im Rücken“, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Gegen einen Treffer des Helden, den der Gegner nicht bemerkt hat, ist dessen Wundschwelle halbiert.
+
+**Flinker Rückzug** · Koordination, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Löst sich der Held aus dem Nahkampf, kann auch ein Gegner, der Passierschläge beherrscht, keinen gegen ihn ausführen.
+
+> Situational: only matters against beings with the Passierschlag ability.
+
+**Notbehelf** · Koordination · `anzeige` · 2 Stufen · Auto: `B−`
+Erschwernisse durch schlechtes Werkzeug sind bei Handwerks- und Fingerfertigkeitsproben (ansatzweise brauchbares Werkzeug muss vorhanden sein)
+1. halbiert,
+2. aufgehoben.
+
+**Spielerglück** · Phex · `aktiv`, 1x pro Spiel · 1 Stufe · Auto: `N` `Z`
+Bei einem Glücksspiel darf der Held einen eigenen Wurf wiederholen.
+
+### 32+ Meisterliche (3, single stage)
+
+**Zweite Hand** · Koordination, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Der Held hat pro Runde eine zusätzliche Aktion, die nur zum Hantieren dient: einen Trank trinken, nachladen, einen Gegenstand nehmen, werfen oder übergeben.
+
+**Unauffindbar** · „Ich nehm das mal“ · `anzeige` · 1 Stufe · Auto: `T`
+Ein Gegenstand, den der Held versteckt hat, wird ohne magische Mittel nicht gefunden.
+
+**Schattengriff** · Phex · `aktiv`, 1x täglich · 1 Stufe · Auto: `Z` `T`
+Eine Handgreiflichkeit vor den Augen anderer (etwas einstecken, vertauschen, in einen Becher geben) bleibt unbemerkt, solange niemand gezielt auf den Helden achtet.
+
+### 34+ Heldenhaft (1, hidden until reached)
+
+**Phexens Schatten** · Heldenkraft · `aktiv`, 1x wöchentlich · Auto: `Z` `T`
+- *Im Kampf:* Für eine Runde erhält der Held zwei zusätzliche Aktionen. In der folgenden Runde hat er keine.
+- *Außerhalb des Kampfes:* Ein Gegenstand, den der Held sehen kann, gelangt unbemerkt in seinen Besitz. Er muss in eine Hand passen, darf von niemandem gehalten werden und weder gesichert (angekettet, verschlossen, bewacht) noch magisch oder geweiht sein.
+
+### 60 Halbgöttlich
+
+Direction: stealing what cannot be held, e.g. a name, a memory, or someone's
+luck.
+
+---
+
+## Gewandtheit (Efferd)
+
+Identity: never where the blow lands. Efferd brings water, wind and the
+restless motion of the sea. Themes: Ausweichen, Beweglichkeit, Heimlichkeit,
+Geschwindigkeit. The movement talents (Akrobatik, Klettern, Schleichen, Sich
+verstecken, Schwimmen, Körperbeherrschung) keep their checks; the perks remove
+specific Erschwernisse, add movement and turn dodging into a weapon.
+
+### 20+ Reguläre (10)
+
+**Ausweichserie** · Ausweichen, Kampf · `anzeige` · 2 Stufen · Auto: `B−`
+Erschwernisse für jedes weitere Ausweichen in derselben Runde sind
+1. halbiert,
+2. aufgehoben.
+
+**Blitzreflexe** · Geschwindigkeit, Kampf · `berechnet` · 3 Stufen · Auto: `W`
+Initiative +1 / +2 / +3.
+
+> Replaces *Schritt zur Seite*: dodging already moves a character, by a
+> distance that depends on several factors.
+
+**Abrollen** · Beweglichkeit · `anzeige` · 3 Stufen · Auto: `T`
+1. Fallschaden ist um ein Viertel verringert.
+2. Um die Hälfte verringert.
+3. Um drei Viertel verringert.
+
+**Schlangenmensch** · Beweglichkeit · `anzeige` · 2 Stufen · Auto: `T`
+Der Held zwängt sich durch Öffnungen, die
+1. kaum schulterbreit sind,
+2. nur so groß wie sein Kopf sind.
+
+**Leichtfüßig** · Geschwindigkeit · `anzeige` · 2 Stufen · Auto: `B−`
+Der Geschwindigkeitsverlust auf unwegsamem Gelände (Geröll, Morast, Unterholz, Schnee) ist
+1. halbiert,
+2. aufgehoben.
+
+**Sprinter** · Geschwindigkeit · `berechnet` · 2 Stufen · Auto: `W`
+Geschwindigkeit +1 / +2.
+
+**Fließende Bewegung** · Geschwindigkeit, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Der Held darf seine Bewegung in einer Runde vor und nach seiner Aktion aufteilen.
+
+**Lautlos** · Heimlichkeit · `anzeige` · 2 Stufen · Auto: `B−`
+Erschwernisse auf Schleichen und Sich verstecken durch die getragene Rüstung sind
+1. halbiert,
+2. aufgehoben.
+
+**Leichtes Gepäck** · Beweglichkeit · `anzeige` · 2 Stufen · Auto: `B−`
+Erschwernisse durch schwere Last auf Bewegung, Ausweichen und körperliche Proben sind
+1. halbiert,
+2. aufgehoben.
+
+Die Traglast selbst bleibt unverändert.
+
+> Replaces *Seebein*, which was too situational.
+
+**Seilschaft** · Beweglichkeit, Gruppe · `anzeige` · 2 Stufen · Auto: `B−`
+Verbündete, die einer Kletter- oder Kriechroute folgen, die der Held vorgegeben und gesichert hat, haben auf ihre Proben
+1. halbierte Erschwernisse,
+2. keine Erschwernisse.
+
+### 28+ Fortgeschrittene (5)
+
+**Gegenstoß** · Ausweichen, Kampf · `anzeige` · 2 Stufen · Auto: `B−`
+Nach einem gelungenen Ausweichen ist der nächste Angriff des Helden gegen diesen Gegner
+1. um 2 erleichtert,
+2. um 4 erleichtert.
+
+**Mitreißen** · Ausweichen, Gruppe, Kampf · `aktiv`, ohne Aktion · 2 Stufen · Auto: `Z` `T`
+Wird ein Verbündeter in direktem Kontakt angegriffen, darf der Held an seiner Stelle ausweichen und ihn mit sich aus der Gefahr reißen. Gelingt das Ausweichen, verfehlt der Angriff beide. Misslingt es, trifft der Angriff den Verbündeten wie vorgesehen; der Held bleibt unverletzt, das Ausweichen zählt aber als seine Verteidigung in dieser Runde (weitere Verteidigungen werden entsprechend schwerer).
+1. 1x pro Kampf,
+2. 2x pro Kampf.
+
+> Replaces *Unerreichbar*: there is no outnumbering penalty to reduce.
+
+**Spurt** · Geschwindigkeit · `aktiv`, 1x pro Kampf · 1 Stufe · Auto: `Z` `T`
+Der Held bewegt sich in einer Runde doppelt so weit, ohne dafür eine Aktion aufzuwenden.
+
+**Zweiter Schatten** · Heimlichkeit · `aktiv`, 1x täglich · 1 Stufe · Auto: `N` `Z`
+Eine misslungene Probe auf Schleichen oder Sich verstecken darf wiederholt werden.
+
+**Aus der Schusslinie** · Ausweichen, Kampf · `anzeige` · 2 Stufen · Auto: `T`
+Der Held darf auch Flächenangriffen ausweichen (Feueratem, Explosion, Flächenzauber). Gelingt das Ausweichen, erleidet er
+1. nur den halben Schaden,
+2. keinen Schaden.
+
+> Replaces *Sturmläufer*: weather can stay calm for weeks, so a weather perk
+> may never fire.
+
+### 32+ Meisterliche (3, single stage)
+
+**Ausweichkünstler** · Ausweichen, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Gelingt dem Helden ein Ausweichen mit kritischem Erfolg, trifft er diesen Gegner sofort und ohne Aktion: Der Gegenangriff braucht keine Probe und lässt sich nicht verteidigen.
+
+**Durch die Reihen** · Geschwindigkeit, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Der Held bewegt sich ohne Mehrkosten durch Felder, die Gegner besetzen, und auch Gegner, die Passierschläge beherrschen, können dabei keinen gegen ihn ausführen.
+
+**Schattenhaft** · Heimlichkeit, Kampf · `anzeige` · 1 Stufe · Auto: `B−`
+Bei schlechter Sicht (Dämmerung, Nebel, Rauch, Dunkelheit) sind alle Angriffe gegen den Helden um 4 erschwert.
+
+### 34+ Heldenhaft (1, hidden until reached)
+
+**Efferds Strömung** · Heldenkraft · `aktiv`, 1x wöchentlich · Auto: `Z` `T`
+- *Im Kampf:* Eine Runde lang verfehlen alle Fernangriffe den Helden und einen Verbündeten in direktem Kontakt, und Nahkampfangriffen darf der Held ohne jede Erschwernis beliebig oft ausweichen.
+- *Außerhalb des Kampfes:* Der Held überwindet ein Hindernis, das sonst unüberwindbar wäre: einen Abgrund bis zehn Schritt, eine glatte Steilwand oder einen reißenden Fluss.
+
+### 60 Halbgöttlich
+
+Direction: motion beyond the body, e.g. being in two places at once or moving
+between one heartbeat and the next.
+
+---
+
+## Konstitution (Peraine / Boron)
+
+Identity: the one who is still standing at the end. Peraine brings health and
+healing, Boron brings sleep and the threshold of death. Themes: Ausdauer (in
+jedem Sinne), Lebenskraft, Gesundheit, Stur, Widerstandsfähig. KO has no
+bridge. Values that grow with the character (LE, Wundschwelle, damage) scale
+proportionally, per the damage rule.
+
+### 20+ Reguläre (10)
+
+**Zäh** · Lebenskraft · `berechnet` · 3 Stufen · Auto: `W`
+Die maximale LE steigt um ein Zehntel / ein Fünftel / ein Viertel.
+
+**Dickes Fell** · Widerstandsfähig, Kampf · `berechnet` · 2 Stufen · Auto: `W`
+Die Wundschwelle steigt um ein Viertel / die Hälfte.
+
+**Langer Atem** · Ausdauer · `anzeige` · 3 Stufen · Auto: `T`
+Die AU-Kosten aller Handlungen sinken um ein Zehntel / ein Fünftel / ein Viertel.
+
+**Zweite Luft** · Ausdauer, Kampf · `aktiv`, 1x pro Kampf, ohne Aktion · 1 Stufe · Auto: `Z` `T`
+Der Held regeneriert sofort ein Viertel seiner maximalen AU.
+
+**Nicht kleinzukriegen** · Stur, Kampf · `aktiv`, ohne Aktion · 2 Stufen · Auto: `Z` `T`
+Verursacht ein Treffer eine große Wunde, darf der Held sie zu einer kleinen herabstufen:
+1. 1x pro Kampf,
+2. 2x pro Kampf.
+
+> Works with the fixed wound rule (two small = one large, three large are
+> normally death).
+
+**Standfest** · Stur, Kampf · `anzeige` · 2 Stufen · Auto: `B−`
+Versuche, den Helden umzustoßen, zu verschieben oder zu Fall zu bringen, sind
+1. um 2 erschwert,
+2. um 4 erschwert.
+
+**Abschütteln** · Gesundheit · `anzeige` · 3 Stufen · Auto: `T` `B−`
+Körperliche Zustände (Benommenheit, Übelkeit, Blutung, Betäubung)
+1. halten nur halb so lange an,
+2. nur ein Viertel so lange,
+3. zusätzlich sind ihre Erschwernisse halbiert.
+
+> Replaces *Robuste Gesundheit*: poisons and diseases are rare at this table.
+
+**Peraines Segen** · Peraine, Lebenskraft · `anzeige` · 3 Stufen · Auto: `T`
+1. Die natürliche Regeneration von LE fällt um ein Viertel höher aus.
+2. Zusätzlich heilen kleine Wunden in der halben Zeit.
+3. Zusätzlich heilen auch große Wunden in der halben Zeit.
+
+**Borons Schlaf** · Boron · `anzeige` · 1 Stufe · Auto: `T`
+Dem Helden genügt die Hälfte der üblichen Schlafzeit, um ausgeruht zu sein.
+
+**Marschtakt** · Ausdauer, Gruppe · `anzeige` · 1 Stufe · Auto: `B−`
+Marschiert die Gruppe im Tempo des Helden, sind Erschwernisse durch Erschöpfung für alle halbiert.
+
+### 28+ Fortgeschrittene (5)
+
+**Kraftreserve** · Ausdauer · `anzeige` · 1 Stufe · Auto: `T`
+Ist die AU des Helden erschöpft, darf er stattdessen LE aufwenden, um weiterzumachen, Punkt für Punkt.
+
+> Replaces *Gegengift im Blut* (poison niche).
+
+**Panzerhaut** · Widerstandsfähig, Kampf · `anzeige` · 2 Stufen · Auto: `T`
+Schaden aus jeder Quelle ist um ein Zehntel / ein Fünftel verringert.
+
+**Nachatmen** · Lebenskraft · `anzeige` · 2 Stufen · Auto: `T`
+Am Ende jedes Kampfes regeneriert der Held sofort ein Zehntel / ein Fünftel seiner maximalen LE.
+
+**Borons Schwelle** · Boron · `berechnet` · 2 Stufen · Auto: `W`
+Die Todesschwelle steigt um ein Viertel / die Hälfte.
+
+**Durchhalten** · Ausdauer · `anzeige` · 1 Stufe · Auto: `T`
+Lang anhaltende Tätigkeiten (Wache, schwere Arbeit, Reise, Ritual) ermüden den Helden erst nach doppelter Zeit.
+
+### 32+ Meisterliche (3, single stage)
+
+**Unverwüstlich** · Lebenskraft · `anzeige` · 1 Stufe · Auto: `T`
+Für den Helden ist erst die vierte große Wunde tödlich.
+
+**Unverrückbar** · Stur, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Gegen seinen Willen lässt sich der Held weder bewegen noch zu Fall bringen, außer durch Magie oder durch Wesen, die deutlich größer und stärker sind als er.
+
+**Lebensquell** · Peraine, Gruppe · `aktiv`, 1x täglich · 1 Stufe · Auto: `Z` `T`
+Durch Berührung überträgt der Held eigene LE auf einen anderen, bis zu einem Viertel seiner maximalen LE.
+
+### 34+ Heldenhaft (1, hidden until reached)
+
+**Wandelnde Festung** · Heldenkraft · `aktiv`, 1x wöchentlich · Auto: `Z` `T`
+- *Im Kampf:* Für drei Runden erleidet der Held nur den halben Schaden aus allen Quellen, und keine Wunde macht ihn handlungsunfähig. Danach ist er erschöpft.
+- *Außerhalb des Kampfes:* Eine Gefahr, die sonst sicher tödlich wäre (Gift, Seuche, Ertrinken, Verschüttung), lässt den Helden mit 1 LE am Leben.
+
+### 60 Halbgöttlich
+
+Direction: life that refuses to end, e.g. returning once from Boron's realm.
+
+---
+
+## Körperkraft (Ingerimm)
+
+Identity: raw force that breaks what stands in the way. Ingerimm brings the
+forge, the hammer and honest work. Themes: Haudrauf, Hebekraft,
+Durchschlagskraft. Damage and carrying values scale proportionally. Combat
+perks apply to melee and thrown weapons alike; what only serves melee sits in
+the Nahkampf bridge.
+
+### 20+ Reguläre (10)
+
+**Wucht** · Durchschlagskraft, Kampf · `anzeige` · 3 Stufen · Auto: `T`
+Der Schaden des Helden im Nahkampf und mit Wurfwaffen steigt um ein Zehntel / ein Fünftel / ein Viertel.
+
+**Panzerbrecher** · Durchschlagskraft, Kampf · `anzeige` · 2 Stufen · Auto: `T`
+Die Rüstung eines Gegners zählt gegen die Treffer des Helden um ein Viertel / die Hälfte weniger.
+
+**Wegstoßen** · Haudrauf, Kampf · `anzeige` · 3 Stufen · Auto: `T`
+Ein Treffer des Helden stößt den Gegner zusätzlich zurück, sofern er nicht deutlich größer ist: 1 / 2 / 3 Felder.
+
+**Bollwerk** · Haudrauf, Kampf · `anzeige` · 2 Stufen · Auto: `B−`
+Erschwernisse für jedes weitere Blocken in derselben Runde sind
+1. halbiert,
+2. aufgehoben.
+
+> Counterpart to *Ausweichserie* (GE) for blocking.
+
+**Eiserner Griff** · Haudrauf, Kampf · `anzeige` · 2 Stufen · Auto: `B−`
+Versuche, den Helden zu entwaffnen, sind
+1. um 2 erschwert,
+2. um 4 erschwert.
+
+> Only against an opponent's disarm attempt; it does not soften a Patzer.
+
+**Packesel** · Hebekraft · `berechnet` · 3 Stufen · Auto: `W`
+Die Traglast steigt um ein Viertel / die Hälfte / das Doppelte.
+
+**Kraftakt** · Hebekraft · `aktiv`, 1x täglich · 1 Stufe · Auto: `Z` `T`
+Für einen Augenblick hebt, stemmt oder zieht der Held das Doppelte dessen, was er sonst könnte: ein Fallgitter halten, einen Karren anheben, einen Balken aufstemmen.
+
+**Träger** · Hebekraft, Gruppe · `anzeige` · 1 Stufe · Auto: `T`
+Der Held trägt einen Verletzten oder Bewusstlosen, ohne langsamer zu werden.
+
+**Rammbock** · Durchschlagskraft · `anzeige` · 2 Stufen · Auto: `B−`
+Erschwernisse beim Aufbrechen und Zerschlagen von Türen, Truhen, Gittern und Hindernissen sind
+1. halbiert,
+2. aufgehoben.
+
+**Schmiedehand** · Ingerimm · `anzeige` · 1 Stufe · Auto: `T`
+Werkstücke aus Handwerken, die vor allem Kraft verlangen (Schmieden, Steinmetz, Bergbau, Zimmermann), gelingen dem Helden mit einer QS mehr.
+
+### 28+ Fortgeschrittene (5)
+
+**Durchschlagen** · Durchschlagskraft, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Fällt ein Gegner durch einen Treffer des Helden, trifft der überschüssige Schaden einen zweiten Gegner in direktem Kontakt zum ersten.
+
+**Schildbrecher** · Durchschlagskraft, Kampf · `anzeige` · 2 Stufen · Auto: `B−`
+Blockt ein Gegner einen Angriff des Helden, ist sein Blocken
+1. um 2 erschwert,
+2. um 4 erschwert.
+
+**Zerschmettern** · Haudrauf, Kampf · `aktiv`, ersetzt einen Angriff · 2 Stufen · Auto: `T`
+Der Held zielt auf Schild oder Waffe des Gegners. Ein Treffer beschädigt sie schwer:
+1. gewöhnliche Ausrüstung,
+2. auch Meisterstücke. Magische und geweihte Gegenstände bleiben verschont.
+
+**Wurfgeschoss** · Hebekraft, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Der Held kann schwere Gegenstände (Steine, Fässer, Bänke, kleine Gegner) als Wurfwaffe einsetzen. Der Schaden richtet sich nach dem Gewicht.
+
+**Erschütterung** · Haudrauf, Kampf · `aktiv`, 1x pro Kampf, kostet eine Aktion · 1 Stufe · Auto: `Z` `T`
+Der Held schlägt mit voller Kraft auf den Boden. Alle in direktem Kontakt, Freund wie Feind, müssen eine Probe bestehen, sonst gehen sie zu Boden.
+
+### 32+ Meisterliche (3, single stage)
+
+**Niederschmettern** · Haudrauf, Kampf · `anzeige` · 1 Stufe · Auto: `T`
+Ein kritischer Treffer des Helden schickt einen Gegner, der nicht deutlich größer ist, für einige Runden in die Bewusstlosigkeit. Die Dauer bestimmt ein Wurf.
+
+**Mauerbrecher** · Durchschlagskraft · `anzeige` · 1 Stufe · Auto: `T`
+Der Held durchbricht Holzwände, verschlossene Türen und leichtes Mauerwerk mit einem einzigen Schlag.
+
+**Kampfrausch** · Haudrauf, Kampf · `aktiv`, 1x pro Kampf · 1 Stufe · Auto: `Z` `B−`
+Für drei Runden steigt der Schaden des Helden um die Hälfte, und seine Verteidigungen sind um 2 erschwert.
+
+### 34+ Heldenhaft (1, hidden until reached)
+
+**Ingerimms Hammer** · Heldenkraft · `aktiv`, 1x wöchentlich · Auto: `Z` `T`
+- *Im Kampf:* Für fünf Aktionen verursacht der Held doppelten Schaden. Danach ist er erschöpft.
+- *Außerhalb des Kampfes:* Ein Kraftakt jenseits menschlicher Grenzen: ein Burgtor aus den Angeln reißen, einen Felsen von Verschütteten heben, ein Schiff ins Wasser schieben.
+
+### 60 Halbgöttlich
+
+Direction: strength that reshapes the land, e.g. moving a river or raising a
+pass.
+
+---
+
+## Bridge: Dominanz (MU 20+ und CH 20+)
+
+Identity: the will that others bend to. MU supplies the will, CH the presence.
+
+**Ein Blick genügt** · `aktiv`, 1x pro Kampf · 3 Stufen · Auto: `Z` `T`
+Der Held fixiert einen Gegner. Dieser muss eine Mutprobe bestehen, sonst verliert er seine nächste Aktion. Betroffen sind
+1. einfache Gegner,
+2. auch erfahrene Kämpfer,
+3. auch Anführer und Gegner mit eigenem Willen von Rang.
+
+**Befehlston** · `aktiv` · 3 Stufen · Auto: `Z` `T`
+Ein kurzer Befehl (wenige Worte, keine Selbstgefährdung) wird von Wachen, Dienern, Soldaten oder anderen Befehlsempfängern befolgt, bevor sie nachdenken:
+1. 1x täglich,
+2. 2x täglich,
+3. auch von Befehlsempfängern einer fremden oder feindlichen Seite.
+
+**Hackordnung** · Welt · `anzeige` · 1 Stufe · Auto: `T`
+In einer neuen Gruppe von NSC (Taverne, Lager, Hof) wird schnell klar, wer das Sagen hat: Niemand sucht von sich aus Streit mit dem Helden, und er wird als Sprecher seiner Gruppe behandelt, auch wenn ein anderer formal höher steht.
+
+## Bridge: Magie (IN 20+ und KL 20+)
+
+Identity: magic understood, not just wielded. IN supplies the feel for it, KL
+the structure. No perk here grants a Gabe (decision 4).
+
+**Strukturblick** · `anzeige` · 3 Stufen · Auto: `T`
+Wird in Sichtweite ein Zauber gewirkt, erkennt der Held
+1. dass gezaubert wird, und von wem,
+2. zusätzlich die Art des Zaubers (Schaden, Beherrschung, Schutz, Verwandlung …),
+3. zusätzlich den Zauber selbst und seine ungefähre Stärke.
+
+**Improvisation** · `aktiv`, 1x täglich · 1 Stufe · Auto: `Z` `T`
+Der Held wandelt einen beherrschten Zauber spontan ab (Reichweite, Zielzahl oder Dauer), ohne die Variante eigens gelernt zu haben. Die Spielleitung legt Kosten und Erschwernis der Variante fest.
+
+**Haushalten** · `anzeige` · 1 Stufe · Auto: `Z` `T`
+Der erste Zauber jedes Tages kostet nur die Hälfte der AsP.
+
+## Bridge: Handwerk (KL 20+ und FF 20+)
+
+Identity: the hand that does what the head has worked out.
+
+**Werkplan** · `anzeige` · 1 Stufe · Auto: `T`
+Nimmt sich der Held vor einer Handwerksprobe mindestens eine Stunde für die Planung, gelingt das Werkstück mit einer QS mehr.
+
+**Feldreparatur** · `anzeige` · 3 Stufen · Auto: `T`
+Beschädigte Ausrüstung kann der Held unterwegs ohne Werkstatt instand setzen:
+1. behelfsmäßig, bis zur nächsten Werkstatt,
+2. vollwertig,
+3. sogar mit einer kleinen Verbesserung nach Wahl.
+
+**Zerlegen** · `anzeige` · 3 Stufen · Auto: `T`
+Nimmt der Held einen Gegenstand auseinander, kennt er danach dessen Bauweise und kann ihn nachbauen:
+1. einfache Gegenstände,
+2. auch Meisterstücke,
+3. auch fremdartige und magische Gegenstände (deren Verzauberung bleibt dabei außen vor).
+
+## Bridge: Fernkampf (IN 20+ und FF 20+)
+
+Identity: IN sees the shot, FF makes it.
+
+**Weitschuss** · `anzeige` · 2 Stufen · Auto: `B−`
+Erschwernisse durch Entfernung beim Fernkampf sind
+1. halbiert,
+2. aufgehoben.
+
+> Replaces *Windleser* (weather niche).
+
+**Ruhige Hand** · `aktiv` · 1 Stufe · Auto: `B−`
+Verwendet der Held eine Aktion auf das Zielen, ist sein nächster Fernkampfangriff um 4 erleichtert.
+
+**Ins Getümmel** · `anzeige` · 1 Stufe · Auto: `T`
+Schießt oder wirft der Held in einen Nahkampf, läuft er nicht Gefahr, einen Verbündeten zu treffen.
+
+## Bridge: Nahkampf (GE 20+ und KK 20+)
+
+Identity: GE guides the blade, KK drives it. The only place for perks that
+serve melee alone.
+
+**Zweihänder in einer Hand** · `anzeige` · 2 Stufen · Auto: `B−`
+Erschwernisse, wenn der Held eine Zweihandwaffe einhändig führt, sind
+1. halbiert,
+2. aufgehoben.
+
+**Wirbel** · `aktiv`, 1x pro Kampf · 1 Stufe · Auto: `Z` `T`
+Ein Angriff trifft alle Gegner in direktem Kontakt. Gegen jeden wird einzeln gewürfelt, und jeder darf sich verteidigen.
+
+**Klammern** · `anzeige` · 1 Stufe · Auto: `T`
+Ein Gegner in direktem Kontakt mit dem Helden kann sich nur mit einer gelungenen Probe von ihm lösen.
+
+---
+
+## Neutral pool — seeds
+
+Not yet tiered or costed. Candidates that fit no single attribute:
+
+- **Gefolgsmann:** a loyal NSC follower. Stages: a helper, then a capable
+  companion, then a follower with his own sheet (ties into the companion model,
+  `companions.md`).
+- **Glückspilz:** one re-roll per week / per day / per scene, for any check.
+- **Kontaktnetz:** in every larger city there is someone who owes the hero a
+  favour. Stages widen it from home region to known world.
+- **Unterschlupf:** a safe place of the hero's own: a room, then a house, then
+  a base with staff.
+- **Gottgefällig:** more Karma gained for good deeds in the sense of a deity
+  (raises the cap faster). Fits the neutral pool because every character has
+  Karma.
+- **Weltenbummler:** travel takes less time and provisions.
+- **Gaben:** the cut Gaben-granting perks could live here if wanted (decision 4).
+
+---
+
+## Automation levels
+
+How far the app could carry each perk, measured against what exists today. A
+perk can combine several codes. This is an assessment for planning, not a
+build plan.
+
+### What exists today (verified in code)
+
+- **Bonus plumbing** for permanent values: the item-bonus kinds `attr`,
+  `baseValue`, `resource`, `psyche`, `traglast`, `talent` (TaW or a direct
+  Erschwernis/Erleichterung on one talent's check), see `shared/src/items.ts`.
+- **Roll resolution** in `shared/src/dice.ts`: sum against Probe-Zahl, one
+  situational `modifier` per roll (entered by GM or player), narrow-pass
+  margin 4, confirmation threshold 10 for Patzer and critical success. The
+  result (Erfolg, knapp, Misserfolg, Patzer, kritisch) is computed and shown
+  automatically in the feed.
+- **Combat board** with rounds and initiative order (`server/src/board.ts`).
+- **Charges** on items (Ladungen), a precedent for limited uses.
+- **Not there:** re-rolls, overriding a computed result, perk-bound use
+  counters, in-game time (the app does not know when an in-game day passes).
+
+### Levels
+
+| Code | Level | Meaning | Today |
+|---|---|---|---|
+| `W` | Bogenwert | Permanent number via the existing bonus plumbing | automatic |
+| `P` | Probenregel | Permanent change to how a group of checks resolves (narrow margin, threshold ±1, fixed modifier on a talent group) | needs the perk as input to `dice.ts`; result stays automatic |
+| `B+` | Bedingung, App kennt sie | Modifier under a condition the app can see (LE share, combat round on the board) | automatable as an auto-applied or suggested modifier |
+| `B−` | Bedingung, App kennt sie nicht | Modifier under a condition only the table knows (target lied, place observed, darkness, GM-set penalty halved) | manual through the existing `modifier` field |
+| `N` | Neuwurf | Re-roll a resolved roll, at most once per roll | new feature: re-roll action on a feed entry |
+| `E` | Ergebnis überschreiben | Perk changes a computed result („gilt als gelungen“) | new feature: a visible override on the feed entry; without it the feed contradicts the table |
+| `Z` | Zähler | Limited uses (pro Kampf, täglich, wöchentlich) | new feature. *Pro Kampf* could reset with the board's combat; *täglich*/*wöchentlich* follow in-game time, so the reset stays manual |
+| `T` | Nur Text | GM adjudication or narrative; the app only shows the text | display only |
+
+The code of each perk stands in its header line („Auto: …“). How these
+mechanics get built is decided once all perks are written.
