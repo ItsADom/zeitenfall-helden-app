@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import type { Ability, Attributes } from '@shared/abilities';
-import { abilityGrade, abilityGradeLabel, groupAbilities } from '@shared/abilities';
+import { ABILITY_FORTSCHRITT_MAX, abilityGrade, abilityGradeLabel, groupAbilities } from '@shared/abilities';
 import type { StatBoni } from '@shared/items';
 import { elementKostenBoni, elementKostenBonusKey, elementProbeBonus, elementProbeBonusKey } from '@shared/items';
 import { probeExprHasWeaponTerm, probeExprZahl, signaturErleichterung } from '@shared/rules';
@@ -474,7 +474,7 @@ function AbilityRow({
       </td>
       <td className="num">
         <AlwaysEditable>
-          <NumInput value={a.fortschritt} min={0} stepper onChange={onFort} />
+          <NumInput value={a.fortschritt} min={0} max={ABILITY_FORTSCHRITT_MAX} stepper onChange={onFort} />
         </AlwaysEditable>
       </td>
       <td className="abil-effekt">

@@ -51,6 +51,9 @@ export interface Ability {
 // fließt in keine Formel ein (siehe Ability.derivedFrom).
 export const ABILITY_GRADE_MAX = 3;
 
+// Lernfortschritt is a percentage toward the next level: 0..100.
+export const ABILITY_FORTSCHRITT_MAX = 100;
+
 export const ABILITY_GRADE_LABELS: Record<number, string> = {
   1: 'Basis',
   2: 'Aufgewertet',

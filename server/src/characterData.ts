@@ -1,4 +1,5 @@
 import {
+  ABILITY_FORTSCHRITT_MAX,
   ABILITY_GRADE_MAX,
   ABILITY_PATCH_KEYS,
   ATTR_CODES,
@@ -2551,7 +2552,7 @@ function normalizeAbilityList(arr: readonly unknown[], preferredSignatur = ''): 
       kosten: String(o.kosten ?? '').slice(0, MAX_ABILITY_TEXT),
       probe: String(o.probe ?? '').slice(0, MAX_ABILITY_TEXT),
       effekt: String(o.effekt ?? '').slice(0, MAX_ABILITY_TEXT),
-      fortschritt: clampMin(o.fortschritt),
+      fortschritt: Math.min(ABILITY_FORTSCHRITT_MAX, clampMin(o.fortschritt)),
       notiz: String(o.notiz ?? '').slice(0, MAX_ABILITY_TEXT),
       favorit: o.favorit ? 1 : 0,
       derivedFrom: rawDerived && chainValid(uid) ? rawDerived : '',
@@ -2879,7 +2880,8 @@ export function seedAbilitiesFromZauber(charId: number): AbilitySeedResult {
           const val = v == null ? '' : String(v).trim();
           const field = fieldOfKey.get(k);
           if (field) {
-            if (field === 'stufe' || field === 'komplexitaet' || field === 'fortschritt') a[field] = numText(v);
+            if (field === 'fortschritt') a[field] = Math.min(ABILITY_FORTSCHRITT_MAX, numText(v));
+            else if (field === 'stufe' || field === 'komplexitaet') a[field] = numText(v);
             else a[field] = val;
           } else if (k === 'notiz') {
             if (val) extras.unshift(val); // vorhandene Notiz zuerst
