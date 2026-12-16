@@ -548,6 +548,139 @@ weltkarteApi.delete('/orte/:id/aufdeckung/:gruppeId', requireAuth, requireGm, (r
   res.json(ortAntwort(mapId, ort.id, b));
 });
 
+// ── Adopting group content (phase 3, round 2) ───────────────────────────────
+//
+// The GM makes something a group created part of the GM's content, so it can
+// be shared without copies. The rule all three keep: at the moment of the
+// operation no group gains sight of anything it couldn't see before.
+
+/**
+ * GM entries that hung on a group place were, in practice, visible to that
+ * group at most (nobody else sees a group place). Before they leave that
+ * shelter (merge) or the place opens up (convert), narrow their stored
+ * visibility to exactly that: the group if it saw them, else nobody. Covers
+ * soft-deleted entries too, so nothing wakes up wider later.
+ */
+function engeGmEintraegeEin(ortId: number, gruppeId: number): void {
+  const gm = db
+    .prepare('SELECT id, fuer_alle FROM map_entries WHERE place_id = ? AND owner_group_id IS NULL')
+    .all(ortId) as { id: number; fuer_alle: number }[];
+  const hatGruppe = db.prepare('SELECT 1 FROM map_entry_groups WHERE entry_id = ? AND group_id = ?');
+  const loesche = db.prepare('DELETE FROM map_entry_groups WHERE entry_id = ?');
+  const fuege = db.prepare('INSERT INTO map_entry_groups (entry_id, group_id) VALUES (?, ?)');
+  const setze = db.prepare('UPDATE map_entries SET fuer_alle = 0 WHERE id = ?');
+  for (const e of gm) {
+    const sah = e.fuer_alle === 1 || !!hatGruppe.get(e.id, gruppeId);
+    loesche.run(e.id);
+    if (sah) fuege.run(e.id, gruppeId);
+    setze.run(e.id);
+  }
+}
+
+/** A live group place for an adopting operation, or null (answered). */
+function gruppenortFuerUebernahme(req: Request, res: Response): KartenOrtVoll | null {
+  const b: KartenBetrachter = { istGm: true, gruppeId: null };
+  const ort = ortFuerSchreiben(req, res, b);
+  if (!ort) return null;
+  if (ort.gruppeId === null) {
+    ungueltig(res, 'Das ist bereits ein Ort der Spielleitung.');
+    return null;
+  }
+  return ort;
+}
+
+// Merge a group place into a GM place on the same map: its entries and maps
+// move over, the group gets a reveal under the name it used, and the group
+// place is deleted for real (decided: nothing is left behind to come back to).
+weltkarteApi.post('/orte/:id/zusammenfuehren', requireAuth, requireGm, (req, res) => {
+  const quelle = gruppenortFuerUebernahme(req, res);
+  if (!quelle) return;
+  const gruppeId = quelle.gruppeId!;
+  const mapId = mapVonOrt(quelle.id)!;
+  const zielId = idParam(String(req.body?.ziel ?? ''));
+  const ziel = zielId === null || mapVonOrt(zielId) !== mapId ? undefined : ladeOrteVoll(mapId, zielId)[0];
+  if (!ziel) return nichtGefunden(res, 'Zielort nicht gefunden');
+  if (ziel.gruppeId !== null) return ungueltig(res, 'Ziel muss ein Ort der Spielleitung sein.');
+
+  const karten = db.prepare('SELECT id, gruppe_id FROM maps WHERE ort_id = ?').all(quelle.id) as {
+    id: number;
+    gruppe_id: number | null;
+  }[];
+  const kartenVorher = new Map(karten.map((k) => [k.id, gruppenVorher(k.id)]));
+  db.transaction(() => {
+    engeGmEintraegeEin(quelle.id, gruppeId);
+    // Every entry moves, soft-deleted ones included: deleting the place
+    // cascades to whatever is left on it.
+    db.prepare("UPDATE map_entries SET place_id = ?, updated_at = datetime('now') WHERE place_id = ?").run(ziel.id, quelle.id);
+    // A GM map was seen by this group only; on the target others might see
+    // it, so it goes back to draft. Group maps stay their group's.
+    db.prepare('UPDATE maps SET entwurf = 1 WHERE ort_id = ? AND gruppe_id IS NULL').run(quelle.id);
+    db.prepare('UPDATE maps SET ort_id = ? WHERE ort_id = ?').run(ziel.id, quelle.id);
+    // An existing reveal of this group is kept as it is.
+    const label = quelle.name.trim() === ziel.name.trim() ? null : quelle.name;
+    db.prepare(
+      'INSERT INTO map_place_reveals (place_id, group_id, label) VALUES (?, ?, ?) ON CONFLICT (place_id, group_id) DO NOTHING',
+    ).run(ziel.id, gruppeId, label);
+    db.prepare('DELETE FROM map_places WHERE id = ?').run(quelle.id);
+  })();
+  beruehreOrt(ziel.id);
+  ortGeaendert(mapId, quelle, quelle.id);
+  ortGeaendert(mapId, ziel, ziel.id);
+  for (const k of karten) karteGeaendert(k.id, kartenVorher.get(k.id));
+  res.json(ortAntwort(mapId, ziel.id, { istGm: true, gruppeId: null }));
+});
+
+// Turn a group place into a GM place where it is; the group keeps seeing it
+// under its name (a reveal with that label), its notes and maps stay its own.
+weltkarteApi.post('/orte/:id/umwandeln', requireAuth, requireGm, (req, res) => {
+  const ort = gruppenortFuerUebernahme(req, res);
+  if (!ort) return;
+  const gruppeId = ort.gruppeId!;
+  const mapId = mapVonOrt(ort.id)!;
+  db.transaction(() => {
+    engeGmEintraegeEin(ort.id, gruppeId);
+    db.prepare("UPDATE map_places SET owner_group_id = NULL, fuer_alle = 0, updated_at = datetime('now') WHERE id = ?").run(
+      ort.id,
+    );
+    db.prepare(
+      'INSERT INTO map_place_reveals (place_id, group_id, label) VALUES (?, ?, ?) ON CONFLICT (place_id, group_id) DO NOTHING',
+    ).run(ort.id, gruppeId, ort.name);
+  })();
+  ortGeaendert(mapId, ort, ort.id);
+  res.json(ortAntwort(mapId, ort.id, { istGm: true, gruppeId: null }));
+});
+
+// Adopt a group note as GM knowledge: the GM may reword it on the way; it
+// becomes a GM entry the group keeps seeing (one visibility row) but can no
+// longer edit. The original author stays stored.
+weltkarteApi.post('/eintraege/:id/uebernehmen', requireAuth, requireGm, (req, res) => {
+  const b: KartenBetrachter = { istGm: true, gruppeId: null };
+  const gefunden = eintragFuerSchreiben(req, res, b);
+  if (!gefunden) return;
+  const { mapId, ort, eintrag } = gefunden;
+  if (eintrag.gruppeId === null) return ungueltig(res, 'Das ist bereits Wissen der Spielleitung.');
+  const body = req.body ?? {};
+  const kategorie = body.kategorie ?? eintrag.kategorie;
+  const titel = textFeld(body.titel, GRENZEN.titel, false);
+  const text = textFeld(body.text, GRENZEN.text, false);
+  if (!istEintragKategorie(kategorie)) return ungueltig(res, 'Unbekannte Kategorie.');
+  if (titel === null || text === null) return ungueltig(res, 'Titel oder Text ist zu lang.');
+  const neuTitel = titel ?? eintrag.titel;
+  const neuText = text ?? eintrag.text;
+  if (!neuTitel && !neuText) return ungueltig(res, 'Der Eintrag ist leer.');
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE map_entries SET owner_group_id = NULL, fuer_alle = 0, kategorie = ?, titel = ?, text = ?,
+              updated_at = datetime('now') WHERE id = ?`,
+    ).run(kategorie, neuTitel, neuText, eintrag.id);
+    db.prepare('DELETE FROM map_entry_groups WHERE entry_id = ?').run(eintrag.id);
+    db.prepare('INSERT INTO map_entry_groups (entry_id, group_id) VALUES (?, ?)').run(eintrag.id, eintrag.gruppeId);
+  })();
+  beruehreOrt(ort.id);
+  ortGeaendert(mapId, ort, ort.id, eintrag.id);
+  res.json(ortAntwort(mapId, ort.id, b));
+});
+
 // ── Sub-maps of a place ─────────────────────────────────────────────────────
 
 // A new picture map on a place (the image follows via PUT /karten/:id/bild).

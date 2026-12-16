@@ -983,6 +983,51 @@ button.wk-vis {
 button.wk-vis:hover {
   background: color-mix(in srgb, var(--c) 24%, var(--panel));
 }
+/* Adopting a group place: actions under its group chip, and the target list
+   while a merge target is being picked. */
+.wk-uebernahme {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.wk-zielwahl {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+}
+.wk-zielwahl ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.wk-zielwahl li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+.wk-zielwahl li button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.wk-zielwahl li svg {
+  width: 0.8rem;
+  height: 0.8rem;
+  fill: currentColor;
+  flex: none;
+}
+.wk-zielwahl .wk-linkknopf {
+  align-self: flex-start;
+}
 button.wk-vis:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -1035,6 +1080,9 @@ button.wk-vis--aus:hover {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+}
+.wk-bestaetigen-zeile {
+  margin: 0;
 }
 .wk-formular label {
   display: flex;

@@ -16,10 +16,12 @@ import {
   loescheEintrag,
   loescheOrt,
   setzeEintragGruppen,
+  uebernimmEintrag,
   verbergeOrt,
+  wandleOrtUm,
 } from './api';
 import { gruppenFarbe, kategorieName, typName } from './darstellung';
-import { AufdeckenDialog, EintragDialog, OrtDialog } from './Dialoge';
+import { AufdeckenDialog, BestaetigenDialog, EintragDialog, OrtDialog } from './Dialoge';
 import { Glyphe } from './glyphen';
 import { OrtKarten } from './OrtKarten';
 
@@ -47,6 +49,10 @@ interface Props {
   karten: KarteInfo[];
   onKarteOeffnen: (id: number) => void;
   onKartenGeaendert: () => Promise<void>;
+  /** GM, group place: start picking the GM place to merge it into. */
+  onZusammenfuehren: () => void;
+  /** Picking a merge target right now: nearby GM places as a shortcut. */
+  zusammenfuehren: null | { ziele: { ort: KartenOrt; abstand: string | null }[]; onZiel: (id: number) => void; onAbbrechen: () => void };
 }
 
 export function Detail(p: Props) {
@@ -59,6 +65,8 @@ export function Detail(p: Props) {
   const [aufdecken, setAufdecken] = useState<KartenGruppe | null>(null);
   const [bearbeite, setBearbeite] = useState<KartenEintrag | null>(null);
   const [umbenennen, setUmbenennen] = useState(false);
+  const [umwandeln, setUmwandeln] = useState(false);
+  const [uebernehmen, setUebernehmen] = useState<KartenEintrag | null>(null);
   // Entries start collapsed (title and category only); the panel is keyed by
   // the place, so this resets when another place is opened.
   const [offen, setOffen] = useState<ReadonlySet<number>>(new Set());
@@ -151,6 +159,17 @@ export function Detail(p: Props) {
               {gruppenName(ort.gruppeId)}
             </span>
           </div>
+          {/* Adopting: the GM makes the group's place part of the GM's places. */}
+          {!p.zusammenfuehren && (
+            <div className="wk-uebernahme">
+              <button type="button" className="small" title="Mit einem Ort der Spielleitung zusammenführen" onClick={p.onZusammenfuehren}>
+                Zusammenführen mit …
+              </button>
+              <button type="button" className="small" title="Zum Ort der Spielleitung machen" onClick={() => setUmwandeln(true)}>
+                In SL-Ort umwandeln
+              </button>
+            </div>
+          )}
         </>
       );
     }
@@ -346,6 +365,30 @@ export function Detail(p: Props) {
         )}
       </div>
       <div className="wk-detail-inhalt">
+        {p.zusammenfuehren && (
+          <div className="wk-zielwahl">
+            <div className="wk-abschnitt">Zusammenführen mit …</div>
+            <p className="wk-hinweistext">Einen Ort der Spielleitung auf der Karte anklicken oder hier wählen.</p>
+            {p.zusammenfuehren.ziele.length === 0 ? (
+              <p className="wk-leer">Auf dieser Karte gibt es keinen Ort der Spielleitung.</p>
+            ) : (
+              <ul>
+                {p.zusammenfuehren.ziele.map(({ ort: z, abstand }) => (
+                  <li key={z.id}>
+                    <button type="button" className="small" onClick={() => p.zusammenfuehren!.onZiel(z.id)}>
+                      <Glyphe k={z.typ} />
+                      {z.name}
+                    </button>
+                    {abstand && <span className="muted">{abstand}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button type="button" className="wk-linkknopf" onClick={p.zusammenfuehren.onAbbrechen}>
+              Abbrechen
+            </button>
+          </div>
+        )}
         {ortSichtbarkeit()}
         <OrtKarten
           ortId={ort.id}
@@ -475,6 +518,11 @@ export function Detail(p: Props) {
                   <span>· {e.autorName}</span>
                   {e.bearbeitbar && (
                     <span className="wk-meta-aktionen">
+                      {gmGesamt && e.gm && e.gm.gruppeId !== null && (
+                        <button type="button" className="wk-linkknopf" onClick={() => setUebernehmen(e)}>
+                          Als SL-Wissen übernehmen
+                        </button>
+                      )}
                       <button type="button" className="wk-linkknopf" onClick={() => setBearbeite(e)}>
                         Bearbeiten
                       </button>
@@ -590,6 +638,37 @@ export function Detail(p: Props) {
         onSpeichern={async (d) => {
           p.onAktualisiert(await aendereEintrag(bearbeite!.id, ansicht, d));
           setBearbeite(null);
+        }}
+      />
+      <EintragDialog
+        offen={!!uebernehmen}
+        titel="Als SL-Wissen übernehmen"
+        knopf="Übernehmen"
+        hinweis={
+          uebernehmen?.gm?.gruppeId != null
+            ? `Danach ist der Eintrag Wissen der Spielleitung: ${gruppenName(uebernehmen.gm.gruppeId)} sieht ihn weiter, kann ihn aber nicht mehr bearbeiten. Weiteren Gruppen lässt er sich wie jeder Eintrag der Spielleitung aufdecken. Der Text lässt sich vorher anpassen.`
+            : undefined
+        }
+        start={uebernehmen ? { kategorie: uebernehmen.kategorie, titel: uebernehmen.titel, text: uebernehmen.text } : neu}
+        onAbbrechen={() => setUebernehmen(null)}
+        onSpeichern={async (d) => {
+          p.onAktualisiert(await uebernimmEintrag(uebernehmen!.id, d));
+          setUebernehmen(null);
+        }}
+      />
+      <BestaetigenDialog
+        offen={umwandeln}
+        titel="In SL-Ort umwandeln"
+        knopf="Umwandeln"
+        zeilen={[
+          `„${ort.name}“ wird ein Ort der Spielleitung, an derselben Stelle.`,
+          `${gruppenName(ort.gruppeId)} sieht ihn weiter unter diesem Namen, kann ihn aber nicht mehr umbenennen, verschieben oder löschen. Ihre Notizen und Karten bleiben ihre eigenen.`,
+          'Danach lässt sich der Ort umbenennen, weiteren Gruppen aufdecken oder geheim halten. Das lässt sich nicht rückgängig machen.',
+        ]}
+        onAbbrechen={() => setUmwandeln(false)}
+        onBestaetigen={async () => {
+          p.onAktualisiert(await wandleOrtUm(ort.id));
+          setUmwandeln(false);
         }}
       />
       <OrtDialog

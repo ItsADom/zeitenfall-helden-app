@@ -147,15 +147,21 @@ export function AufdeckenDialog({
   );
 }
 
-/** Editing an existing entry. */
+/** Editing an existing entry (also: adopting a group note, with its own title, hint and button). */
 export function EintragDialog({
   offen,
   start,
+  titel,
+  hinweis,
+  knopf,
   onAbbrechen,
   onSpeichern,
 }: {
   offen: boolean;
   start: EintragDaten;
+  titel?: string;
+  hinweis?: string;
+  knopf?: string;
   onAbbrechen: () => void;
   onSpeichern: (d: EintragDaten) => Promise<void>;
 }) {
@@ -182,15 +188,16 @@ export function EintragDialog({
     <Dialog
       open={offen}
       onClose={onAbbrechen}
-      title="Eintrag bearbeiten"
+      title={titel ?? 'Eintrag bearbeiten'}
       footer={
         <>
           <button type="button" className="small" onClick={onAbbrechen}>Abbrechen</button>
-          <button type="button" className="primary" disabled={leer} onClick={speichern}>Speichern</button>
+          <button type="button" className="primary" disabled={leer} onClick={speichern}>{knopf ?? 'Speichern'}</button>
         </>
       }
     >
       <div className="wk-formular">
+        {hinweis && <p className="wk-dialog-hinweis">{hinweis}</p>}
         <label>
           Kategorie
           <select value={d.kategorie} onChange={(e) => setD({ ...d, kategorie: e.target.value as EintragKategorie })}>
@@ -209,6 +216,63 @@ export function EintragDialog({
           Text
           <textarea rows={6} value={d.text} maxLength={GRENZEN.text} onChange={(e) => setD({ ...d, text: e.target.value })} />
         </label>
+        {fehler && <p className="wk-fehler">{fehler}</p>}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Asks before a step that can't be undone; the lines say what will happen. */
+export function BestaetigenDialog({
+  offen,
+  titel,
+  zeilen,
+  knopf,
+  onAbbrechen,
+  onBestaetigen,
+}: {
+  offen: boolean;
+  titel: string;
+  zeilen: string[];
+  knopf: string;
+  onAbbrechen: () => void;
+  onBestaetigen: () => Promise<void>;
+}) {
+  const [laeuft, setLaeuft] = useState(false);
+  const [fehler, setFehler] = useState('');
+  useEffect(() => {
+    if (offen) {
+      setLaeuft(false);
+      setFehler('');
+    }
+  }, [offen]);
+  const los = async () => {
+    setLaeuft(true);
+    setFehler('');
+    try {
+      await onBestaetigen();
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Das hat nicht geklappt.');
+    } finally {
+      setLaeuft(false);
+    }
+  };
+  return (
+    <Dialog
+      open={offen}
+      onClose={onAbbrechen}
+      title={titel}
+      footer={
+        <>
+          <button type="button" className="small" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="primary" disabled={laeuft} onClick={los}>{knopf}</button>
+        </>
+      }
+    >
+      <div className="wk-formular">
+        {zeilen.map((z) => (
+          <p key={z} className="wk-bestaetigen-zeile">{z}</p>
+        ))}
         {fehler && <p className="wk-fehler">{fehler}</p>}
       </div>
     </Dialog>

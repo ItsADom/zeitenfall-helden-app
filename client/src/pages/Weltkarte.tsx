@@ -10,14 +10,14 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { darfEntwurfSetzen, darfKarteBearbeiten, EINTRAG_KATEGORIEN, massstabStufe, ORT_TYPEN, ortBekannt, ortNameFuer } from 'shared';
-import { streckeInPx } from 'shared';
+import { streckeInPx, streckeText } from 'shared';
 import type { KartenOrt, OrtTyp } from 'shared';
 import { useAuth } from '../App';
 import type { Ansicht, KarteInfo, KartenGruppe } from '../weltkarte/api';
-import { aendereKarte, aendereOrt, erneuerePlanbild, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn, loescheKarte, ordneHauptkarten } from '../weltkarte/api';
+import { aendereKarte, aendereOrt, erneuerePlanbild, fuehreOrtZusammen, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn, loescheKarte, ordneHauptkarten } from '../weltkarte/api';
 import { farbeVon, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
 import { Detail } from '../weltkarte/Detail';
-import { KartenbildDialog, MassstabDialog, NameDialog, OrtDialog } from '../weltkarte/Dialoge';
+import { BestaetigenDialog, KartenbildDialog, MassstabDialog, NameDialog, OrtDialog } from '../weltkarte/Dialoge';
 import { Glyphe } from '../weltkarte/glyphen';
 import { KartenWahl } from '../weltkarte/KartenWahl';
 import type { KarteHandle, Linie, Punkt } from '../weltkarte/Karte';
@@ -44,7 +44,7 @@ function schreib(k: string, v: string): void {
   }
 }
 
-type Werkzeug = null | 'ort' | 'verschieben' | 'route' | 'massstab';
+type Werkzeug = null | 'ort' | 'verschieben' | 'route' | 'massstab' | 'zusammenfuehren';
 
 export default function Weltkarte() {
   const { user } = useAuth();
@@ -80,6 +80,8 @@ export default function Weltkarte() {
   const [messpunkte, setMesspunkte] = useState<Punkt[]>([]);
   const [zoom, setZoom] = useState(0);
   const [neuerOrt, setNeuerOrt] = useState<Punkt | null>(null);
+  // Merge: the GM place picked as target for the selected group place (confirm pending).
+  const [zusammenZiel, setZusammenZiel] = useState<number | null>(null);
   const [bildDialog, setBildDialog] = useState<null | 'neu' | 'ersetzen'>(null);
   const [umbenennen, setUmbenennen] = useState(false);
   const [planBildLaeuft, setPlanBildLaeuft] = useState(false);
@@ -333,9 +335,17 @@ export default function Weltkarte() {
     }
   };
 
+  // Merge targets: GM places only (a group place first has to be converted).
+  const istZiel = (o: KartenOrt) => o.herkunft !== 'gruppe' && o.id !== gewaehlt;
+
   // A place clicked while measuring snaps the point onto it.
   const ortKlick = (id: number) => {
     const o = orte?.find((x) => x.id === id);
+    if (werkzeug === 'zusammenfuehren') {
+      if (o && istZiel(o)) setZusammenZiel(o.id);
+      else setFehler('Als Ziel kommen nur Orte der Spielleitung infrage.');
+      return;
+    }
     if (!werkzeug) waehle(id);
     else if (werkzeug === 'route' && o) wegpunkt(o);
     else if (werkzeug === 'massstab' && o) messpunkt(o);
@@ -470,6 +480,8 @@ export default function Weltkarte() {
         : `Auf die Karte klicken: neuer Ort für ${gruppenName(ansicht ?? 0)}.`
       : werkzeug === 'verschieben'
         ? `Auf die Karte klicken: neue Position für ${gewaehlterOrt?.name ?? 'den Ort'}.`
+        : werkzeug === 'zusammenfuehren'
+          ? `Ort der Spielleitung anklicken, mit dem „${gewaehlterOrt?.name ?? ''}“ zusammengeführt wird.`
         : werkzeug === 'route'
           ? 'Wegpunkte setzen. Ein Klick auf einen Ort rastet dort ein.'
           : werkzeug === 'massstab'
@@ -477,6 +489,44 @@ export default function Weltkarte() {
               ? 'Auf die Karte klicken: Anfang einer Strecke mit bekannter Länge.'
               : 'Auf die Karte klicken: Ende der Strecke.'
             : '';
+
+  // ── merge (GM, group place → GM place) ──────────────────────────────────
+  const abstandText = (a: Punkt, b: Punkt) => {
+    const px = streckeInPx([a, b]);
+    return karte.kmProPx ? streckeText(px * karte.kmProPx) : null;
+  };
+  const naheZiele =
+    werkzeug === 'zusammenfuehren' && gewaehlterOrt
+      ? alleOrte
+          .filter(istZiel)
+          .map((o) => ({ ort: o, px: streckeInPx([gewaehlterOrt, o]) }))
+          .sort((a, b) => a.px - b.px)
+          .slice(0, 6)
+          .map(({ ort }) => ({ ort, abstand: abstandText(gewaehlterOrt, ort) }))
+      : [];
+  const zusammenOrt = zusammenZiel === null ? null : (alleOrte.find((o) => o.id === zusammenZiel) ?? null);
+  const zusammenZeilen = (() => {
+    const q = gewaehlterOrt;
+    if (!q || !zusammenOrt || q.gruppeId === null) return [];
+    const gruppe = gruppenName(q.gruppeId);
+    const zeilen = [`„${q.name}“ (${gruppe}) wird mit „${zusammenOrt.name}“ zusammengeführt.`];
+    const r = zusammenOrt.gm?.aufgedeckt.find((a) => a.gruppeId === q.gruppeId);
+    const bekanntAls = r ? r.label || zusammenOrt.name : q.name;
+    zeilen.push(`${gruppe} kennt den Ort danach als „${bekanntAls}“.`);
+    const n = q.eintraege.length;
+    const k = kartenAmOrt(q.id);
+    const teile = [n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}` : '', k.length ? `${k.length} ${k.length === 1 ? 'Karte' : 'Karten'}` : ''].filter(Boolean);
+    if (teile.length) zeilen.push(`${teile.join(' und ')} ${n + k.length === 1 ? 'zieht' : 'ziehen'} mit um.`);
+    const gmKarten = k.filter((x) => x.gruppeId === null).length;
+    if (gmKarten) zeilen.push(`${gmKarten === 1 ? 'Eine Karte der Spielleitung wird' : `${gmKarten} Karten der Spielleitung werden`} wieder zum Entwurf.`);
+    // A jump of more than 1 % of the map is worth a word.
+    if (streckeInPx([q, zusammenOrt]) > Math.max(karte.breite, karte.hoehe) * 0.01) {
+      const a = abstandText(q, zusammenOrt);
+      zeilen.push(`Die Markierung springt dabei${a ? ` um etwa ${a}` : ''} an die Stelle von „${zusammenOrt.name}“.`);
+    }
+    zeilen.push('Der Gruppenort selbst wird gelöscht. Das lässt sich nicht rückgängig machen.');
+    return zeilen;
+  })();
 
   // Scale bar: a round length about 7.5rem wide at the current zoom, in m or km.
   const massstab = karte.kmProPx ? massstabStufe(karte.kmProPx / Math.pow(2, zoom), 7.5 * 16) : null;
@@ -814,6 +864,7 @@ export default function Weltkarte() {
                     className={`wk-zeile${o.id === gewaehlt ? ' wk-zeile--gewaehlt' : ''}${unbekannt ? ' wk-zeile--unbekannt' : ''}`}
                     onClick={() => {
                       if (werkzeug === 'route') fliegeZu(o);
+                      else if (werkzeug === 'zusammenfuehren') ortKlick(o.id);
                       else waehle(o.id, true);
                       if (schmal()) leisteSetzen(true, false);
                     }}
@@ -904,10 +955,19 @@ export default function Weltkarte() {
               gruppen={gruppen}
               dKategorien={dKategorien}
               setDKategorien={setDKategorien}
-              onSchliessen={() => setGewaehlt(null)}
+              onSchliessen={() => {
+                setGewaehlt(null);
+                if (werkzeug === 'zusammenfuehren') setWerkzeug(null);
+              }}
               onAktualisiert={nachSchreiben}
               onFehler={setFehler}
               onVerschieben={() => setWerkzeug('verschieben')}
+              onZusammenfuehren={() => setWerkzeug('zusammenfuehren')}
+              zusammenfuehren={
+                werkzeug === 'zusammenfuehren'
+                  ? { ziele: naheZiele, onZiel: setZusammenZiel, onAbbrechen: () => setWerkzeug(null) }
+                  : null
+              }
               onRouteAbHier={() => {
                 setEtappen([neueEtappe(gewaehlterOrt)]);
                 setWerkzeug('route');
@@ -941,6 +1001,23 @@ export default function Weltkarte() {
           setWerkzeug(null);
           nachSchreiben(o);
           if (o) waehle(o.id);
+        }}
+      />
+      <BestaetigenDialog
+        offen={!!zusammenOrt && !!gewaehlterOrt}
+        titel="Orte zusammenführen"
+        knopf="Zusammenführen"
+        zeilen={zusammenZeilen}
+        onAbbrechen={() => setZusammenZiel(null)}
+        onBestaetigen={async () => {
+          const quelle = gewaehlterOrt!;
+          const ziel = await fuehreOrtZusammen(quelle.id, zusammenOrt!.id);
+          setZusammenZiel(null);
+          setWerkzeug(null);
+          nachSchreiben(ziel, quelle.id);
+          if (ziel) waehle(ziel.id, true);
+          // Maps hanging on the group place moved along.
+          await kartenNeu();
         }}
       />
       <MassstabDialog

@@ -2,8 +2,7 @@
 
 Status: **MVP built (steps 1–9). Phase 2 (sub-maps and place plans) settled,
 build plan in its own section below. Phase 3 (GM upkeep: group lens and
-adopting group content) settled on 2026-12-16; round 1 (lens) built, round 2
-(adopting) not yet.**
+adopting group content) settled and built on 2026-12-16.**
 Worked out with the developer on 2026-12-10, with a clickable mockup.
 
 ## Goal
@@ -552,12 +551,23 @@ makes it GM content, so it can be shared without copies. GM-only, no undo
 - The group's notes stay the group's notes (owner unchanged), and its
   sub-maps stay its own; both are now visible on the target, which the group
   sees through the new reveal.
+- **Nothing widens** (found while building): GM entries the GM had written on
+  the group place were, in practice, visible to that group at most, whatever
+  their flags said. Before they move, their stored visibility is narrowed to
+  exactly that (the group if it saw them, else nobody; soft-deleted ones
+  too). Otherwise a „für alle" GM entry on the hut would show for every
+  group that knows the target. GM sub-maps on the group place go back to
+  draft for the same reason (maps have no per-group reveal), which hides
+  them from the group too until the GM releases them; the dialog says so.
 - Live pings: the group and the GM.
 
 **Convert a group place** („In SL-Ort umwandeln"), no target: the place
 becomes a GM place where it is (`owner_group_id` → null, not `fuer_alle`), and
-the group gets a reveal with its name as label, so nothing changes for its
-players. The GM can then rename it, reveal it to other groups or keep it
+the group gets a reveal with its name as label, so its players keep seeing
+it under the same name (they can no longer rename, move or delete it; the
+dialog says so). GM entries on it are narrowed the same way as in a merge,
+so revealing the place to another group later doesn't carry old „für alle"
+flags along. The GM can then rename it, reveal it to other groups or keep it
 secret. Notes and sub-maps stay the group's.
 
 **Adopt a group note** („Als SL-Wissen übernehmen"):

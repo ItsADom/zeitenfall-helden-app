@@ -120,6 +120,14 @@ export const aendereEintrag = (
 ) => apiPatch<OrtAntwort>(mitGruppe(`${BASIS}/eintraege/${eintragId}`, gruppe), daten).then((r) => r.ort);
 export const loescheEintrag = (eintragId: number, gruppe: Ansicht) =>
   apiDelete<OrtAntwort>(mitGruppe(`${BASIS}/eintraege/${eintragId}`, gruppe)).then((r) => r.ort);
+// GM only, adopting group content: merge a group place into a GM place (the
+// answer is the target), turn one into a GM place, adopt a group note.
+export const fuehreOrtZusammen = (ortId: number, zielId: number) =>
+  apiPost<OrtAntwort>(`${BASIS}/orte/${ortId}/zusammenfuehren`, { ziel: zielId }).then((r) => r.ort);
+export const wandleOrtUm = (ortId: number) => apiPost<OrtAntwort>(`${BASIS}/orte/${ortId}/umwandeln`, {}).then((r) => r.ort);
+export const uebernimmEintrag = (eintragId: number, daten: EintragDaten) =>
+  apiPost<OrtAntwort>(`${BASIS}/eintraege/${eintragId}/uebernehmen`, daten).then((r) => r.ort);
+
 /** GM only: the full set of groups a GM entry is revealed to. */
 export const setzeEintragGruppen = (eintragId: number, gruppen: number[]) =>
   apiPut<OrtAntwort>(`${BASIS}/eintraege/${eintragId}/gruppen`, { gruppen }).then((r) => r.ort);
