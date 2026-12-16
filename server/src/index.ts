@@ -112,14 +112,13 @@ app.use(express.json({ limit: '2mb' }));
 app.use(attachUser);
 app.use('/api', api);
 
-// Statische Bilder für Easter Eggs. Server-owner legt Dateien dort von Hand
-// ab, kein Upload-Weg. Ungeschützt (kein /api, kein attachUser-Gate): ein
-// albernes Bild ist keine sensible Information, wie der Client-Bundle auch.
+// Static easter-egg images, committed in server/data/easter-eggs; there is no
+// upload path. Ungeschützt (kein /api, kein attachUser-Gate): ein albernes
+// Bild ist keine sensible Information, wie der Client-Bundle auch.
 //
-// Pfad kommt wie bei HELDEN_DB/HELDEN_ASSETS_DB/BACKUP_DIR aus einer env var,
-// NICHT aus einem code-relativen Pfad: der Ordner ist gitignored (Bilder sind
-// urheberrechtlich nicht ins Repo zu legen) und existiert deshalb in keinem
-// frischen Release. Ein code-relativer Pfad läge unter /srv/helden/app, das
+// In production the path comes from an env var (like HELDEN_DB/BACKUP_DIR),
+// not the code-relative default, which is only meant for dev: ein
+// code-relativer Pfad läge unter /srv/helden/app, das
 // unter ProtectSystem=strict schreibgeschützt ist — mkdirSync auf einen dort
 // noch nicht existierenden Ordner brach mit EROFS beim Start ab und riss den
 // ganzen Dienst in eine Restart-Schleife (502). Der Ordner muss in

@@ -318,13 +318,13 @@ Wozu die einzelnen Werte dienen:
 - **`ADMIN_USER`/`ADMIN_PASSWORD`** legen ein zweites Spielleiter-Konto an (für
   dich als Betreiber, getrennt vom Konto der Spielleitung). Idempotent: ein
   bestehendes Konto wird nie zurückgesetzt.
-- **`EASTER_EGG_DIR`** ist der Ordner für die von Hand abgelegten Easter-Egg-Bilder
-  (`server/src/index.ts`), gitignored wie `files/`. Muss unter `/srv/helden/data`
+- **`EASTER_EGG_DIR`** ist der Ordner für die Easter-Egg-Bilder
+  (`server/src/index.ts`). Die Bilder liegen im Repo unter `server/data/easter-eggs/`
+  und werden von dort einmalig in diesen Ordner kopiert. Muss unter `/srv/helden/data`
   liegen, nicht im Code-Verzeichnis: `ProtectSystem=strict` erlaubt Schreiben nur
   unter `ReadWritePaths`, ein code-relativer Pfad läge dagegen unter `/srv/helden/app`
-  (schreibgeschützt) und würde beim ersten Start mit `EROFS` abbrechen, sobald der
-  Ordner (gitignored, also in keinem frischen Release enthalten) neu angelegt werden
-  muss.
+  (schreibgeschützt) und würde beim ersten Start mit `EROFS` abbrechen, falls der
+  Ordner dort neu angelegt werden muss.
 
 Es gibt bewusst **keinen `.env`-Loader** in der App — die Variablen kommen
 ausschließlich aus dieser Datei über systemd.

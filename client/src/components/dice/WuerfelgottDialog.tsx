@@ -2,9 +2,9 @@ import { Dialog } from '../Dialog';
 
 // Geheimes Easter Egg (Schwester-Ei zu Chaos-Modus/Kopfüber-Modus, App.tsx):
 // „würfelgott" irgendwo in einer Chat-Nachricht öffnet dies, nur lokal bei
-// der schreibenden Person (FeedColumn.tsx's send()). Das Bild liegt NICHT im
-// Repo — server/data/easter-eggs/wuerfelgott.jpg wird vom Server-Owner von
-// Hand abgelegt (siehe server/src/index.ts) und unter /easter-eggs/ ausgeliefert.
+// der schreibenden Person (FeedColumn.tsx's send()). The image is
+// server/data/easter-eggs/wuerfelgott.jpg (committed), served under /easter-eggs/
+// (see server/src/index.ts).
 export default function WuerfelgottDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Dialog
