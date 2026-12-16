@@ -111,8 +111,8 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
     34+/60 perks must not be sent before the GM unveils them, same rule as the
     wiki's ` ```gm ` regions.
   - **Presentation:** player and GM pages exist as private claude.ai artifacts,
-    generated from `perk-content.md` by a throwaway script (not in the repo);
-    rebuild after content changes.
+    generated from `perk-content.md` by `docs/concepts/perk-page/build.py`
+    (`--gm` for the GM page); rebuild and republish after content changes.
 
 ## Low-Prio
 

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zeitenfall Perk-Bäume</title>
+<meta name="claude:search" content="Eine gestaltete Übersicht über die Perk-Bäume eines Pen-and-Paper-Regelwerks: acht Attributbäume, fünf Brücken und ein neutraler Pool mit allen Perks als Karten. Oben ein Kreisdiagramm der Bäume und ihrer Brücken, darunter Regeln, Stufen und eine Suche. Erinnert an ein Talent- oder Skilltree-Kompendium eines Rollenspiels.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15131b);--ink:light-dark(#1c1a22,#ecebf0);--mute:light-dark(#5d5a66,#a9a6b3);--line:light-dark(#e3e1e8,#2e2b38);--card:light-dark(#ffffff,#1d1a25);--night:#1b1726;--gold:#e8b84a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;line-height:1.08;margin:0}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+
+.hero{background:var(--night);color:#f2eff8}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center}
+@media(max-width:820px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
+.hero h1{font-size:clamp(34px,5vw,52px);margin-bottom:16px}
+.hero p{color:#cbc6d8;max-width:34em;margin:0 0 14px}
+.draft{display:inline-block;border:1px solid #6a6280;border-radius:6px;padding:4px 10px;font-size:14px;color:#d9d3e8;margin-bottom:18px}
+.figs{display:flex;flex-wrap:wrap;gap:18px 34px;margin-top:22px}
+.figs div{display:flex;flex-direction:column}
+.figs b{font:700 36px/1 Cinzel,Georgia,serif;color:var(--gold)}
+.figs span{font-size:14px;color:#b6b0c4}
+.ring{width:100%;max-width:460px;margin:0 auto;display:block}
+.ring .orbit{fill:none;stroke:#3a3350;stroke-width:2}
+.ring .arc{fill:none;stroke:var(--gold);stroke-width:2.5;opacity:.75}
+.ring .al{fill:var(--gold);font:600 13px "Alegreya Sans",sans-serif;text-anchor:middle;paint-order:stroke;stroke:var(--night);stroke-width:4px}
+.ring .nl{fill:#fff;font:700 17px Cinzel,serif;text-anchor:middle;pointer-events:none}
+.ring .mid{fill:#2a2438;stroke:#5c5374;stroke-width:2}
+.ring .ml{fill:#e4dff0;font:600 13px "Alegreya Sans",sans-serif;text-anchor:middle;pointer-events:none}
+.ring a circle{transition:transform .15s;transform-box:fill-box;transform-origin:center}
+.ring a:hover circle,.ring a:focus circle{transform:scale(1.08)}
+@media(prefers-reduced-motion:reduce){.ring a circle{transition:none}}
+
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .in{display:flex;gap:6px;align-items:center;max-width:1240px;margin:0 auto;padding:8px max(5vw,16px);overflow-x:auto}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:10px 12px;border-radius:8px;font-weight:500}
+nav a:hover,nav a:focus-visible{background:var(--line)}
+nav input{flex:1 0 180px;margin-left:auto;font:16px "Alegreya Sans",sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:44px}
+nav input:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media(max-width:900px){nav{position:static}}
+
+.rules h2,.pool h2,.bridges h2{font-size:clamp(28px,3.6vw,40px);margin-bottom:10px}
+.lead{color:var(--mute);max-width:46em;margin:0 0 26px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:end;margin-bottom:32px}
+.step{height:var(--h);background:var(--night);color:#f2eff8;border-radius:10px;padding:12px;display:flex;flex-direction:column;justify-content:flex-end}
+.step.hid{background:repeating-linear-gradient(135deg,#2a2438 0 10px,#231e30 10px 20px);border:1px dashed #6a6280}
+.sv{font:700 clamp(22px,3vw,34px)/1 Cinzel,serif;color:var(--gold)}
+.sn{font-weight:700;margin-top:6px}
+.sc{font-size:14px;color:#bdb7cb}
+@media(max-width:560px){.steps{grid-template-columns:minmax(0,1fr)}.step{height:auto;min-height:0}}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:16px 28px}
+.rgrid h3{font-size:19px;margin-bottom:6px}
+.rgrid p{margin:0;color:var(--ink)}
+.golden{margin-top:30px;background:var(--night);color:#f2eff8;border-radius:12px;padding:20px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.golden b{font:700 15px Cinzel,serif;color:var(--gold);flex:none}
+.gq{flex:1 1 20rem;display:grid;gap:10px}.golden q{font-size:clamp(18px,2vw,21px);quotes:"„" "“";display:block}
+.legend{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:22px;color:var(--mute);font-size:15px;align-items:center}
+
+.tree{background:color-mix(in srgb,var(--c) 7%,var(--bg));border-top:1px solid var(--line)}
+.th{display:flex;gap:20px;align-items:center;margin-bottom:26px}
+.code{flex:none;width:clamp(64px,8vw,88px);aspect-ratio:1;border-radius:50%;background:var(--c);color:light-dark(#fff,#15131b);display:grid;place-items:center;font:700 clamp(22px,3vw,30px) Cinzel,serif}
+.tree h2{font-size:clamp(32px,4.4vw,50px);color:var(--c)}
+.intro{margin:6px 0 0;max-width:44em;color:var(--mute)}
+.tier{margin-top:26px}
+.tier>h3{font-size:20px;margin-bottom:12px;display:flex;align-items:baseline;gap:10px}
+.num{color:var(--c,var(--ink))}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr));gap:12px}
+.perk{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.perk header{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.perk h4{margin:0;font-size:18px;font-weight:700}
+.perk p,.perk ol,.perk ul{margin:8px 0 0;font-size:16px}
+.perk ol,.perk ul{padding-left:1.4em}
+.perk li{margin-top:3px}
+.perk ol li::marker{font-weight:700;color:var(--c,var(--ink))}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:14px}
+.typ{font-weight:700;color:var(--c,var(--ink))}
+.lim{color:var(--mute)}
+.tag{background:color-mix(in srgb,var(--c,#888) 13%,transparent);border-radius:20px;padding:0 9px}
+.pips{display:flex;gap:4px;flex:none}
+.pips i{width:10px;height:10px;border-radius:50%;background:var(--c,var(--ink));display:block}
+.legend .pips i{background:var(--ink)}
+.secret{margin-top:34px;padding:18px;border-radius:12px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 10%,transparent) 0 12px,transparent 12px 24px);border:1px dashed color-mix(in srgb,var(--c) 60%,transparent)}
+.secret .grid{grid-template-columns:minmax(0,1fr)}
+.secret .perk{border-color:color-mix(in srgb,var(--c) 45%,var(--line))}
+.secret .perk h4{font-family:Cinzel,Georgia,serif;font-size:20px;color:var(--c)}
+.secret .pips{display:none}
+.hidden-tier{margin-top:26px;border:1px dashed color-mix(in srgb,var(--c) 60%,transparent);border-radius:10px;padding:14px 18px;color:var(--mute)}
+.hidden-tier b{color:var(--ink)}
+
+.bridges{border-top:1px solid var(--line)}
+.bridge{margin-top:34px;--c:color-mix(in srgb,var(--a) 50%,var(--b))}
+.bh{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.bh h3{font-size:clamp(24px,3vw,32px)}
+.req{display:flex;align-items:center;gap:6px;font-weight:700}
+.dot{width:14px;height:14px;border-radius:50%;display:inline-block}
+.dot.a{background:var(--a)}.dot.b{background:var(--b);margin-left:8px}
+.bridge .perk{border-image:linear-gradient(90deg,var(--a),var(--b)) 1;border-width:2px 0 0;border-style:solid;border-radius:0}
+
+.pool{background:var(--night);color:#f2eff8;--c:var(--gold)}
+.pool .lead{color:#bdb7cb}
+.pool .perk{background:#231e30;border-color:#3a3350;color:#f2eff8}
+.pool .lim{color:#bdb7cb}
+.pool .tag{background:#3a3350}
+footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;text-align:center}
+.none{display:none!important}
+#empty{display:none;padding:30px 0;text-align:center;color:var(--mute)}
+</style>
+</head>
+<body>
+<section class="band hero">
+<div class="wrap">
+<div>
+<span class="draft">Entwurf · alle Zahlen sind Platzhalter</span>
+<h1>Die Perk-Bäume</h1>
+<p>Ab einem Attributwert von 20 öffnet sich der Baum dieses Attributs. Jeder Punkt darüber bringt einen Perkpunkt, und mit ihm Fähigkeiten, die mit dem Helden wachsen statt zu verblassen.</p>
+<p>Acht Bäume, einer je Attribut. Fünf Brücken für Helden, die zwei Attribute gemeinsam meistern. Dazu ein neutraler Pool, der allen offensteht.</p>
+<div class="figs">
+<div><b>{{TOTAL}}</b><span>Perks in den Bäumen</span></div>
+<div><b>{{BRIDGEN}}</b><span>Brücken-Perks</span></div>
+<div><b>{{POOLN}}</b><span>im neutralen Pool</span></div>
+</div>
+</div>
+{{RING}}
+</div>
+</section>
+
+<nav><div class="in"><a href="#regeln">Regeln</a>{{NAV}}<a href="#bruecken">Brücken</a><a href="#neutral">Neutral</a><input id="q" type="search" placeholder="Perk suchen" aria-label="Perk suchen"></div></nav>
+<div id="empty">Kein Perk passt zur Suche.</div>
+
+<section class="band rules" id="regeln">
+<div class="wrap">
+<h2>So funktionieren Perks</h2>
+<p class="lead">Ein Baum ist ein Raster aus fünf Stufen. Jede Stufe öffnet sich mit dem Attributwert; was in ihr liegt, wird einzeln mit Perkpunkten gewählt.</p>
+<div class="steps">{{STEPS}}</div>
+<div class="rgrid">
+<div><h3>Punkte</h3><p>Jeder Attributpunkt über 20 bringt einen Perkpunkt. Jede Stufe eines Perks kostet einen Punkt. Eine höhere Spalte öffnet sich erst, wenn genug Punkte tatsächlich ausgegeben wurden.</p></div>
+<div><h3>Höchstens zwei Bäume</h3><p>Nur zwei Attribute dürfen über 18 liegen, also sind höchstens zwei Bäume offen. Es zählt der Grundwert, temporäre Boni öffnen nichts.</p></div>
+<div><h3>Stufen</h3><p>Ein Perk hat eine bis drei Stufen. Die Werte einer Stufe gelten für sich und werden nicht addiert. Ein Perk ohne Stufen ist nicht schwächer: Die Stärke richtet sich nach der Spalte.</p></div>
+<div><h3>Brücken</h3><p>Manche Themen liegen zwischen zwei Attributen. Ihre Perks verlangen beide Attribute auf mindestens 20.</p></div>
+<div><h3>Neutraler Pool</h3><p>Energien, Glück, Lernen, Ausrüstung: ein Sammelsurium, das bewusst jedem Helden offensteht, gleich welche Bäume er gewählt hat.</p></div>
+<div><h3>Verborgene Stufen</h3><p>Heldenhafte (34+) und halbgöttliche (60) Kräfte werden nicht vorab veröffentlicht. Die Spielleitung enthüllt sie, wenn ein Held die Stufe erreicht.</p></div>
+</div>
+<div class="golden"><b>Zwei Regeln für alle</b><div class="gq"><q>Ein Wurf lässt sich durch Perks höchstens einmal wiederholen, auch ein Patzer. Der neue Wurf kann seinerseits wieder patzen.</q><q>Perks verschieben die Schwelle für kritische Erfolge und Patzer höchstens um einen Punkt, auch wenn mehrere Perks das bewirken.</q></div></div>
+<div class="legend"><span><b>Passiv</b> wirkt von selbst</span><span><b>Aktiv</b> wird bewusst eingesetzt</span><span><b>Wert</b> ändert einen Wert auf dem Bogen</span><span class="pips"><i></i><i></i><i></i></span><span>Anzahl der Stufen</span></div>
+</div>
+</section>
+
+{{TREES}}
+
+<section class="band bridges" id="bruecken">
+<div class="wrap">
+<h2>Brücken</h2>
+<p class="lead">Fünf Themen zwischen zwei Attributen. Konstitution ist das einzige Attribut ohne Brücke.</p>
+{{BRIDGES}}
+</div>
+</section>
+
+<section class="band pool" id="neutral">
+<div class="wrap">
+<h2>Neutraler Pool</h2>
+<p class="lead">Alles hier ließe sich einem Attribut zuordnen, steht aber bewusst jedem offen. Die Werte liegen unter denen der Bäume, damit der eigene Baum die stärkere Quelle für sein Thema bleibt. Eine Einteilung in Stufen gibt es hier vorerst nicht.</p>
+{{POOL}}
+</div>
+</section>
+
+<footer>Zeitenfall · Perk-Bäume, Entwurf. Inhalte und Zahlen werden noch abgestimmt.</footer>
+
+<script>
+{
+const q=document.getElementById('q'),cards=[...document.querySelectorAll('.perk')],empty=document.getElementById('empty');
+const groups=[...document.querySelectorAll('.tier,.bridge')];
+q.addEventListener('input',()=>{
+  const v=q.value.trim().toLowerCase();
+  let n=0;
+  for(const c of cards){const hit=!v||c.dataset.s.includes(v);c.classList.toggle('none',!hit);if(hit)n++}
+  for(const g of groups)g.classList.toggle('none',!!v&&!g.querySelector('.perk:not(.none)'));
+  for(const s of document.querySelectorAll('.tree,.bridges,.pool'))s.classList.toggle('none',!!v&&!s.querySelector('.perk:not(.none)'));
+  document.getElementById('regeln').classList.toggle('none',!!v);
+  empty.style.display=v&&!n?'block':'none';
+});
+}
+</script>
+</body>
+</html>
