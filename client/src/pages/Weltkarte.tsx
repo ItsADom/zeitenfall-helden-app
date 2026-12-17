@@ -10,17 +10,19 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { darfEntwurfSetzen, darfKarteBearbeiten, EINTRAG_KATEGORIEN, massstabStufe, ORT_TYPEN, ortBekannt, ortNameFuer } from 'shared';
-import { flaecheKreuztSich, MIN_PUNKTE, streckeInPx, streckeText } from 'shared';
+import { flaecheKreuztSich, formenDerZeitlinie, kantenVerknuepfen, MIN_PUNKTE, naechsterTreffer, rasteEin, streckeInPx, streckeText, trefferTest } from 'shared';
+import type { GeoForm } from 'shared';
 import type { KartenEbene, KartenOrt, OrtTyp } from 'shared';
 import { useAuth } from '../App';
 import type { Ansicht, KarteInfo, KartenGruppe } from '../weltkarte/api';
-import { aendereKarte, aendereOrt, erneuerePlanbild, fuehreOrtZusammen, ladeEbenen, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeEbeneAn, legeFormAn, legeKarteAn, legeLegendeAn, legeOrtAn, loescheKarte, loescheLegende, ordneHauptkarten } from '../weltkarte/api';
+import { aendereFormen, aendereKarte, aendereOrt, erneuerePlanbild, fuehreOrtZusammen, ladeEbenen, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeEbeneAn, legeFormAn, legeKarteAn, legeLegendeAn, legeOrtAn, loescheKarte, loescheLegende, ordneHauptkarten } from '../weltkarte/api';
 import { farbeVon, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
 import { Detail } from '../weltkarte/Detail';
 import { BestaetigenDialog, KartenbildDialog, MassstabDialog, NameDialog, OrtDialog } from '../weltkarte/Dialoge';
 import { Glyphe } from '../weltkarte/glyphen';
 import { KartenWahl } from '../weltkarte/KartenWahl';
 import type { Entwurf, KarteHandle, Linie, Punkt } from '../weltkarte/Karte';
+import type { EditorDaten, FormAenderung } from '../weltkarte/formEditor';
 import { Karte } from '../weltkarte/Karte';
 import type { EtappenPlan } from '../weltkarte/Reise';
 import { ETAPPEN_FARBEN, neueEtappe, Reise } from '../weltkarte/Reise';
@@ -68,7 +70,10 @@ function schreib(k: string, v: string): void {
   }
 }
 
-type Werkzeug = null | 'ort' | 'verschieben' | 'route' | 'massstab' | 'zusammenfuehren' | 'zeichnen';
+type Werkzeug = null | 'ort' | 'verschieben' | 'route' | 'massstab' | 'zusammenfuehren' | 'zeichnen' | 'bearbeiten';
+/** Snapping and picking reach this far around the cursor, in screen pixels. */
+const EINRASTEN_PX = 10;
+const TREFFER_PX = 6;
 
 export default function Weltkarte() {
   const { user } = useAuth();
@@ -103,6 +108,8 @@ export default function Weltkarte() {
   const [formDialog, setFormDialog] = useState(false);
   const [neueEbene, setNeueEbene] = useState(false);
   const [kuerzelZu, setKuerzelZu] = useState(() => lies(SPEICHER.kuerzelZu) === '1');
+  // Edit mode: the selected shape (kept by id across reloads).
+  const [gewaehlteForm, setGewaehlteForm] = useState<number | null>(null);
   const [hervor, setHervor] = useState<Hervorhebung | null>(null);
 
   const [fTypen, setFTypen] = useState<Set<string>>(new Set());
@@ -134,7 +141,8 @@ export default function Weltkarte() {
     setMesspunkte([]);
     setEntwurfPunkte([]);
     setZeichenWarnung('');
-    if (w !== 'zeichnen') setZeichenModus(null);
+    setGewaehlteForm(null);
+    if (w !== 'zeichnen' && w !== 'bearbeiten') setZeichenModus(null);
     if (w === 'route') setGewaehlt(null);
   };
   const leisteRef = useRef<HTMLElement>(null);
@@ -268,6 +276,7 @@ export default function Weltkarte() {
     setEntwurfPunkte([]);
     setZeichenWarnung('');
     setFormDialog(false);
+    setGewaehlteForm(null);
     setEtappen([]);
     setMesspunkte([]);
     setFehler('');
@@ -332,21 +341,55 @@ export default function Weltkarte() {
     });
   const zeichnenSetzen = (m: Zeichenmodus | null) => {
     if (!m) return setWerkzeug(null);
-    setWerkzeug('zeichnen');
+    setWerkzeug(m.art === 'bearbeiten' ? 'bearbeiten' : 'zeichnen');
     setZeichenModus(m);
-    if (ebenenAus.has(m.ebeneId)) ebeneSchalten(m.ebeneId, false); // draw where it shows
+    if (m.art === 'bearbeiten') setGewaehlt(null); // the shape panel takes the place panel's slot
+    if (ebenenAus.has(m.ebeneId)) ebeneSchalten(m.ebeneId, false); // work where it shows
   };
   const zeichenEbene = ebenen?.find((e) => e.id === zeichenModus?.ebeneId) ?? null;
+  const zeichenArt = zeichenModus && zeichenModus.art !== 'bearbeiten' ? zeichenModus.art : null;
   const entwurf = useMemo<Entwurf | null>(
-    () => (werkzeug === 'zeichnen' && zeichenModus ? { art: zeichenModus.art, punkte: entwurfPunkte } : null),
-    [werkzeug, zeichenModus, entwurfPunkte],
+    () => (werkzeug === 'zeichnen' && zeichenArt ? { art: zeichenArt, punkte: entwurfPunkte } : null),
+    [werkzeug, zeichenArt, entwurfPunkte],
   );
-  // A click adds a corner, kept inside the image (the server refuses others).
+  // The mode's layer in the timeline shown: what snapping, linking and
+  // picking work on. Under the lens that is the group's geometry, also for
+  // shapes the group doesn't know (they exist in its world).
+  const geoFormen = useMemo<GeoForm[]>(
+    () =>
+      gmGesamt && zeichenEbene
+        ? formenDerZeitlinie(zeichenEbene, blick)
+            .filter((z) => z.form.bearbeitbar)
+            .map((z) => ({ id: z.form.id, art: z.form.art, punkte: z.punkte }))
+        : [],
+    [gmGesamt, zeichenEbene, blick],
+  );
+  const bearbeitung = useMemo<EditorDaten | null>(
+    () =>
+      werkzeug === 'bearbeiten' && karte
+        ? { formen: geoFormen, gewaehlt: gewaehlteForm, breite: karte.breite, hoehe: karte.hoehe }
+        : null,
+    [werkzeug, geoFormen, gewaehlteForm, karte],
+  );
+  /** Saves edited shapes as one batch; under the lens they become the group's deviations. */
+  const formenAendern = async (a: FormAenderung[]) => {
+    if (!zeichenEbene || !a.length) return;
+    const fuer = schluessel;
+    try {
+      ebeneErsetzen(await aendereFormen(zeichenEbene.id, blick, a), fuer);
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Speichern fehlgeschlagen.');
+      nachladen(); // back to what the server has
+    }
+  };
+  // A click adds a corner, kept inside the image (the server refuses others)
+  // and snapped onto a corner or edge of the layer unless Shift is held.
   // A second click on (nearly) the same spot is the first half of a
   // double-click, not a corner.
-  const eckeSetzen = (p: Punkt) => {
+  const eckeSetzen = (p: Punkt, ohneEinrasten: boolean) => {
     if (!karte) return;
-    const q = { x: Math.min(Math.max(p.x, 0), karte.breite), y: Math.min(Math.max(p.y, 0), karte.hoehe) };
+    const roh = { x: Math.min(Math.max(p.x, 0), karte.breite), y: Math.min(Math.max(p.y, 0), karte.hoehe) };
+    const q = (!ohneEinrasten && rasteEin(roh, geoFormen, EINRASTEN_PX / 2 ** zoom)?.punkt) || roh;
     const toleranz = 5 / 2 ** zoom;
     setZeichenWarnung('');
     setEntwurfPunkte((alt) => {
@@ -380,9 +423,12 @@ export default function Weltkarte() {
       legendeId = neueLegende;
     }
     try {
+      // Corners snapped onto a neighbour's edge get inserted there too.
+      const nachbarn = [...kantenVerknuepfen(geoFormen, entwurf.punkte, new Set())].map(([id, punkte]) => ({ id, punkte }));
       const r = await legeFormAn(zeichenEbene.id, {
         art: entwurf.art,
         punkte: entwurf.punkte,
+        nachbarn,
         name: d.name,
         legendeId,
         fuerAlleStufe: d.fuerAlleStufe,
@@ -462,7 +508,7 @@ export default function Weltkarte() {
     if (geloeschtId !== undefined && gewaehlt === geloeschtId) setGewaehlt(null);
   };
 
-  const kartenKlick = async (p: Punkt) => {
+  const kartenKlick = async (p: Punkt, mod: { shift: boolean } = { shift: false }) => {
     if (werkzeug === 'ort') {
       setNeuerOrt(p);
     } else if (werkzeug === 'verschieben' && gewaehlterOrt) {
@@ -477,7 +523,10 @@ export default function Weltkarte() {
     } else if (werkzeug === 'massstab') {
       messpunkt(p);
     } else if (werkzeug === 'zeichnen') {
-      eckeSetzen(p);
+      eckeSetzen(p, mod.shift);
+    } else if (werkzeug === 'bearbeiten') {
+      // Lines first, then the smallest area; a repeated click reaches the one below.
+      setGewaehlteForm(naechsterTreffer(trefferTest(p, geoFormen, TREFFER_PX / 2 ** zoom), gewaehlteForm));
     } else if (!werkzeug) {
       setGewaehlt(null); // a click on empty map clears the selection
     }
@@ -516,6 +565,13 @@ export default function Weltkarte() {
   useEffect(() => {
     if (!werkzeug) return;
     const h = (e: KeyboardEvent) => {
+      if (werkzeug === 'bearbeiten') {
+        // Corner keys belong to the editor; Esc drops the selection, then the mode.
+        if (e.key !== 'Escape' || (e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return;
+        if (gewaehlteForm !== null) setGewaehlteForm(null);
+        else setWerkzeug(null);
+        return;
+      }
       if (werkzeug !== 'zeichnen') {
         if (e.key === 'Escape') setWerkzeug(null);
         return;
@@ -662,10 +718,10 @@ export default function Weltkarte() {
             ? messpunkte.length === 0
               ? 'Auf die Karte klicken: Anfang einer Strecke mit bekannter Länge.'
               : 'Auf die Karte klicken: Ende der Strecke.'
-            : werkzeug === 'zeichnen' && zeichenModus
+            : (werkzeug === 'zeichnen' || werkzeug === 'bearbeiten') && zeichenModus
               ? zeichenWarnung ||
-                `${zeichenModus.art === 'flaeche' ? 'Fläche' : 'Linie'} · ${zeichenEbene?.name ?? ''}` +
-                  (blick !== null ? ` · Zeitlinie ${gruppenName(blick)}` : '')
+                `${zeichenModus.art === 'flaeche' ? 'Fläche' : zeichenModus.art === 'linie' ? 'Linie' : 'Bearbeiten'} · ${zeichenEbene?.name ?? ''}` +
+                  (blick !== null ? ` · nur Zeitlinie ${gruppenName(blick)}` : '')
               : '';
 
   // ── merge (GM, group place → GM place) ──────────────────────────────────
@@ -852,7 +908,7 @@ export default function Weltkarte() {
           )}
         </div>
         {/* While drawing, the keys are in the shortcut legend on the map. */}
-        {hinweis && <div className="wk-hinweis">{werkzeug === 'zeichnen' ? hinweis : `${hinweis} (Esc bricht ab)`}</div>}
+        {hinweis && <div className="wk-hinweis">{werkzeug === 'zeichnen' || werkzeug === 'bearbeiten' ? hinweis : `${hinweis} (Esc bricht ab)`}</div>}
 
         <aside ref={leisteRef} className="wk-leiste" aria-label="Orte und Filter">
           <div className="wk-leiste-kopf">
@@ -945,7 +1001,7 @@ export default function Weltkarte() {
               setEbenenZu(zu);
               schreib(SPEICHER.ebenenZu, zu ? '1' : '0');
             }}
-            zeichnen={werkzeug === 'zeichnen' ? zeichenModus : null}
+            zeichnen={werkzeug === 'zeichnen' || werkzeug === 'bearbeiten' ? zeichenModus : null}
             onZeichnen={gmGesamt && karte.kachelVersion > 0 ? zeichnenSetzen : undefined}
             onNeueEbene={gmGesamt ? () => setNeueEbene(true) : undefined}
           />
@@ -1089,7 +1145,7 @@ export default function Weltkarte() {
               fadenkreuz={!!werkzeug}
               linien={linien}
               onOrtKlick={ortKlick}
-              onKartenKlick={(p) => void kartenKlick(p)}
+              onKartenKlick={(p, mod) => void kartenKlick(p, mod)}
               onZoom={setZoom}
               unbekannt={blickDaten?.unbekannt}
               namen={blickDaten?.namen}
@@ -1097,6 +1153,9 @@ export default function Weltkarte() {
               entwurf={entwurf}
               onEntwurfSchliessen={zeichnenFertig}
               onEntwurfFertig={zeichnenFertig}
+              bearbeitung={bearbeitung}
+              onFormAendern={(a) => void formenAendern(a)}
+              onEditorFehler={setFehler}
             />
           ) : (
             <div className="wk-hinweisseite">
@@ -1127,9 +1186,9 @@ export default function Weltkarte() {
               <div className="wk-massstab-balken" style={{ width: massstab.px }} />
             </div>
           )}
-          {werkzeug === 'zeichnen' && zeichenModus && (
+          {(werkzeug === 'zeichnen' || werkzeug === 'bearbeiten') && zeichenModus && (
             <KuerzelLegende
-              art={zeichenModus.art}
+              modus={zeichenModus.art}
               zu={kuerzelZu}
               setzeZu={(zu) => {
                 setKuerzelZu(zu);
@@ -1291,7 +1350,7 @@ export default function Weltkarte() {
       />
       <FormDialog
         offen={formDialog}
-        art={zeichenModus?.art ?? 'flaeche'}
+        art={zeichenArt ?? 'flaeche'}
         ebene={zeichenEbene}
         zeitlinie={blick !== null ? gruppenName(blick) : null}
         onAbbrechen={() => setFormDialog(false)}

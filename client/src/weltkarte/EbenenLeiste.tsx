@@ -6,9 +6,10 @@
 import type { FormArt } from 'shared';
 import type { EbenenUebersicht, Hervorhebung } from './ebenen';
 
+/** A layer's draw or edit mode. */
 export interface Zeichenmodus {
   ebeneId: number;
-  art: FormArt;
+  art: FormArt | 'bearbeiten';
 }
 
 export function EbenenLeiste({
@@ -73,7 +74,7 @@ export function EbenenLeiste({
                 </label>
                 {onZeichnen && (
                   <div className="wk-ebene-werkzeuge wk-nur-maus" role="group" aria-label={`In „${ebene.name}“ zeichnen`}>
-                    {(['flaeche', 'linie'] as const).map((art) => {
+                    {(['flaeche', 'linie', 'bearbeiten'] as const).map((art) => {
                       const an = zeichnen?.ebeneId === ebene.id && zeichnen.art === art;
                       return (
                         <button
@@ -83,7 +84,7 @@ export function EbenenLeiste({
                           aria-pressed={an}
                           onClick={() => onZeichnen(an ? null : { ebeneId: ebene.id, art })}
                         >
-                          {art === 'flaeche' ? '⬠ Fläche' : '〰 Linie'}
+                          {art === 'flaeche' ? '⬠ Fläche' : art === 'linie' ? '〰 Linie' : '✎ Bearbeiten'}
                         </button>
                       );
                     })}

@@ -13,6 +13,8 @@ import { kachelUrl } from './api';
 import { escapeHtml, farbeVon, istGeheim, mitBeschriftung, typName } from './darstellung';
 import { glyphHtml } from './glyphen';
 import type { AnzeigeForm } from './ebenen';
+import { FormEditor } from './formEditor';
+import type { EditorDaten, FormAenderung } from './formEditor';
 
 export interface Punkt {
   x: number;
@@ -53,7 +55,8 @@ export const Karte = forwardRef<
     fadenkreuz: boolean;
     linien?: Linie[];
     onOrtKlick: (id: number) => void;
-    onKartenKlick: (p: Punkt) => void;
+    /** `shift`: held during the click (drawing: no snapping). */
+    onKartenKlick: (p: Punkt, mod: { shift: boolean }) => void;
     onZoom?: (zoom: number) => void;
     /** GM lens: places the group in view doesn't know (drawn faint). */
     unbekannt?: ReadonlySet<number>;
@@ -67,9 +70,32 @@ export const Karte = forwardRef<
     onEntwurfSchliessen?: () => void;
     /** Double-click while drawing (finishes the shape). */
     onEntwurfFertig?: () => void;
+    /** Edit mode: the edited layer's shapes and the selection; pins ignore clicks meanwhile. */
+    bearbeitung?: EditorDaten | null;
+    /** A finished corner drag or removal: the changed shapes, to save as one batch. */
+    onFormAendern?: (a: FormAenderung[]) => void;
+    onEditorFehler?: (text: string) => void;
   }
 >(function Karte(
-  { karte, orte, gewaehlt, fadenkreuz, linien, onOrtKlick, onKartenKlick, onZoom, unbekannt, namen, formen, entwurf, onEntwurfSchliessen, onEntwurfFertig },
+  {
+    karte,
+    orte,
+    gewaehlt,
+    fadenkreuz,
+    linien,
+    onOrtKlick,
+    onKartenKlick,
+    onZoom,
+    unbekannt,
+    namen,
+    formen,
+    entwurf,
+    onEntwurfSchliessen,
+    onEntwurfFertig,
+    bearbeitung,
+    onFormAendern,
+    onEditorFehler,
+  },
   ref,
 ) {
   const box = useRef<HTMLDivElement>(null);
@@ -88,8 +114,9 @@ export const Karte = forwardRef<
   // Labels of areas depend on the zoom (a label that doesn't fit is hidden).
   const [kartenZoom, setKartenZoom] = useState<number | null>(null);
   // Latest callbacks without re-creating the map on every render.
-  const cb = useRef({ onOrtKlick, onKartenKlick, onZoom, onEntwurfSchliessen, onEntwurfFertig });
-  cb.current = { onOrtKlick, onKartenKlick, onZoom, onEntwurfSchliessen, onEntwurfFertig };
+  const editor = useRef<FormEditor | null>(null);
+  const cb = useRef({ onOrtKlick, onKartenKlick, onZoom, onEntwurfSchliessen, onEntwurfFertig, onFormAendern, onEditorFehler });
+  cb.current = { onOrtKlick, onKartenKlick, onZoom, onEntwurfSchliessen, onEntwurfFertig, onFormAendern, onEditorFehler };
 
   // Map + tile layer: rebuilt when the map or its image version changes.
   useEffect(() => {
@@ -137,7 +164,12 @@ export const Karte = forwardRef<
     // clicks while drawing anyway).
     entwurfLayer.current = L.layerGroup().addTo(map);
     gummiband.current = L.polyline([], { className: 'wk-entwurf-gummi', weight: 2, interactive: false }).addTo(map);
-    map.on('click', (ev: L.LeafletMouseEvent) => cb.current.onKartenKlick(ausLL(ev.latlng)));
+    editor.current = new FormEditor(
+      map,
+      (a) => cb.current.onFormAendern?.(a),
+      (t) => cb.current.onEditorFehler?.(t),
+    );
+    map.on('click', (ev: L.LeafletMouseEvent) => cb.current.onKartenKlick(ausLL(ev.latlng), { shift: ev.originalEvent.shiftKey }));
     map.on('dblclick', () => {
       if (entwurfRef.current) cb.current.onEntwurfFertig?.();
     });
@@ -177,6 +209,8 @@ export const Karte = forwardRef<
       formenRenderer.current = null;
       entwurfLayer.current = null;
       gummiband.current = null;
+      editor.current?.entfernen();
+      editor.current = null;
     };
   }, [karte.id, karte.kachelVersion, karte.breite, karte.hoehe, karte.maxZoom, karte.kachelGroesse]);
 
@@ -297,14 +331,23 @@ export const Karte = forwardRef<
   // corner of an area is a bigger target (a fixed radius in screen pixels, so
   // closing works at every zoom); its click doesn't reach the map.
   const zeichnet = !!entwurf;
+  const bearbeitet = !!bearbeitung;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !box.current) return;
-    box.current.classList.toggle('wk-zeichnet', zeichnet);
+    box.current.classList.toggle('wk-zeichnet', zeichnet || bearbeitet);
     if (zeichnet) map.doubleClickZoom.disable();
     else map.doubleClickZoom.enable();
+    // Shift + drag would zoom to a box; Shift means "no snapping" here.
+    if (zeichnet || bearbeitet) map.boxZoom.disable();
+    else map.boxZoom.enable();
     if (!zeichnet) gummiband.current?.setLatLngs([]);
-  }, [zeichnet, karte.id, karte.kachelVersion]);
+  }, [zeichnet, bearbeitet, karte.id, karte.kachelVersion]);
+
+  // Edit mode: the editor owns its handles; it only gets the data.
+  useEffect(() => {
+    editor.current?.setze(bearbeitung ?? null);
+  }, [bearbeitung, karte.id, karte.kachelVersion]);
   useEffect(() => {
     const layer = entwurfLayer.current;
     if (!layer) return;
