@@ -40,61 +40,22 @@ import { KartenBildFehler, KartenMasseGeaendert, ladeKachel, speichereKartenbild
 import { meldeKartenAenderung, pruefeAbos } from './live.js';
 import { ladeAsset } from '../assets/store.js';
 import { ladePlan } from './plaene.js';
-import { betrachterFuer, gruppeAusAnfrage, kartenGruppenFuer } from './zugriff.js';
+import { betrachterFuer, kartenGruppenFuer } from './zugriff.js';
+import {
+  GRENZEN,
+  betrachter,
+  idParam,
+  istGmGesamt,
+  koordinate,
+  nichtGefunden,
+  nutzer,
+  sichtbareKarte,
+  textFeld,
+  ungueltig,
+  verboten,
+} from './anfrage.js';
 
 export const weltkarteApi = Router();
-
-const GRENZEN = { name: 120, label: 120, titel: 200, text: 20000 } as const;
-
-const nutzer = (req: Request) => req.user as SessionUser;
-const istGmGesamt = (b: KartenBetrachter) => b.istGm && b.gruppeId === null;
-
-function nichtGefunden(res: Response, was = 'Nicht gefunden'): void {
-  res.status(404).json({ error: was });
-}
-function verboten(res: Response): void {
-  res.status(403).json({ error: 'Keine Berechtigung' });
-}
-function ungueltig(res: Response, error: string): void {
-  res.status(400).json({ error });
-}
-
-/** Viewer for this request; answers 404 itself and returns null when there is none. */
-function betrachter(req: Request, res: Response): KartenBetrachter | null {
-  const b = betrachterFuer(nutzer(req), gruppeAusAnfrage(req.query.gruppe));
-  if (!b) nichtGefunden(res);
-  return b;
-}
-
-function idParam(v: unknown): number | null {
-  return typeof v === 'string' && /^\d{1,10}$/.test(v) ? Number(v) : null;
-}
-
-/** Trimmed text within a limit; undefined = field absent; null = invalid. */
-function textFeld(v: unknown, max: number, pflicht: boolean): string | undefined | null {
-  if (v === undefined) return pflicht ? null : undefined;
-  if (typeof v !== 'string') return null;
-  const t = v.trim();
-  if (t.length > max || (pflicht && !t)) return null;
-  return t;
-}
-
-function koordinate(v: unknown, max: number): number | null {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
-  if (v < 0 || (max > 0 && v > max)) return null;
-  return v;
-}
-
-/**
- * The map, if this viewer may see it (phase 2: the chain of places above a
- * sub-map decides, see karteSichtbar). Every route that touches a map or
- * something on it goes through here; undefined = answer 404.
- */
-function sichtbareKarte(id: number | null | undefined, b: KartenBetrachter): KarteZeile | undefined {
-  if (id === null || id === undefined) return undefined;
-  const karte = ladeKarte(id);
-  return karte && karteSichtbar(id, ladeKartenBaum(), b) ? karte : undefined;
-}
 
 /**
  * For tiles, which carry no group in their URL (they are cached per URL, and

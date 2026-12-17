@@ -2,6 +2,15 @@
 // what a viewer may see is decided afterwards by the pure rules in
 // shared/src/weltkarte.ts, never by WHERE clauses here. One authority for
 // visibility, and it is the tested one.
+import type {
+  EbeneVoll,
+  FormArt,
+  FormStufe,
+  FormVoll,
+  FormZeile,
+  Punkt,
+  ZeilenStufe,
+} from 'shared';
 import type { EintragKategorie, KarteKnoten, KartenArt, KartenBaum, KartenEintragVoll, KartenOrtVoll, OrtAbweichung, OrtKnoten, OrtTyp } from 'shared';
 import { db } from '../db.js';
 
@@ -278,4 +287,148 @@ export function mapVonOrt(ortId: number): number | undefined {
     | { map_id: number }
     | undefined;
   return r?.map_id;
+}
+
+// ── Phase 4: drawn layers ────────────────────────────────────────────────────
+
+/** Parses stored points; anything malformed reads as "no points" rather than throwing. */
+function punkteAus(json: string | null): Punkt[] | null {
+  if (json === null) return null;
+  try {
+    const v: unknown = JSON.parse(json);
+    if (!Array.isArray(v)) return null;
+    return v
+      .filter((p): p is Punkt => !!p && typeof p === 'object' && Number.isFinite(p.x) && Number.isFinite(p.y))
+      .map((p) => ({ x: p.x, y: p.y }));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Full layers of a map, or one layer when `ebeneId` is given. Soft-deleted
+ * layers, legend entries and shapes are left out. A shape (or a group's
+ * deviation) pointing at a deleted legend entry reads as pointing at none,
+ * so a deleted beast never reaches anyone through an old reference.
+ */
+export function ladeEbenenVoll(mapId: number, ebeneId?: number): EbeneVoll[] {
+  const nurEine = ebeneId !== undefined;
+  const ebenen = db
+    .prepare(
+      `SELECT id, name, sort FROM map_layers
+        WHERE map_id = ? AND geloescht_at IS NULL ${nurEine ? 'AND id = ?' : ''} ORDER BY sort, id`,
+    )
+    .all(...(nurEine ? [mapId, ebeneId] : [mapId])) as { id: number; name: string; sort: number }[];
+  if (ebenen.length === 0) return [];
+  const ids = ebenen.map((e) => e.id);
+  const platz = ids.map(() => '?').join(',');
+
+  const legende = db
+    .prepare(
+      `SELECT id, layer_id, name, farbe, sort FROM map_legend_entries
+        WHERE layer_id IN (${platz}) AND geloescht_at IS NULL ORDER BY sort, id`,
+    )
+    .all(...ids) as { id: number; layer_id: number; name: string; farbe: string; sort: number }[];
+  const lebend = new Set(legende.map((l) => l.id));
+  const legendeOk = (id: number | null) => (id !== null && lebend.has(id) ? id : null);
+
+  const formen = db
+    .prepare(
+      `SELECT id, layer_id, art, points_json, name, legend_id, owner_group_id, zeitlinie_gruppe_id, fuer_alle_stufe
+         FROM map_shapes WHERE layer_id IN (${platz}) AND geloescht_at IS NULL ORDER BY id`,
+    )
+    .all(...ids) as {
+    id: number;
+    layer_id: number;
+    art: string;
+    points_json: string;
+    name: string | null;
+    legend_id: number | null;
+    owner_group_id: number | null;
+    zeitlinie_gruppe_id: number | null;
+    fuer_alle_stufe: string | null;
+  }[];
+  const zeilen = db
+    .prepare(
+      `SELECT r.shape_id, r.group_id, r.stufe, r.ungueltig, r.points_json, r.name, r.legend_id
+         FROM map_shape_reveals r JOIN map_shapes s ON s.id = r.shape_id
+        WHERE s.layer_id IN (${platz}) AND s.geloescht_at IS NULL ORDER BY r.group_id`,
+    )
+    .all(...ids) as {
+    shape_id: number;
+    group_id: number;
+    stufe: string | null;
+    ungueltig: number;
+    points_json: string | null;
+    name: string | null;
+    legend_id: number | null;
+  }[];
+
+  const zeilenJeForm = new Map<number, FormZeile[]>();
+  for (const z of zeilen) {
+    const l = zeilenJeForm.get(z.shape_id) ?? [];
+    l.push({
+      gruppeId: z.group_id,
+      stufe: z.stufe as ZeilenStufe | null,
+      ungueltig: !!z.ungueltig,
+      punkte: punkteAus(z.points_json),
+      name: z.name,
+      legendeId: legendeOk(z.legend_id),
+    });
+    zeilenJeForm.set(z.shape_id, l);
+  }
+  const formenJeEbene = new Map<number, FormVoll[]>();
+  for (const f of formen) {
+    const l = formenJeEbene.get(f.layer_id) ?? [];
+    l.push({
+      id: f.id,
+      art: f.art as FormArt,
+      punkte: punkteAus(f.points_json) ?? [],
+      name: f.name,
+      legendeId: legendeOk(f.legend_id),
+      gruppeId: f.owner_group_id,
+      zeitlinieGruppeId: f.zeitlinie_gruppe_id,
+      fuerAlleStufe: f.fuer_alle_stufe as FormStufe | null,
+      // A group's own shape has no deviations or reveals: it is that group's alone.
+      zeilen: f.owner_group_id === null ? (zeilenJeForm.get(f.id) ?? []) : [],
+    });
+    formenJeEbene.set(f.layer_id, l);
+  }
+  return ebenen.map((e) => ({
+    id: e.id,
+    name: e.name,
+    sort: e.sort,
+    legende: legende
+      .filter((l) => l.layer_id === e.id)
+      .map((l) => ({ id: l.id, name: l.name, farbe: l.farbe, sort: l.sort })),
+    formen: formenJeEbene.get(e.id) ?? [],
+  }));
+}
+
+/** The map a layer belongs to (live layers only). */
+export function mapVonEbene(ebeneId: number): number | undefined {
+  const r = db.prepare('SELECT map_id FROM map_layers WHERE id = ? AND geloescht_at IS NULL').get(ebeneId) as
+    | { map_id: number }
+    | undefined;
+  return r?.map_id;
+}
+
+/** Layer and map of a live shape on a live layer. */
+export function ebeneVonForm(formId: number): { mapId: number; ebeneId: number } | undefined {
+  return db
+    .prepare(
+      `SELECT l.map_id AS mapId, l.id AS ebeneId FROM map_shapes s JOIN map_layers l ON l.id = s.layer_id
+        WHERE s.id = ? AND s.geloescht_at IS NULL AND l.geloescht_at IS NULL`,
+    )
+    .get(formId) as { mapId: number; ebeneId: number } | undefined;
+}
+
+/** Layer and map of a live legend entry on a live layer. */
+export function ebeneVonLegende(legendeId: number): { mapId: number; ebeneId: number } | undefined {
+  return db
+    .prepare(
+      `SELECT l.map_id AS mapId, l.id AS ebeneId FROM map_legend_entries e JOIN map_layers l ON l.id = e.layer_id
+        WHERE e.id = ? AND e.geloescht_at IS NULL AND l.geloescht_at IS NULL`,
+    )
+    .get(legendeId) as { mapId: number; ebeneId: number } | undefined;
 }
