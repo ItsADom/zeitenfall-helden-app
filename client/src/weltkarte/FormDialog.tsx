@@ -1,13 +1,17 @@
 // Saving a freshly drawn shape (phase 4, GM): name, legend entry (an existing
 // one, none, or a new one made on the spot) and, in the canon, who sees it.
 // Under the lens the shape goes into that group's timeline only.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormArt, FormStufe, KartenEbene } from 'shared';
 import { Dialog } from '../components/Dialog';
 
 const GRENZE_NAME = 120;
 const NEU = 'neu';
 // Defaults for a new legend entry: the first one the layer doesn't use yet.
+// The dialog opens on the click that closes an area; when that click was the
+// first half of a double-click, the second half lands on the backdrop. Close
+// requests this soon after opening are that, not a decision.
+const SCHUTZ_MS = 450;
 const FARBEN = ['#3a6fb5', '#b5452f', '#3f7d3f', '#d4a017', '#7a4fa0', '#c07a1a', '#2a8a8a', '#a03a6f'];
 
 export interface FormDaten {
@@ -41,8 +45,13 @@ export function FormDialog({
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
   const eintraege = ebene?.legende ?? [];
+  const offenSeit = useRef(0);
+  const abbrechen = () => {
+    if (Date.now() - offenSeit.current >= SCHUTZ_MS) onAbbrechen();
+  };
   useEffect(() => {
     if (!offen) return;
+    offenSeit.current = Date.now();
     setName('');
     setFehler('');
     setNeuName('');
@@ -75,11 +84,11 @@ export function FormDialog({
   return (
     <Dialog
       open={offen}
-      onClose={onAbbrechen}
+      onClose={abbrechen}
       title={art === 'flaeche' ? 'Neue Fläche' : 'Neue Linie'}
       footer={
         <>
-          <button type="button" className="small" onClick={onAbbrechen}>Abbrechen</button>
+          <button type="button" className="small" onClick={abbrechen}>Abbrechen</button>
           <button type="button" className="primary" disabled={!bereit} onClick={speichern}>
             Speichern
           </button>

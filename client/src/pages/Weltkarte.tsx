@@ -264,6 +264,10 @@ export default function Weltkarte() {
     setGewaehlt(null);
     setHervor(null);
     setWerkzeugRoh(null);
+    setZeichenModus(null);
+    setEntwurfPunkte([]);
+    setZeichenWarnung('');
+    setFormDialog(false);
     setEtappen([]);
     setMesspunkte([]);
     setFehler('');
@@ -316,10 +320,13 @@ export default function Weltkarte() {
     schreib(SPEICHER.ebenenAus, JSON.stringify([...neu]));
   };
 
-  /** Puts the GM's answer for one layer into the loaded list. */
-  const ebeneErsetzen = (neu: KartenEbene) =>
+  /**
+   * Puts the GM's answer for one layer into the loaded list, if that list
+   * still belongs to the map and view the request was made for.
+   */
+  const ebeneErsetzen = (neu: KartenEbene, fuer: string | null = schluessel) =>
     setEbenenGeladen((alt) => {
-      if (!alt) return alt;
+      if (!alt || alt.schluessel !== fuer) return alt;
       const da = alt.ebenen.some((e) => e.id === neu.id);
       return { ...alt, ebenen: da ? alt.ebenen.map((e) => (e.id === neu.id ? neu : e)) : [...alt.ebenen, neu] };
     });
@@ -362,12 +369,13 @@ export default function Weltkarte() {
   };
   const formSpeichern = async (d: FormDaten) => {
     if (!entwurf || !zeichenEbene) return;
+    const fuer = schluessel;
     let legendeId = typeof d.legende === 'number' ? d.legende : null;
     let neueLegende: number | null = null;
     if (d.legende !== null && typeof d.legende === 'object') {
       const vorher = new Set(zeichenEbene.legende.map((l) => l.id));
       const e = await legeLegendeAn(zeichenEbene.id, d.legende);
-      ebeneErsetzen(e);
+      ebeneErsetzen(e, fuer);
       neueLegende = e.legende.find((l) => !vorher.has(l.id))?.id ?? null;
       legendeId = neueLegende;
     }
@@ -380,10 +388,10 @@ export default function Weltkarte() {
         fuerAlleStufe: d.fuerAlleStufe,
         zeitlinie: blick,
       });
-      ebeneErsetzen(r.ebene);
+      ebeneErsetzen(r.ebene, fuer);
     } catch (e) {
       // Don't leave an unused legend entry behind for a shape that wasn't saved.
-      if (neueLegende !== null) await loescheLegende(neueLegende).then(ebeneErsetzen).catch(() => undefined);
+      if (neueLegende !== null) await loescheLegende(neueLegende).then((x) => ebeneErsetzen(x, fuer)).catch(() => undefined);
       throw e;
     }
     setFormDialog(false);
@@ -512,7 +520,8 @@ export default function Weltkarte() {
         if (e.key === 'Escape') setWerkzeug(null);
         return;
       }
-      if (formDialog || neueEbene) return;
+      // Any open dialog keeps its keys (Esc closes it, not the drawing).
+      if (formDialog || neueEbene || (e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return;
       if (e.key === 'Escape') {
         if (entwurfPunkte.length) {
           setEntwurfPunkte([]);
@@ -655,8 +664,8 @@ export default function Weltkarte() {
               : 'Auf die Karte klicken: Ende der Strecke.'
             : werkzeug === 'zeichnen' && zeichenModus
               ? zeichenWarnung ||
-                `${zeichenModus.art === 'flaeche' ? 'Fläche' : 'Linie'} in „${zeichenEbene?.name ?? ''}“` +
-                  (blick !== null ? `, nur Zeitlinie ${gruppenName(blick)}` : '')
+                `${zeichenModus.art === 'flaeche' ? 'Fläche' : 'Linie'} · ${zeichenEbene?.name ?? ''}` +
+                  (blick !== null ? ` · Zeitlinie ${gruppenName(blick)}` : '')
               : '';
 
   // ── merge (GM, group place → GM place) ──────────────────────────────────
@@ -842,7 +851,8 @@ export default function Weltkarte() {
             </>
           )}
         </div>
-        {hinweis && <div className="wk-hinweis">{hinweis} (Esc bricht ab)</div>}
+        {/* While drawing, the keys are in the shortcut legend on the map. */}
+        {hinweis && <div className="wk-hinweis">{werkzeug === 'zeichnen' ? hinweis : `${hinweis} (Esc bricht ab)`}</div>}
 
         <aside ref={leisteRef} className="wk-leiste" aria-label="Orte und Filter">
           <div className="wk-leiste-kopf">
@@ -1270,7 +1280,8 @@ export default function Weltkarte() {
         start=""
         onAbbrechen={() => setNeueEbene(false)}
         onSpeichern={async (name) => {
-          ebeneErsetzen(await legeEbeneAn(karte.id, name));
+          const fuer = schluessel;
+          ebeneErsetzen(await legeEbeneAn(karte.id, name), fuer);
           setNeueEbene(false);
           if (ebenenZu) {
             setEbenenZu(false);
