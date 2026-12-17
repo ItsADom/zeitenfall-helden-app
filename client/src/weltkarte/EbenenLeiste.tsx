@@ -88,7 +88,7 @@ export function EbenenLeiste({
                         <button
                           key={art}
                           type="button"
-                          className={an ? 'wk-an' : ''}
+                          className={an ? 'small wk-an' : 'small'}
                           aria-pressed={an}
                           onClick={() => onZeichnen(an ? null : { ebeneId: ebene.id, art })}
                         >
