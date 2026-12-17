@@ -64,7 +64,8 @@ Notes from the build:
     to the first (20 then 20 is the best case, 1 then 1 the worst), and the GM
     reads it as they like.
   - The role of „Wettermacher" rotates through the group's players (no
-    companions) in a fixed order the GM sets. Each day's weather is someone
+    companions) in a fixed order: by default alphabetical by player name
+    (then character name), which the GM can rearrange. Each day's weather is someone
     else's fault.
   - „Neuer Tag" moves the rotation on by one and sends the next Wettermacher a
     roll request. The roll goes through the normal dice system, so it shows in

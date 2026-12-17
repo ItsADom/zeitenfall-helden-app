@@ -118,10 +118,17 @@ export function anzeigeVon(k: KalenderZeile): KalenderAnzeige {
   };
 }
 
-/** The group's characters (companions and forms have no group_id, so they never appear). */
+/**
+ * The group's characters (companions and forms have no group_id, so they never
+ * appear), in the default weather order: alphabetically by player name, then
+ * by character name for a player with more than one.
+ */
 export function mitgliederVon(groupId: number): Mitglied[] {
   return db
-    .prepare('SELECT id, name, owner_user_id AS ownerUserId FROM characters WHERE group_id = ? ORDER BY name COLLATE NOCASE, id')
+    .prepare(
+      `SELECT c.id, c.name, c.owner_user_id AS ownerUserId FROM characters c JOIN users u ON u.id = c.owner_user_id
+        WHERE c.group_id = ? ORDER BY u.display_name COLLATE NOCASE, c.name COLLATE NOCASE, c.id`,
+    )
     .all(groupId) as Mitglied[];
 }
 
