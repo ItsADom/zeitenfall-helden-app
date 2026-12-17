@@ -32,4 +32,5 @@ export * from './tokenIcons.js';
 export * from './sheetDomains.js';
 export * from './weltkarte.js';
 export * from './weltkarteKarten.js';
+export * from './weltkarteEbenen.js';
 export * from './companions.js';

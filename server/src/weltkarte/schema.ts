@@ -198,3 +198,72 @@ db.exec(`
   if (!spalten.has('plan_map_id')) db.exec('ALTER TABLE boards ADD COLUMN plan_map_id INTEGER REFERENCES maps(id) ON DELETE SET NULL');
   if (!spalten.has('perm_plans')) db.exec("ALTER TABLE boards ADD COLUMN perm_plans TEXT NOT NULL DEFAULT 'gm'");
 }
+
+// ── Phase 4: drawn layers (docs/concepts/world-map.md, "Phase 4") ────────────
+//
+// Layers of areas and lines on one map, each with a legend. All new tables,
+// so CREATE TABLE IF NOT EXISTS is the whole migration. The rules (who sees
+// which shape at which level) live in shared/src/weltkarteEbenen.ts.
+//
+//  * Shapes and legend entries are deleted softly, like places.
+//  * points_json holds Punkt[] in original-image pixels of the map. Linked
+//    corners of neighbouring areas are simply identical coordinates.
+//  * legend_id SET NULL: a hard-deleted legend entry leaves its shapes
+//    without one (grey), never deletes them.
+//  * owner_group_id: NULL = GM shape (v1 only has these). SET NULL on a
+//    group delete would make a group shape a GM shape; it is then visible to
+//    nobody but the GM (no fuer_alle level, no reveal rows), like places.
+//  * Reveal rows carry a level: 'umriss' (outline only) or 'bekannt'.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS map_layers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    map_id INTEGER NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    sort INTEGER NOT NULL DEFAULT 0,
+    erstellt_von INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    geloescht_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_map_layers_map ON map_layers(map_id);
+
+  CREATE TABLE IF NOT EXISTS map_legend_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    layer_id INTEGER NOT NULL REFERENCES map_layers(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    -- #rrggbb, checked on write (istFarbe).
+    farbe TEXT NOT NULL,
+    sort INTEGER NOT NULL DEFAULT 0,
+    geloescht_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_map_legend_entries_layer ON map_legend_entries(layer_id);
+
+  CREATE TABLE IF NOT EXISTS map_shapes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    layer_id INTEGER NOT NULL REFERENCES map_layers(id) ON DELETE CASCADE,
+    -- 'flaeche' (polygon) or 'linie' (polyline); checked on write.
+    art TEXT NOT NULL,
+    points_json TEXT NOT NULL DEFAULT '[]',
+    -- The region's own name, separate from who holds it (the legend entry).
+    name TEXT,
+    legend_id INTEGER REFERENCES map_legend_entries(id) ON DELETE SET NULL,
+    owner_group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
+    -- Common knowledge level for every fixed group: NULL, 'umriss', 'bekannt'.
+    fuer_alle_stufe TEXT,
+    erstellt_von INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    geloescht_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_map_shapes_layer ON map_shapes(layer_id);
+
+  CREATE TABLE IF NOT EXISTS map_shape_reveals (
+    shape_id INTEGER NOT NULL REFERENCES map_shapes(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    stufe TEXT NOT NULL,
+    revealed_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (shape_id, group_id)
+  );
+`);
