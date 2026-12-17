@@ -3,7 +3,7 @@
 // Every place-level call carries the group the viewer LOOKS AS (`gruppe`):
 // a player always names one; the GM names one for the read-only preview and
 // none for the full view. The server decides from that what to send.
-import type { EintragKategorie, FormArt, FormStufe, KartenEbene, KartenOrt, OrtTyp, PlanDaten } from 'shared';
+import type { EintragKategorie, FormArt, FormStufe, KartenEbene, KartenOrt, OrtTyp, PlanDaten, ZeilenStufe } from 'shared';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api';
 
 export interface KartenGruppe {
@@ -105,8 +105,38 @@ export const legeFormAn = (
     legendeId: number | null;
     fuerAlleStufe: FormStufe | null;
     zeitlinie: number | null;
+    /** Neighbours that get a snapped corner inserted on their edge (same transaction). */
+    nachbarn?: { id: number; punkte: { x: number; y: number }[] }[];
   },
 ) => apiPost<EbeneAntwort & { formId: number }>(`${BASIS}/ebenen/${ebeneId}/formen`, daten);
+
+export interface FormPatch {
+  id: number;
+  punkte?: { x: number; y: number }[];
+  name?: string | null;
+  legendeId?: number | null;
+  fuerAlleStufe?: FormStufe | null;
+}
+/** Several shapes of one layer in one transaction; under `zeitlinie` the changes become that group's deviations. */
+export const aendereFormen = (ebeneId: number, zeitlinie: number | null, formen: FormPatch[]) =>
+  apiPatch<EbeneAntwort>(`${BASIS}/ebenen/${ebeneId}/formen`, { zeitlinie, formen }).then((r) => r.ebene);
+/** Canon: soft delete. Under `zeitlinie`: the shape no longer exists in that group's world. */
+export const loescheForm = (formId: number, zeitlinie: number | null) =>
+  apiDelete<EbeneAntwort>(`${BASIS}/formen/${formId}${zeitlinie === null ? '' : `?zeitlinie=${zeitlinie}`}`).then((r) => r.ebene);
+export type KanonFeld = 'punkte' | 'name' | 'legende' | 'ungueltig';
+/** „Zurück zum Kanon": drops the group's deviations (all, or the fields named). */
+export const formZumKanon = (formId: number, gruppeId: number, felder?: KanonFeld[]) =>
+  apiDelete<EbeneAntwort>(`${BASIS}/formen/${formId}/zeitlinie/${gruppeId}`, felder ? { felder } : undefined).then((r) => r.ebene);
+/** What a group knows of a shape; null = as „für alle" says. */
+export const setzeFormStufe = (formId: number, gruppeId: number, stufe: ZeilenStufe | null) =>
+  apiPut<EbeneAntwort>(`${BASIS}/formen/${formId}/gruppen/${gruppeId}`, { stufe }).then((r) => r.ebene);
+export const aendereEbene = (ebeneId: number, name: string) =>
+  apiPatch<EbeneAntwort>(`${BASIS}/ebenen/${ebeneId}`, { name }).then((r) => r.ebene);
+export const loescheEbene = (ebeneId: number) => apiDelete<{ ok: true }>(`${BASIS}/ebenen/${ebeneId}`);
+export const aendereLegende = (legendeId: number, daten: { name?: string; farbe?: string }) =>
+  apiPatch<EbeneAntwort>(`${BASIS}/legende/${legendeId}`, daten).then((r) => r.ebene);
+export const ordneLegende = (ebeneId: number, ids: number[]) =>
+  apiPut<EbeneAntwort>(`${BASIS}/ebenen/${ebeneId}/legende/reihenfolge`, { ids }).then((r) => r.ebene);
 
 /** `aufdecken` (GM only): the group the lens is on, revealed to in the same request. */
 export const legeOrtAn = (

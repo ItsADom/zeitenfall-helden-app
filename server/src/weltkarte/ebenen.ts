@@ -29,6 +29,7 @@ import {
   istFormArt,
   istFormStufe,
   istZeilenStufe,
+  rundePunkt,
 } from 'shared';
 import type { BetroffeneGruppen, EbeneVoll, FormArt, FormStufe, FormVoll, KartenBetrachter, Punkt, ZeilenStufe } from 'shared';
 import { requireAuth, requireGm } from '../auth.js';
@@ -61,8 +62,11 @@ const MAX_REIHE = 500;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-/** Points rounded to 1/100 px: small JSON, and linked corners stay identical. */
-const runde = (p: readonly Punkt[]): Punkt[] => p.map((q) => ({ x: Math.round(q.x * 100) / 100, y: Math.round(q.y * 100) / 100 }));
+/**
+ * Points rounded to 1/100 px: small JSON, and linked corners stay identical.
+ * The client rounds with the same shared function, so its copies match.
+ */
+const runde = (p: readonly Punkt[]): Punkt[] => p.map(rundePunkt);
 const gleichePunkte = (a: readonly Punkt[], b: readonly Punkt[]) =>
   a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y);
 
@@ -405,14 +409,30 @@ ebenenApi.post('/ebenen/:id/formen', requireAuth, requireGm, (req, res) => {
   if (fuerAlle !== null && (!istFormStufe(fuerAlle) || zl !== null)) {
     return ungueltig(res, zl !== null ? '„Für alle" gilt nur für Formen des Kanons.' : 'Unbekannte Stufe.');
   }
-  const id = Number(
-    db
-      .prepare(
-        `INSERT INTO map_shapes (layer_id, art, points_json, name, legend_id, zeitlinie_gruppe_id, fuer_alle_stufe, erstellt_von)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(ebene.id, art, JSON.stringify(punkte), name || null, legendeId, zl, fuerAlle, nutzer(req).id).lastInsertRowid,
-  );
+  // Neighbours whose edge a new corner snapped onto get that corner too, in
+  // the same transaction and the same timeline (only their points).
+  const nachbarRoh: unknown = req.body?.nachbarn ?? [];
+  if (!Array.isArray(nachbarRoh) || nachbarRoh.length > MAX_BATCH) return ungueltig(res, 'Ungültige Nachbarn.');
+  const nachbarn: FormAenderung[] = [];
+  for (const n of nachbarRoh) {
+    if (!n || typeof n !== 'object' || Object.keys(n).some((k) => k !== 'id' && k !== 'punkte')) return ungueltig(res, 'Ungültige Nachbarn.');
+    const a = pruefeAenderung(n, ebene, karte, zl);
+    if (typeof a === 'string') return ungueltig(res, a);
+    if (nachbarn.some((x) => x.form.id === a.form.id)) return ungueltig(res, 'Eine Form ist doppelt genannt.');
+    nachbarn.push(a);
+  }
+  const id = db.transaction(() => {
+    const neu = Number(
+      db
+        .prepare(
+          `INSERT INTO map_shapes (layer_id, art, points_json, name, legend_id, zeitlinie_gruppe_id, fuer_alle_stufe, erstellt_von)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(ebene.id, art, JSON.stringify(punkte), name || null, legendeId, zl, fuerAlle, nutzer(req).id).lastInsertRowid,
+    );
+    wendeAn(nachbarn, zl);
+    return neu;
+  })();
   ebeneGeaendert(karte.id, ebene, ebene.id);
   res.status(201).json({ ...ebeneAntwort(karte.id, ebene.id), formId: id });
 });

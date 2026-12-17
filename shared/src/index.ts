@@ -33,4 +33,5 @@ export * from './sheetDomains.js';
 export * from './weltkarte.js';
 export * from './weltkarteKarten.js';
 export * from './weltkarteEbenen.js';
+export * from './weltkarteBearbeiten.js';
 export * from './companions.js';
