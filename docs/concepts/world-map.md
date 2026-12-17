@@ -968,7 +968,10 @@ One commit per step on `develop`.
    „Zurück zum Kanon". Verified in the browser (GM lens on A, players of A
    and B, light + dark).
 3. **Client view**: render layers (fill, hatch, labels, hover), sidebar legend
-   with toggles and highlight; lens shows the group's timeline.
+   with toggles and highlight; lens shows the group's timeline. *Built*
+   (`client/src/weltkarte/ebenen.ts` decides what is drawn and how,
+   `EbenenLeiste.tsx` is the sidebar section; shapes live in their own
+   Leaflet panes below routes and pins, with their own SVG renderer).
 4. **Client drawing**: draw modes, close on start point, undo/cancel,
    self-crossing warning, shortcut overlay.
 5. **Client editing**: selection, corner and midpoint handles, snapping to

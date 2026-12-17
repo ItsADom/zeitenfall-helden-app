@@ -5,13 +5,14 @@
 // of the original image and the tile grid starts at the image's top-left.
 // Leaflet zoom 0 shows the original 1:1, which is pyramid level maxZoom; the
 // tile layer's zoomOffset maps one to the other (server/src/weltkarte/kacheln.ts).
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import L from 'leaflet';
 import type { KartenOrt } from 'shared';
 import type { KarteInfo } from './api';
 import { kachelUrl } from './api';
 import { escapeHtml, farbeVon, istGeheim, mitBeschriftung, typName } from './darstellung';
 import { glyphHtml } from './glyphen';
+import type { AnzeigeForm } from './ebenen';
 
 export interface Punkt {
   x: number;
@@ -52,12 +53,19 @@ export const Karte = forwardRef<
     unbekannt?: ReadonlySet<number>;
     /** GM lens: the name the group in view knows a place by, where it differs. */
     namen?: ReadonlyMap<number, string>;
+    /** Drawn layers (phase 4), already reduced to what is shown and how. */
+    formen?: AnzeigeForm[];
   }
->(function Karte({ karte, orte, gewaehlt, fadenkreuz, linien, onOrtKlick, onKartenKlick, onZoom, unbekannt, namen }, ref) {
+>(function Karte({ karte, orte, gewaehlt, fadenkreuz, linien, onOrtKlick, onKartenKlick, onZoom, unbekannt, namen, formen }, ref) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerLayer = useRef<L.LayerGroup | null>(null);
   const linienLayer = useRef<L.LayerGroup | null>(null);
+  const formenLayer = useRef<L.LayerGroup | null>(null);
+  const formLabelLayer = useRef<L.LayerGroup | null>(null);
+  const formenRenderer = useRef<L.Renderer | null>(null);
+  // Labels of areas depend on the zoom (a label that doesn't fit is hidden).
+  const [kartenZoom, setKartenZoom] = useState<number | null>(null);
   // Latest callbacks without re-creating the map on every render.
   const cb = useRef({ onOrtKlick, onKartenKlick, onZoom });
   cb.current = { onOrtKlick, onKartenKlick, onZoom };
@@ -92,13 +100,26 @@ export const Karte = forwardRef<
     map.fitBounds(grenzen);
     map.setMinZoom(Math.min(map.getZoom(), map.getBoundsZoom(grenzen)) - 0.5);
     map.setMaxBounds(grenzen.pad(0.15));
+    // Drawn layers in panes of their own, below route lines (overlayPane,
+    // 400) and markers (600): redrawing them can never put an area on top of
+    // a route, and their labels stay under the place pins. Their own SVG
+    // renderer is needed for a pane other than overlayPane.
+    map.createPane('wkFormen').style.zIndex = '350';
+    map.createPane('wkFormLabels').style.zIndex = '450';
+    formenRenderer.current = L.svg({ pane: 'wkFormen' });
+    formenLayer.current = L.layerGroup().addTo(map);
+    formLabelLayer.current = L.layerGroup().addTo(map);
     // Lines below the markers, so a place stays clickable for snapping.
     linienLayer.current = L.layerGroup().addTo(map);
     markerLayer.current = L.layerGroup().addTo(map);
     map.on('click', (ev: L.LeafletMouseEvent) => cb.current.onKartenKlick(ausLL(ev.latlng)));
-    map.on('zoomend', () => cb.current.onZoom?.(map.getZoom()));
+    map.on('zoomend', () => {
+      cb.current.onZoom?.(map.getZoom());
+      setKartenZoom(map.getZoom());
+    });
     mapRef.current = map;
     cb.current.onZoom?.(map.getZoom());
+    setKartenZoom(map.getZoom());
     // The container's size settles after layout (sidebar, fonts).
     const ro = new ResizeObserver(() => map.invalidateSize());
     ro.observe(box.current);
@@ -108,6 +129,9 @@ export const Karte = forwardRef<
       mapRef.current = null;
       markerLayer.current = null;
       linienLayer.current = null;
+      formenLayer.current = null;
+      formLabelLayer.current = null;
+      formenRenderer.current = null;
     };
   }, [karte.id, karte.kachelVersion, karte.breite, karte.hoehe, karte.maxZoom, karte.kachelGroesse]);
 
@@ -138,6 +162,62 @@ export const Karte = forwardRef<
       m.addTo(layer);
     }
   }, [orte, gewaehlt, karte.id, karte.kachelVersion, unbekannt, namen]);
+
+  // Drawn layers. Shapes are hoverable (tooltip) but never catch a click:
+  // regions may cover the whole map, and a click on "free space" must still
+  // reach the map (deselect a place, add a route point). Leaflet paths bubble
+  // their clicks to the map by default; nothing here stops that, and nothing
+  // is draggable outside edit mode (concept: "locked by default").
+  useEffect(() => {
+    const layer = formenLayer.current;
+    const renderer = formenRenderer.current;
+    if (!layer || !renderer) return;
+    layer.clearLayers();
+    for (const f of formen ?? []) {
+      const lls = f.punkte.map(zuLL);
+      const klassen = [
+        'wk-form',
+        `wk-form--${f.art}`,
+        f.farbe ? '' : 'wk-form--ohne',
+        f.blass ? 'wk-form--blass' : '',
+        f.betont ? 'wk-form--betont' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const optionen: L.PolylineOptions = { renderer, className: klassen, weight: f.art === 'linie' ? 3 : 1.5, bubblingMouseEvents: true };
+      const pfad = f.art === 'flaeche' ? L.polygon(lls, optionen) : L.polyline(lls, optionen);
+      pfad.bindTooltip(escapeHtml(f.titel), { sticky: true, direction: 'top', className: 'wk-form-tip', offset: [0, -8] });
+      pfad.addTo(layer);
+      if (f.farbe) pfad.getElement()?.setAttribute('style', `--c:${f.farbe}`);
+      if (f.schraffur && f.art === 'flaeche') {
+        L.polygon(lls, { renderer, className: `wk-form-schraffur${f.blass ? ' wk-form--blass' : ''}`, weight: 0, interactive: false }).addTo(layer);
+      }
+    }
+  }, [formen, karte.id, karte.kachelVersion]);
+
+  // Area labels: only where the area is big enough on screen for its name.
+  useEffect(() => {
+    const layer = formLabelLayer.current;
+    if (!layer || kartenZoom === null) return;
+    layer.clearLayers();
+    const massstab = 2 ** kartenZoom; // CRS.Simple: zoom 0 = 1:1
+    for (const f of formen ?? []) {
+      if (!f.label || !f.labelBei) continue;
+      const breitePx = f.breite * massstab;
+      const hoehePx = f.hoehe * massstab;
+      if (breitePx < Math.min(f.label.length * 7 + 16, 220) || hoehePx < 22) continue;
+      L.marker(zuLL(f.labelBei), {
+        pane: 'wkFormLabels',
+        interactive: false,
+        keyboard: false,
+        icon: L.divIcon({
+          html: `<span class="wk-formlabel${f.blass ? ' wk-formlabel--blass' : ''}">${escapeHtml(f.label)}</span>`,
+          className: 'wk-formlabel-host',
+          iconSize: [0, 0],
+        }),
+      }).addTo(layer);
+    }
+  }, [formen, kartenZoom, karte.id, karte.kachelVersion]);
 
   // Route and measurement lines. Not interactive: clicks go through to the map.
   useEffect(() => {
@@ -180,5 +260,17 @@ export const Karte = forwardRef<
     karte: () => mapRef.current,
   }));
 
-  return <div ref={box} className="wk-leaflet" />;
+  return (
+    <>
+      <div ref={box} className="wk-leaflet" />
+      {/* Hatch for outline-only and unassigned areas, referenced from CSS (fill: url(#wk-schraffur)). */}
+      <svg className="wk-defs" aria-hidden="true" focusable="false">
+        <defs>
+          <pattern id="wk-schraffur" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="9" className="wk-schraffur-linie" />
+          </pattern>
+        </defs>
+      </svg>
+    </>
+  );
 });

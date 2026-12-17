@@ -11,10 +11,10 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { darfEntwurfSetzen, darfKarteBearbeiten, EINTRAG_KATEGORIEN, massstabStufe, ORT_TYPEN, ortBekannt, ortNameFuer } from 'shared';
 import { streckeInPx, streckeText } from 'shared';
-import type { KartenOrt, OrtTyp } from 'shared';
+import type { KartenEbene, KartenOrt, OrtTyp } from 'shared';
 import { useAuth } from '../App';
 import type { Ansicht, KarteInfo, KartenGruppe } from '../weltkarte/api';
-import { aendereKarte, aendereOrt, erneuerePlanbild, fuehreOrtZusammen, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn, loescheKarte, ordneHauptkarten } from '../weltkarte/api';
+import { aendereKarte, aendereOrt, erneuerePlanbild, fuehreOrtZusammen, ladeEbenen, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeKarteAn, legeOrtAn, loescheKarte, ordneHauptkarten } from '../weltkarte/api';
 import { farbeVon, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
 import { Detail } from '../weltkarte/Detail';
 import { BestaetigenDialog, KartenbildDialog, MassstabDialog, NameDialog, OrtDialog } from '../weltkarte/Dialoge';
@@ -25,15 +25,34 @@ import { Karte } from '../weltkarte/Karte';
 import type { EtappenPlan } from '../weltkarte/Reise';
 import { ETAPPEN_FARBEN, neueEtappe, Reise } from '../weltkarte/Reise';
 import { useLive } from '../weltkarte/useLive';
+import { EbenenLeiste } from '../weltkarte/EbenenLeiste';
+import { anzeigeFormen, ebenenUebersicht } from '../weltkarte/ebenen';
+import type { Hervorhebung } from '../weltkarte/ebenen';
 
 // karte: the top-level map (continent …) last shown in this browser; /karte opens it.
-const SPEICHER = { ansicht: 'weltkarte.ansicht', leisteZu: 'weltkarte.leisteZu', filterZu: 'weltkarte.filterZu', karte: 'weltkarte.karte' };
+const SPEICHER = {
+  ansicht: 'weltkarte.ansicht',
+  leisteZu: 'weltkarte.leisteZu',
+  filterZu: 'weltkarte.filterZu',
+  karte: 'weltkarte.karte',
+  ebenenZu: 'weltkarte.ebenenZu',
+  // Layer ids are unique across maps, so one list serves every map.
+  ebenenAus: 'weltkarte.ebenenAus',
+};
 const schmal = () => window.matchMedia('(max-width: 47.5rem)').matches;
 function lies(k: string): string | null {
   try {
     return localStorage.getItem(k);
   } catch {
     return null;
+  }
+}
+function liesIds(k: string): Set<number> {
+  try {
+    const v: unknown = JSON.parse(lies(k) ?? '[]');
+    return new Set(Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)) : []);
+  } catch {
+    return new Set();
   }
 }
 function schreib(k: string, v: string): void {
@@ -67,6 +86,11 @@ export default function Weltkarte() {
   // The places together with the key they answer, so a stale response for
   // another group/map can never be shown (CLAUDE.md: async state carries its identity).
   const [geladen, setGeladen] = useState<{ schluessel: string; orte: KartenOrt[] } | null>(null);
+  // Drawn layers (phase 4), keyed the same way as the places.
+  const [ebenenGeladen, setEbenenGeladen] = useState<{ schluessel: string; ebenen: KartenEbene[] } | null>(null);
+  const [ebenenAus, setEbenenAus] = useState<Set<number>>(() => liesIds(SPEICHER.ebenenAus));
+  const [ebenenZu, setEbenenZu] = useState(() => lies(SPEICHER.ebenenZu) === '1');
+  const [hervor, setHervor] = useState<Hervorhebung | null>(null);
 
   const [fTypen, setFTypen] = useState<Set<string>>(new Set());
   const [fHerkunft, setFHerkunft] = useState<Set<string>>(new Set());
@@ -151,6 +175,7 @@ export default function Weltkarte() {
   const karte = idParam === undefined ? weltkarte : (karten?.find((k) => k.id === karteIdAusUrl) ?? null);
   const schluessel = karte && ansicht !== undefined ? `${karte.id}:${ansicht}` : null;
   const orte = geladen && geladen.schluessel === schluessel ? geladen.orte : null;
+  const ebenen = ebenenGeladen && ebenenGeladen.schluessel === schluessel ? ebenenGeladen.ebenen : null;
   const gmGesamt = istGm && ansicht === null;
 
   // Lens: which places the group in view doesn't know, and the names it knows
@@ -183,6 +208,9 @@ export default function Weltkarte() {
     ladeOrte(karteId, ansicht)
       .then((o) => key === schluesselRef.current && setGeladen({ schluessel: key, orte: o }))
       .catch((e) => key === schluesselRef.current && setFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen.'));
+    ladeEbenen(karteId, ansicht)
+      .then((e) => key === schluesselRef.current && setEbenenGeladen({ schluessel: key, ebenen: e }))
+      .catch((e) => key === schluesselRef.current && setFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen.'));
   }, [karteId, ansicht]);
 
   useEffect(() => {
@@ -191,6 +219,9 @@ export default function Weltkarte() {
     const key = `${karteId}:${ansicht}`;
     ladeOrte(karteId, ansicht)
       .then((o) => aktuell && setGeladen({ schluessel: key, orte: o }))
+      .catch((e) => aktuell && setFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen.'));
+    ladeEbenen(karteId, ansicht)
+      .then((e) => aktuell && setEbenenGeladen({ schluessel: key, ebenen: e }))
       .catch((e) => aktuell && setFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen.'));
     return () => {
       aktuell = false;
@@ -215,6 +246,7 @@ export default function Weltkarte() {
   // so changes to maps elsewhere (a group adding one) arrive here.
   useEffect(() => {
     setGewaehlt(null);
+    setHervor(null);
     setWerkzeugRoh(null);
     setEtappen([]);
     setMesspunkte([]);
@@ -250,6 +282,22 @@ export default function Weltkarte() {
   const leisteSetzen = (zu: boolean, merken = true) => {
     setLeisteZu(zu);
     if (merken && !schmal()) schreib(SPEICHER.leisteZu, zu ? '1' : '0');
+  };
+
+  // ── drawn layers ───────────────────────────────────────────────────────
+  // The GM's lens picks the timeline shown (canon without, the group's world
+  // with it); a player already got only their own.
+  const ebenenListe = useMemo(() => ebenenUebersicht(ebenen ?? [], gmGesamt, blick), [ebenen, gmGesamt, blick]);
+  const formen = useMemo(
+    () => anzeigeFormen(ebenen ?? [], gmGesamt, blick, ebenenAus, hervor),
+    [ebenen, gmGesamt, blick, ebenenAus, hervor],
+  );
+  const ebeneSchalten = (ebeneId: number, aus: boolean) => {
+    const neu = new Set(ebenenAus);
+    if (aus) neu.add(ebeneId);
+    else neu.delete(ebeneId);
+    setEbenenAus(neu);
+    schreib(SPEICHER.ebenenAus, JSON.stringify([...neu]));
   };
 
   // ── filtering ──────────────────────────────────────────────────────────
@@ -755,6 +803,19 @@ export default function Weltkarte() {
             />
           </div>
 
+          <EbenenLeiste
+            uebersicht={ebenenListe}
+            aus={ebenenAus}
+            setzeAus={ebeneSchalten}
+            hervor={hervor}
+            setzeHervor={setHervor}
+            zu={ebenenZu}
+            setzeZu={(zu) => {
+              setEbenenZu(zu);
+              schreib(SPEICHER.ebenenZu, zu ? '1' : '0');
+            }}
+          />
+
           <section className={`wk-sektion${filterZu ? ' wk-sektion--zu' : ''}`}>
             <div className="wk-sektion-kopf">
               <button
@@ -898,6 +959,7 @@ export default function Weltkarte() {
               onZoom={setZoom}
               unbekannt={blickDaten?.unbekannt}
               namen={blickDaten?.namen}
+              formen={formen}
             />
           ) : (
             <div className="wk-hinweisseite">

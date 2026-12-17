@@ -3,7 +3,7 @@
 // Every place-level call carries the group the viewer LOOKS AS (`gruppe`):
 // a player always names one; the GM names one for the read-only preview and
 // none for the full view. The server decides from that what to send.
-import type { EintragKategorie, KartenOrt, OrtTyp, PlanDaten } from 'shared';
+import type { EintragKategorie, KartenEbene, KartenOrt, OrtTyp, PlanDaten } from 'shared';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api';
 
 export interface KartenGruppe {
@@ -82,6 +82,10 @@ export const kachelUrl = (k: KarteInfo) => `${BASIS}/karten/${k.id}/kacheln/${k.
 
 export const ladeOrte = (karteId: number, gruppe: Ansicht) =>
   apiGet<{ orte: KartenOrt[] }>(mitGruppe(`${BASIS}/karten/${karteId}/orte`, gruppe)).then((r) => r.orte);
+
+/** Drawn layers (phase 4, server/src/weltkarte/ebenen.ts): a player gets their timeline, the GM everything. */
+export const ladeEbenen = (karteId: number, gruppe: Ansicht) =>
+  apiGet<{ ebenen: KartenEbene[] }>(mitGruppe(`${BASIS}/karten/${karteId}/ebenen`, gruppe)).then((r) => r.ebenen);
 
 /** `aufdecken` (GM only): the group the lens is on, revealed to in the same request. */
 export const legeOrtAn = (

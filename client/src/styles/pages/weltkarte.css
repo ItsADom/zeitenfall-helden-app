@@ -1110,6 +1110,167 @@ button.wk-vis--aus:hover {
   color: var(--crit-line);
 }
 
+/* ---------- drawn layers (phase 4) ----------
+   On the map image, which is light in both modes (like the pin labels), so
+   the shapes need no dark-mode variant. Leaflet writes stroke/fill as SVG
+   attributes; CSS properties win over those. --c is the legend colour, set
+   per path; without one a shape is neutral grey. */
+.wk-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.wk-schraffur-linie {
+  stroke: rgba(41, 32, 24, 0.55);
+  stroke-width: 2px;
+}
+.wk-form {
+  --c: #6f6a63;
+  stroke: var(--c);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  transition: fill-opacity 0.12s, stroke-opacity 0.12s, opacity 0.12s;
+}
+/* Hover shows a tooltip only; the cursor stays the map's (a click goes to the map). */
+.wk-leaflet path.wk-form.leaflet-interactive {
+  cursor: inherit;
+}
+.wk-form--flaeche {
+  fill: var(--c);
+  fill-opacity: 0.22;
+  stroke-opacity: 0.85;
+}
+.wk-form--flaeche:hover {
+  fill-opacity: 0.34;
+}
+.wk-form--linie {
+  fill: none;
+  stroke-opacity: 0.9;
+}
+.wk-form--ohne.wk-form--flaeche {
+  fill-opacity: 0.12;
+}
+.wk-form--ohne.wk-form--linie {
+  stroke-dasharray: 6 6;
+}
+.wk-form-schraffur {
+  fill: url(#wk-schraffur);
+  fill-opacity: 1;
+  stroke: none;
+  pointer-events: none;
+}
+.wk-form--blass {
+  opacity: 0.3;
+}
+.wk-form--betont.wk-form--flaeche {
+  fill-opacity: 0.4;
+  stroke-width: 3px;
+}
+.wk-form--betont.wk-form--linie {
+  stroke-width: 5px;
+}
+.wk-formlabel-host {
+  pointer-events: none;
+}
+.wk-formlabel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #292018;
+  text-shadow:
+    0 0 3px rgba(255, 253, 248, 0.95),
+    0 0 6px rgba(255, 253, 248, 0.8);
+}
+.wk-formlabel--blass {
+  opacity: 0.4;
+}
+.wk-form-tip {
+  font-size: 0.75rem;
+}
+
+/* Sidebar: layers and their legend. */
+.wk-ebene {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.wk-ebene-kopf {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  min-width: 0;
+}
+.wk-ebene-kopf input {
+  margin: 0;
+  flex: none;
+}
+.wk-ebene-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wk-ebene--aus .wk-legende {
+  opacity: 0.45;
+}
+.wk-legende {
+  display: flex;
+  flex-direction: column;
+  padding-left: 1.3rem;
+}
+button.wk-legende-zeile {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 0;
+  padding: 0.15rem 0.35rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+  font-size: 0.8125rem;
+}
+button.wk-legende-zeile:hover {
+  background: var(--surface-hover);
+}
+button.wk-legende-zeile--an,
+button.wk-legende-zeile--an:hover {
+  background: var(--accent-soft);
+}
+.wk-legende-zeile .wk-anzahl {
+  margin-left: auto;
+}
+.wk-legende-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wk-farbfeld {
+  width: 0.8rem;
+  height: 0.8rem;
+  flex: none;
+  border-radius: 0.15rem;
+  background: color-mix(in srgb, var(--c) 45%, transparent);
+  border: 1.5px solid var(--c);
+}
+.wk-farbfeld--ohne {
+  --c: var(--muted);
+  background: repeating-linear-gradient(45deg, var(--muted) 0 1px, transparent 1px 4px);
+}
+
 /* ---------- travel calculator ---------- */
 .wk-etappe-0 { --c: var(--wk-route-0); }
 .wk-etappe-1 { --c: var(--wk-route-1); }
