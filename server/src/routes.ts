@@ -20,6 +20,8 @@ import type { SessionUser } from './auth.js';
 import { createAttemptLimiter, clientIp } from './rateLimit.js';
 import { wikiApi } from './wiki/router.js';
 import { weltkarteApi } from './weltkarte/router.js';
+import { kalenderApi } from './kalender/router.js';
+import { neuerTag } from './kalender/zeit.js';
 import { ebenenApi } from './weltkarte/ebenen.js';
 import { tischApi } from './weltkarte/tisch.js';
 import { assetsFuer, ladeAsset, legeAssetAn, loescheAsset, loescheAssetsFuer, setzeAssetTitel } from './assets/store.js';
@@ -184,6 +186,8 @@ api.use('/wiki', wikiApi);
 api.use('/weltkarte/tisch', tischApi);
 api.use('/weltkarte', weltkarteApi);
 api.use('/weltkarte', ebenenApi);
+// Kalender: gleiches Muster (server/src/kalender/).
+api.use('/kalender', kalenderApi);
 
 // Hinter einem HTTPS-Reverse-Proxy SECURE_COOKIES=1 setzen, damit das
 // Sitzungs-Cookie nur über verschlüsselte Verbindungen übertragen wird.
@@ -933,62 +937,10 @@ api.put('/characters/:id/wounds', requireAuth, (req, res) => {
 });
 
 // GM-Sammel-Reset für eine ganze Gruppe („Neuer Spieltag") — setzt jeden
-// Charakter der Gruppe auf sein eigenes Maximum zurück.
-// Wie buildGroupOverview: UNION aus fester Mitgliedschaft (group_id) und
-// additiver Event-Gruppen-Mitgliedschaft (temp_group_members), damit „Neuer
-// Spieltag" auch auf einer Event-Gruppe alle Beteiligten trifft statt
-// stillschweigend niemanden zu finden.
+// Charakter der Gruppe auf sein eigenes Maximum zurück und schiebt bei einer
+// festen Gruppe mit Datum den Kalender einen Tag weiter (kalender/zeit.ts).
 api.post('/groups/:id/schicksalspunkte/reset', requireAuth, requireGm, (req, res) => {
-  const groupId = Number(req.params.id);
-  const affected = db
-    .prepare(
-      `SELECT c.id AS charId, c.owner_user_id AS ownerUserId, m.schicksalspunkteMax AS max
-       FROM characters c JOIN char_meta m ON m.character_id = c.id WHERE c.group_id = ?
-       UNION
-       SELECT c.id AS charId, c.owner_user_id AS ownerUserId, m.schicksalspunkteMax AS max
-       FROM characters c
-       JOIN char_meta m ON m.character_id = c.id
-       JOIN temp_group_members tgm ON tgm.character_id = c.id
-       WHERE tgm.temp_group_id = ?`,
-    )
-    .all(groupId, groupId) as { charId: number; ownerUserId: number; max: number }[];
-  // trainingLeseHeute läuft am selben Reset mit — kein eigener Knopf, siehe
-  // TODO-Konzept: dieselbe „Neuer Spieltag"-Aktion setzt beides zurück.
-  db.prepare(
-    `UPDATE char_meta SET schicksalspunkteAktuell = schicksalspunkteMax, trainingLeseHeute = 0
-     WHERE character_id IN (
-       SELECT id FROM characters WHERE group_id = ?
-       UNION
-       SELECT character_id FROM temp_group_members WHERE temp_group_id = ?
-     )`,
-  ).run(groupId, groupId);
-  // Weitere Formen haben ihre eigene char_meta-Zeile (trainingLeseHeute ist Bogen-Sache).
-  db.prepare(
-    `UPDATE char_meta SET trainingLeseHeute = 0
-     WHERE character_id IN (
-       SELECT f.character_id FROM character_forms f WHERE f.base_character_id IN (
-         SELECT id FROM characters WHERE group_id = ?
-         UNION
-         SELECT character_id FROM temp_group_members WHERE temp_group_id = ?
-       )
-     )`,
-  ).run(groupId, groupId);
-  // Companions of the group's characters (and those handed to the GM from this
-  // group) start a new day too: their training counter only, no Schicksalspunkte.
-  db.prepare(
-    `UPDATE char_meta SET trainingLeseHeute = 0
-     WHERE character_id IN (
-       SELECT companion_id FROM character_companions WHERE group_id = ? OR owner_id IN (
-         SELECT id FROM characters WHERE group_id = ?
-         UNION
-         SELECT character_id FROM temp_group_members WHERE temp_group_id = ?
-       )
-     )`,
-  ).run(groupId, groupId, groupId);
-  // Reset passiert per REST in der GM-Session — die betroffenen Spieler
-  // sitzen in ihrer eigenen Session und würden es sonst erst beim nächsten
-  // Laden der Räume sehen (Dock-Buttons blieben bis dahin fälschlich aus).
-  for (const a of affected) pushSchicksalspunkte(groupId, a.ownerUserId, a.charId, a.max, a.max);
+  neuerTag(Number(req.params.id), req.user!);
   res.json({ ok: true });
 });
 

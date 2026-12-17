@@ -265,6 +265,8 @@ export interface KalenderAntwort {
   heute: number | null;
   /** Rotation, effective order (see wetterReihenfolge). */
   reihenfolge: KalenderMitglied[];
+  /** Whose turn it is today (character id). */
+  wettermacherHeute: number | null;
   /** Days that carry weather or entries, keyed by day number. */
   wetter: Record<number, KalenderWetter>;
   eintraege: KalenderEintrag[];

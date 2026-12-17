@@ -17,6 +17,8 @@ import './db.js';
 import './wiki/schema.js';
 // World map: same reason, same place (after db.js).
 import './weltkarte/schema.js';
+// Calendar: after the map schema (diary entries link to map places).
+import './kalender/schema.js';
 import { namensraeumeNachziehen } from './wiki/seiten.js';
 import { indexNachziehen } from './wiki/suche.js';
 import { seedSystemSeiten } from './wiki/seedSystemSeiten.js';
