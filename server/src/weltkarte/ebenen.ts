@@ -33,6 +33,9 @@ import {
 import type { BetroffeneGruppen, EbeneVoll, FormArt, FormStufe, FormVoll, KartenBetrachter, Punkt, ZeilenStufe } from 'shared';
 import { requireAuth, requireGm } from '../auth.js';
 import { db } from '../db.js';
+// Statements below are prepared at import time, so the tables must exist
+// first; index.ts imports the schema only after the routes.
+import './schema.js';
 import {
   GRENZEN,
   betrachter,
