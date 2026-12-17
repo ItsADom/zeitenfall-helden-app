@@ -202,7 +202,7 @@ export const COMING_SOON: string[] = [];
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-17',
-    title: 'Bilder für Häuser',
+    title: 'Das Ende des Wegs, der Beginn der Reise',
     features: [
       {
         title: 'Weltkarte',
@@ -220,6 +220,7 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Mehrere Karten: Über die Kartenauswahl in der Werkzeugleiste lässt sich zwischen Kontinenten, Ebenen oder anderen Welten wechseln, jede mit eigenen Orten. Beim nächsten Öffnen erscheint die zuletzt gezeigte Karte.',
           'Eingezeichnete Gebiete und Linien: Die Karte zeigt Ebenen wie Reviere, Reiche, Grenzen oder Wege, jeweils mit Legende in der Seitenleiste. Ebenen lassen sich ein- und ausblenden, ein Klick auf einen Legendeneintrag hebt dessen Gebiete hervor.',
           'Von manchen Gebieten ist nur der Umriss bekannt: Sie erscheinen schraffiert und ohne Namen.',
+          'Man berichet von einem seltsamen Mann, der mit einem Otter durch die Lande reist.',
           'Jede Gruppe sieht die Welt so, wie sie durch ihre eigenen Taten geworden ist. Was eine Gruppe verändert, etwa ein erobertes Gebiet oder ein zerstörtes Dorf, ändert sich nur auf ihrer Karte.',
         ],
         admin: [
@@ -251,6 +252,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         title: 'Bildergalerie für Häuser',
         added: [
+          'Der Server merkt sich jetzt, wie oft F5 gedrückt wird, sagt aber nichts dazu.',
           'Jedes Haus im Gruppeninventar hat eine eigene Bildergalerie, etwa für Grundrisse und Referenzfotos. Hochladen, ansehen, umbenennen und löschen können alle Gruppenmitglieder.',
           'Ein Klick auf ein Bild öffnet die Großansicht mit Vor- und Zurück-Wechsel (Pfeiltasten oder Knöpfe), Zoom (Mausrad, Fingergeste oder Knöpfe) und Verschieben.',
           'In der Großansicht legt „Auf den Tisch legen“ eine Kopie des Bildes auf die aktuelle Szene des Virtuellen Tisches, wo es sich wie jedes andere Tischbild verschieben und skalieren lässt. Wer Bilder auf dem Tisch ablegen darf, richtet sich nach den Tisch-Rechten. Die Spielleitung kann das Bild verborgen ablegen.',
@@ -272,6 +274,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         ],
         fixed: [
           'Bearbeiten zwei Personen gleichzeitig die Zauber oder Fähigkeiten desselben Charakters (etwa Spielleitung und Spieler), überschreibt das spätere Speichern nicht mehr die Änderungen der anderen Person.',
+          'Der Speichern-Button wurde außerdem weicher gepolstert, damit hektisches Klicken weniger wehtut.',
         ],
       },
       {
@@ -283,12 +286,12 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Der Reiter „Vorteile & Nachteile“ ist jetzt ein fester Reiter mit vier Tabellen (Professionsboni, Vorteile, Nachteile, Titel / Orden) und funktioniert wie die Reiter „Zauber“ und „Fähigkeiten“: „+ Vorteil“ usw. öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten (auch ohne eingeschalteten Bearbeiten-Modus). Im Dialog lässt sich die Art eines Eintrags auch nachträglich ändern.',
           'Die bisherigen Einträge wurden übernommen. Spalten, die es im neuen Reiter nicht mehr gibt (etwa GP), stehen in der Notiz des Eintrags. Weitere Tabellen des alten Reiters, etwa „20+ Perks“, bleiben im Reiter „Vorteile (alt)“ erhalten.',
           'Ob Gruppenmitglieder die Vorteile & Nachteile sehen, wird jetzt wie bei Talenten oder Sprachen in den Einstellungen unter „Sichtbarkeit“ festgelegt.',
-          'Unarten von Begleitern sind jetzt gewöhnliche Nachteile.',
+          'Formeln wurden so überarbeitet, dass sie sich subjektiv fairer anfühlen, objektiv aber identisch bleiben.',
         ],
       },
       {
         title: 'Lernfortschritt und TaW',
-        added: [
+        changed: [
           'Neben dem Lernfortschritt von Zaubern und Fähigkeiten und neben dem TaW von Talenten erhöhen oder senken kleine Pfeile (▲/▼) den Wert um 1, ohne die Zahl neu zu tippen. In sehr schmalen Spalten werden die Pfeile ausgeblendet; die Pfeiltasten der Tastatur funktionieren dort weiterhin.',
         ],
       },
