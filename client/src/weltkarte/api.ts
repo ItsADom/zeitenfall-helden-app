@@ -3,7 +3,7 @@
 // Every place-level call carries the group the viewer LOOKS AS (`gruppe`):
 // a player always names one; the GM names one for the read-only preview and
 // none for the full view. The server decides from that what to send.
-import type { EintragKategorie, KartenEbene, KartenOrt, OrtTyp, PlanDaten } from 'shared';
+import type { EintragKategorie, FormArt, FormStufe, KartenEbene, KartenOrt, OrtTyp, PlanDaten } from 'shared';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api';
 
 export interface KartenGruppe {
@@ -86,6 +86,27 @@ export const ladeOrte = (karteId: number, gruppe: Ansicht) =>
 /** Drawn layers (phase 4, server/src/weltkarte/ebenen.ts): a player gets their timeline, the GM everything. */
 export const ladeEbenen = (karteId: number, gruppe: Ansicht) =>
   apiGet<{ ebenen: KartenEbene[] }>(mitGruppe(`${BASIS}/karten/${karteId}/ebenen`, gruppe)).then((r) => r.ebenen);
+
+// Layer writes (GM). Each answers with the whole layer as the GM sees it.
+type EbeneAntwort = { ebene: KartenEbene };
+export const legeEbeneAn = (karteId: number, name: string) =>
+  apiPost<EbeneAntwort>(`${BASIS}/karten/${karteId}/ebenen`, { name }).then((r) => r.ebene);
+export const legeLegendeAn = (ebeneId: number, daten: { name: string; farbe: string }) =>
+  apiPost<EbeneAntwort>(`${BASIS}/ebenen/${ebeneId}/legende`, daten).then((r) => r.ebene);
+export const loescheLegende = (legendeId: number) =>
+  apiDelete<EbeneAntwort>(`${BASIS}/legende/${legendeId}`).then((r) => r.ebene);
+/** `zeitlinie`: the group whose timeline alone gets the shape; null = canon. */
+export const legeFormAn = (
+  ebeneId: number,
+  daten: {
+    art: FormArt;
+    punkte: { x: number; y: number }[];
+    name: string;
+    legendeId: number | null;
+    fuerAlleStufe: FormStufe | null;
+    zeitlinie: number | null;
+  },
+) => apiPost<EbeneAntwort & { formId: number }>(`${BASIS}/ebenen/${ebeneId}/formen`, daten);
 
 /** `aufdecken` (GM only): the group the lens is on, revealed to in the same request. */
 export const legeOrtAn = (

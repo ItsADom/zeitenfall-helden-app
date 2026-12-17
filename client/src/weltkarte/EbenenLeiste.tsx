@@ -1,8 +1,15 @@
 // Sidebar section "Ebenen" (phase 4): switch drawn layers on and off and read
 // their legend. Clicking a legend entry highlights its shapes on the map and
-// dims the rest of that layer, until clicked again. Viewing only; drawing and
-// editing come with the edit modes.
+// dims the rest of that layer, until clicked again. For the GM it is also
+// where drawing starts: a new layer, and per layer the draw modes (desktop
+// only, hidden for touch in CSS).
+import type { FormArt } from 'shared';
 import type { EbenenUebersicht, Hervorhebung } from './ebenen';
+
+export interface Zeichenmodus {
+  ebeneId: number;
+  art: FormArt;
+}
 
 export function EbenenLeiste({
   uebersicht,
@@ -12,6 +19,9 @@ export function EbenenLeiste({
   setzeHervor,
   zu,
   setzeZu,
+  zeichnen,
+  onZeichnen,
+  onNeueEbene,
 }: {
   uebersicht: EbenenUebersicht[];
   aus: ReadonlySet<number>;
@@ -20,8 +30,13 @@ export function EbenenLeiste({
   setzeHervor: (h: Hervorhebung | null) => void;
   zu: boolean;
   setzeZu: (zu: boolean) => void;
+  /** GM: the active draw mode. */
+  zeichnen?: Zeichenmodus | null;
+  /** GM: start or stop a draw mode; given = the viewer may draw. */
+  onZeichnen?: (m: Zeichenmodus | null) => void;
+  onNeueEbene?: () => void;
 }) {
-  if (!uebersicht.length) return null;
+  if (!uebersicht.length && !onNeueEbene) return null;
   const an = uebersicht.filter((u) => !aus.has(u.ebene.id)).length;
   return (
     <section className={`wk-sektion${zu ? ' wk-sektion--zu' : ''}`}>
@@ -32,9 +47,15 @@ export function EbenenLeiste({
             ({an === uebersicht.length ? uebersicht.length : `${an} von ${uebersicht.length}`})
           </span>
         </button>
+        {onNeueEbene && (
+          <button type="button" className="wk-linkknopf wk-nur-maus" onClick={onNeueEbene}>
+            + Ebene
+          </button>
+        )}
       </div>
       {!zu && (
         <div className="wk-sektion-inhalt">
+          {!uebersicht.length && <p className="wk-dialog-hinweis">Noch keine Ebenen auf dieser Karte.</p>}
           {uebersicht.map(({ ebene, legende }) => {
             const istAus = aus.has(ebene.id);
             return (
@@ -50,6 +71,24 @@ export function EbenenLeiste({
                   />
                   <span className="wk-ebene-name">{ebene.name}</span>
                 </label>
+                {onZeichnen && (
+                  <div className="wk-ebene-werkzeuge wk-nur-maus" role="group" aria-label={`In „${ebene.name}“ zeichnen`}>
+                    {(['flaeche', 'linie'] as const).map((art) => {
+                      const an = zeichnen?.ebeneId === ebene.id && zeichnen.art === art;
+                      return (
+                        <button
+                          key={art}
+                          type="button"
+                          className={an ? 'wk-an' : ''}
+                          aria-pressed={an}
+                          onClick={() => onZeichnen(an ? null : { ebeneId: ebene.id, art })}
+                        >
+                          {art === 'flaeche' ? '⬠ Fläche' : '〰 Linie'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 {legende.length > 0 && (
                   <div className="wk-legende">
                     {legende.map((l) => {

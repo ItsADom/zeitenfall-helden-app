@@ -1138,18 +1138,18 @@ button.wk-vis--aus:hover {
 }
 .wk-form--flaeche {
   fill: var(--c);
-  fill-opacity: 0.22;
-  stroke-opacity: 0.85;
+  fill-opacity: 0.32;
+  stroke-opacity: 0.9;
 }
 .wk-form--flaeche:hover {
-  fill-opacity: 0.34;
+  fill-opacity: 0.45;
 }
 .wk-form--linie {
   fill: none;
   stroke-opacity: 0.9;
 }
 .wk-form--ohne.wk-form--flaeche {
-  fill-opacity: 0.12;
+  fill-opacity: 0.18;
 }
 .wk-form--ohne.wk-form--linie {
   stroke-dasharray: 6 6;
@@ -1164,7 +1164,7 @@ button.wk-vis--aus:hover {
   opacity: 0.3;
 }
 .wk-form--betont.wk-form--flaeche {
-  fill-opacity: 0.4;
+  fill-opacity: 0.52;
   stroke-width: 3px;
 }
 .wk-form--betont.wk-form--linie {
@@ -1269,6 +1269,140 @@ button.wk-legende-zeile--an:hover {
 .wk-farbfeld--ohne {
   --c: var(--muted);
   background: repeating-linear-gradient(45deg, var(--muted) 0 1px, transparent 1px 4px);
+}
+
+/* Drawing (GM, desktop). The draw modes per layer: two small toggles. */
+.wk-ebene-werkzeuge {
+  display: flex;
+  gap: 0.3rem;
+  padding-left: 1.3rem;
+  margin: 0.1rem 0 0.2rem;
+}
+.wk-ebene-werkzeuge button {
+  min-height: 0;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.wk-ebene-werkzeuge button.wk-an {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+/* Not on touch screens (concept: drawing is desktop only). */
+@media (pointer: coarse) {
+  .wk-nur-maus {
+    display: none !important;
+  }
+}
+/* While drawing, pins and shapes let every click through to the map. */
+.wk-zeichnet .leaflet-marker-pane *,
+.wk-zeichnet .wk-form {
+  pointer-events: none !important;
+}
+.wk-zeichnet .leaflet-marker-pane {
+  opacity: 0.6;
+}
+/* The shape being drawn, on the light map image in both modes. */
+/* A fixed colour, not --wk-mess: that one lightens in dark mode, the image doesn't. */
+.wk-leaflet {
+  --wk-entwurf: #b3261e;
+}
+.wk-entwurf {
+  stroke: var(--wk-entwurf);
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.wk-entwurf--flaeche {
+  fill: var(--wk-entwurf);
+  fill-opacity: 0.15;
+}
+.wk-entwurf-gummi {
+  stroke: var(--wk-entwurf);
+  stroke-dasharray: 6 6;
+  fill: none;
+}
+.wk-entwurf-ecke {
+  stroke: var(--wk-entwurf);
+  fill: #fff;
+  fill-opacity: 1;
+}
+.wk-entwurf-ecke--start {
+  fill: var(--wk-entwurf);
+  cursor: pointer !important;
+}
+.wk-entwurf-ecke--start:hover {
+  stroke: #fff;
+}
+/* The shortcut legend, bottom left above the scale bar. */
+.wk-kuerzel {
+  position: absolute;
+  left: calc(var(--wk-leiste-b) + 0.75rem);
+  bottom: 3.6rem;
+  z-index: 500;
+  width: min(17rem, calc(100% - 1.5rem));
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  font-size: 0.75rem;
+  transition: left 0.22s ease;
+}
+.wk-leiste-zu .wk-kuerzel {
+  left: 0.75rem;
+}
+.wk-kuerzel--zu {
+  width: auto;
+}
+button.wk-kuerzel-kopf {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: 0;
+  padding: 0.3rem 0.55rem;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.wk-kuerzel--zu .wk-pfeil {
+  transform: rotate(-90deg);
+}
+.wk-kuerzel dl {
+  margin: 0;
+  padding: 0 0.55rem 0.4rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.15rem 0.6rem;
+}
+.wk-kuerzel dl > div {
+  display: contents;
+}
+.wk-kuerzel dt {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.wk-kuerzel dd {
+  margin: 0;
+  color: var(--muted);
+}
+/* New legend entry in the shape dialog: name and colour side by side. */
+.wk-formular-zeile {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-end;
+}
+.wk-formular-wachsen {
+  flex: 1;
+  min-width: 0;
+}
+.wk-formular input.wk-farbwahl {
+  width: 3rem;
+  height: 2rem;
+  padding: 0.1rem;
 }
 
 /* ---------- travel calculator ---------- */

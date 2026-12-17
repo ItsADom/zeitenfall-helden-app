@@ -973,7 +973,12 @@ One commit per step on `develop`.
    `EbenenLeiste.tsx` is the sidebar section; shapes live in their own
    Leaflet panes below routes and pins, with their own SVG renderer).
 4. **Client drawing**: draw modes, close on start point, undo/cancel,
-   self-crossing warning, shortcut overlay.
+   self-crossing warning, shortcut overlay. *Built*: „+ Ebene" and per layer „Fläche" /
+   „Linie" in the sidebar (hidden for touch); Esc first drops the unfinished
+   shape, a second Esc leaves the mode; the save dialog takes name, legend
+   entry (or a new one made on the spot) and, in the canon, the „für alle"
+   level; under the lens the shape goes into that group's timeline only.
+   The mode stays on after saving, for the next neighbouring region.
 5. **Client editing**: selection, corner and midpoint handles, snapping to
    corners and edges, linked drag (within the shown timeline), Alt detach,
    delete corner, shape panel, legend editor; edits under the lens become

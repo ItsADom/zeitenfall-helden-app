@@ -7,7 +7,7 @@
 // tile layer's zoomOffset maps one to the other (server/src/weltkarte/kacheln.ts).
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import L from 'leaflet';
-import type { KartenOrt } from 'shared';
+import type { FormArt, KartenOrt } from 'shared';
 import type { KarteInfo } from './api';
 import { kachelUrl } from './api';
 import { escapeHtml, farbeVon, istGeheim, mitBeschriftung, typName } from './darstellung';
@@ -25,6 +25,12 @@ export interface Linie {
   /** CSS class for colour (.wk-etappe-N, .wk-messlinie). */
   klasse: string;
   gestrichelt?: boolean;
+}
+
+/** A shape being drawn (phase 4): its corners so far. */
+export interface Entwurf {
+  art: FormArt;
+  punkte: Punkt[];
 }
 
 export interface KarteHandle {
@@ -55,8 +61,17 @@ export const Karte = forwardRef<
     namen?: ReadonlyMap<number, string>;
     /** Drawn layers (phase 4), already reduced to what is shown and how. */
     formen?: AnzeigeForm[];
+    /** A shape being drawn; while set, place pins ignore clicks and double-click doesn't zoom. */
+    entwurf?: Entwurf | null;
+    /** Click on the first corner of an area being drawn (closes it). */
+    onEntwurfSchliessen?: () => void;
+    /** Double-click while drawing (finishes the shape). */
+    onEntwurfFertig?: () => void;
   }
->(function Karte({ karte, orte, gewaehlt, fadenkreuz, linien, onOrtKlick, onKartenKlick, onZoom, unbekannt, namen, formen }, ref) {
+>(function Karte(
+  { karte, orte, gewaehlt, fadenkreuz, linien, onOrtKlick, onKartenKlick, onZoom, unbekannt, namen, formen, entwurf, onEntwurfSchliessen, onEntwurfFertig },
+  ref,
+) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerLayer = useRef<L.LayerGroup | null>(null);
@@ -64,11 +79,17 @@ export const Karte = forwardRef<
   const formenLayer = useRef<L.LayerGroup | null>(null);
   const formLabelLayer = useRef<L.LayerGroup | null>(null);
   const formenRenderer = useRef<L.Renderer | null>(null);
+  const entwurfLayer = useRef<L.LayerGroup | null>(null);
+  // The rubber band from the last corner to the cursor; moved on every mouse
+  // move without a React render.
+  const gummiband = useRef<L.Polyline | null>(null);
+  const entwurfRef = useRef<Entwurf | null>(null);
+  entwurfRef.current = entwurf ?? null;
   // Labels of areas depend on the zoom (a label that doesn't fit is hidden).
   const [kartenZoom, setKartenZoom] = useState<number | null>(null);
   // Latest callbacks without re-creating the map on every render.
-  const cb = useRef({ onOrtKlick, onKartenKlick, onZoom });
-  cb.current = { onOrtKlick, onKartenKlick, onZoom };
+  const cb = useRef({ onOrtKlick, onKartenKlick, onZoom, onEntwurfSchliessen, onEntwurfFertig });
+  cb.current = { onOrtKlick, onKartenKlick, onZoom, onEntwurfSchliessen, onEntwurfFertig };
 
   // Map + tile layer: rebuilt when the map or its image version changes.
   useEffect(() => {
@@ -112,7 +133,29 @@ export const Karte = forwardRef<
     // Lines below the markers, so a place stays clickable for snapping.
     linienLayer.current = L.layerGroup().addTo(map);
     markerLayer.current = L.layerGroup().addTo(map);
+    // The shape being drawn sits above everything but the pins (which ignore
+    // clicks while drawing anyway).
+    entwurfLayer.current = L.layerGroup().addTo(map);
+    gummiband.current = L.polyline([], { className: 'wk-entwurf-gummi', weight: 2, interactive: false }).addTo(map);
     map.on('click', (ev: L.LeafletMouseEvent) => cb.current.onKartenKlick(ausLL(ev.latlng)));
+    map.on('dblclick', () => {
+      if (entwurfRef.current) cb.current.onEntwurfFertig?.();
+    });
+    map.on('mousemove', (ev: L.LeafletMouseEvent) => {
+      const e = entwurfRef.current;
+      const band = gummiband.current;
+      if (!band) return;
+      if (!e?.punkte.length) {
+        band.setLatLngs([]);
+        return;
+      }
+      const zuletzt = zuLL(e.punkte[e.punkte.length - 1]);
+      // An area shows where it would close, too.
+      band.setLatLngs(
+        e.art === 'flaeche' && e.punkte.length > 1 ? [zuletzt, ev.latlng, zuLL(e.punkte[0])] : [zuletzt, ev.latlng],
+      );
+    });
+    map.on('mouseout', () => gummiband.current?.setLatLngs([]));
     map.on('zoomend', () => {
       cb.current.onZoom?.(map.getZoom());
       setKartenZoom(map.getZoom());
@@ -132,6 +175,8 @@ export const Karte = forwardRef<
       formenLayer.current = null;
       formLabelLayer.current = null;
       formenRenderer.current = null;
+      entwurfLayer.current = null;
+      gummiband.current = null;
     };
   }, [karte.id, karte.kachelVersion, karte.breite, karte.hoehe, karte.maxZoom, karte.kachelGroesse]);
 
@@ -184,7 +229,7 @@ export const Karte = forwardRef<
       ]
         .filter(Boolean)
         .join(' ');
-      const optionen: L.PolylineOptions = { renderer, className: klassen, weight: f.art === 'linie' ? 3 : 1.5, bubblingMouseEvents: true };
+      const optionen: L.PolylineOptions = { renderer, className: klassen, weight: f.art === 'linie' ? 3 : 2, bubblingMouseEvents: true };
       const pfad = f.art === 'flaeche' ? L.polygon(lls, optionen) : L.polyline(lls, optionen);
       pfad.bindTooltip(escapeHtml(f.titel), { sticky: true, direction: 'top', className: 'wk-form-tip', offset: [0, -8] });
       pfad.addTo(layer);
@@ -247,6 +292,51 @@ export const Karte = forwardRef<
   useEffect(() => {
     if (box.current) box.current.classList.toggle('wk-fadenkreuz', fadenkreuz);
   }, [fadenkreuz]);
+
+  // The shape being drawn: its outline so far and its corners. The first
+  // corner of an area is a bigger target (a fixed radius in screen pixels, so
+  // closing works at every zoom); its click doesn't reach the map.
+  const zeichnet = !!entwurf;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !box.current) return;
+    box.current.classList.toggle('wk-zeichnet', zeichnet);
+    if (zeichnet) map.doubleClickZoom.disable();
+    else map.doubleClickZoom.enable();
+    if (!zeichnet) gummiband.current?.setLatLngs([]);
+  }, [zeichnet, karte.id, karte.kachelVersion]);
+  useEffect(() => {
+    const layer = entwurfLayer.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (!entwurf?.punkte.length) {
+      gummiband.current?.setLatLngs([]);
+      return;
+    }
+    const lls = entwurf.punkte.map(zuLL);
+    const fl = entwurf.art === 'flaeche';
+    if (fl && lls.length > 2) {
+      L.polygon(lls, { className: 'wk-entwurf wk-entwurf--flaeche', weight: 0, interactive: false }).addTo(layer);
+    }
+    if (lls.length > 1) L.polyline(lls, { className: 'wk-entwurf', weight: 2.5, interactive: false }).addTo(layer);
+    lls.forEach((ll, i) => {
+      const start = i === 0 && fl && lls.length >= 3;
+      const ecke = L.circleMarker(ll, {
+        radius: start ? 8 : 4,
+        className: `wk-entwurf-ecke${start ? ' wk-entwurf-ecke--start' : ''}`,
+        weight: 2,
+        interactive: start,
+        bubblingMouseEvents: false,
+      });
+      if (start) {
+        ecke.bindTooltip('Fläche schließen', { direction: 'top', className: 'wk-form-tip', offset: [0, -8] });
+        ecke.on('click', () => cb.current.onEntwurfSchliessen?.());
+        // A double-click here must not also finish via the map.
+        ecke.on('dblclick', (ev) => L.DomEvent.stopPropagation(ev));
+      }
+      ecke.addTo(layer);
+    });
+  }, [entwurf, karte.id, karte.kachelVersion]);
 
   useImperativeHandle(ref, () => ({
     fliegeZu(p, linksFrei, rechtsFrei) {
