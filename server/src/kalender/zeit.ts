@@ -5,7 +5,7 @@
 // and the next Wettermacher. A jump forwards runs the resets once (they refill
 // to the maximum, so several skipped days are no different from one) and also
 // moves the rotation on by exactly one. A jump backwards is a correction: no
-// resets, rotation unchanged. See docs/concepts/calendar.md.
+// resets; the rotation returns to that day's Wettermacher if it had one. See docs/concepts/calendar.md.
 import { datumText, naechsterWettermacher, wetterReihenfolge } from 'shared';
 import type { KalenderAnzeige } from 'shared';
 import type { SessionUser } from '../auth.js';
@@ -185,7 +185,18 @@ export function datumSetzen(groupId: number, tag: number, gm: SessionUser): void
       neuerSpieltagFuerGruppe(groupId);
       betreteTag(k, tag, gm, 'Zeitsprung');
     } else if (tag < k.heute) {
-      db.prepare('UPDATE kalender_gruppen SET heute = ? WHERE group_id = ?').run(tag, groupId);
+      // Correction: no resets. If the day already had a Wettermacher (e.g. an
+      // accidental „Neuer Tag" is being undone), the rotation goes back to
+      // them, so the next „Neuer Tag" gives the following day to the same
+      // person as before instead of skipping one.
+      const zeile = db.prepare('SELECT wettermacher_id FROM kalender_tage WHERE group_id = ? AND tag = ?').get(groupId, tag) as
+        | { wettermacher_id: number | null }
+        | undefined;
+      db.prepare('UPDATE kalender_gruppen SET heute = ?, wettermacher_id = ? WHERE group_id = ?').run(
+        tag,
+        zeile ? zeile.wettermacher_id : k.wettermacher_id,
+        groupId,
+      );
     }
   })();
 }

@@ -70,7 +70,9 @@ Notes from the build:
     whose turn it was.
   - A forward jump counts as one day for the rotation: the next player in line
     rolls for the new date. Skipped days have no weather. A backward jump
-    (correction) leaves the rotation alone.
+    (correction) puts the rotation back to that day's Wettermacher if the day
+    had one (so undoing an accidental „Neuer Tag" skips nobody), otherwise
+    leaves it alone.
   - The GM can set or correct the stored roll by hand.
 - **Links:** world-map places in v1. Wiki, routes and the dice feed are
   optional later.
@@ -85,7 +87,7 @@ Notes from the build:
   Needs the developer's numbers before it can be filled in, but does not
   block building the rest.
 
-## Model (proposal)
+## Model (original proposal; the built tables are `kalender_*` in server/src/kalender/schema.ts)
 
 A date is one integer: `year * 365 + dayOfYear`, counted from the year start:
 dayOfYear 0-179 for Juli-Dezember, 180-184 for the Namenlose Tage, 185-364

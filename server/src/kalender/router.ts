@@ -379,7 +379,7 @@ kalenderApi.post('/:gruppeId/eintraege', (req, res) => {
 });
 
 /** The entry if this user may change it (its author, or the GM). */
-function eigenerEintrag(req: Request, g: number): { id: number; privat: number } | null {
+function eigenerEintrag(req: Request, g: number): { id: number; privat: number; autor_user_id: number | null } | null {
   const id = idParam(req.params.id);
   if (id === null) return null;
   const u = nutzer(req);
@@ -401,7 +401,8 @@ kalenderApi.patch('/:gruppeId/eintraege/:id', (req, res) => {
   const ort = ortFeld(b.ortId, g);
   const tag = b.tag === undefined ? undefined : tagWert(b.tag);
   if (text === null || ort === false || tag === null) return ungueltig(res);
-  if (b.privat !== undefined && (typeof b.privat !== 'boolean' || !u.isGm)) return ungueltig(res);
+  // Only the GM's own entries can be private: a player's entry must never vanish from its author.
+  if (b.privat !== undefined && (typeof b.privat !== 'boolean' || !u.isGm || e.autor_user_id !== u.id)) return ungueltig(res);
   db.prepare(
     `UPDATE kalender_eintraege SET text = COALESCE(?, text), tag = COALESCE(?, tag),
        ort_id = CASE WHEN ? THEN ? ELSE ort_id END, privat = COALESCE(?, privat), updated_at = datetime('now')

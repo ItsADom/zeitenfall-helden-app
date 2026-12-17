@@ -621,7 +621,7 @@ function EintragKarte({
           <textarea value={bearbeiten.text} onChange={(ev) => setBearbeiten({ ...bearbeiten, text: ev.target.value })} rows={3} maxLength={4000} />
           <div className="kal-neu-zeile">
             <OrtWahl orte={orte} value={bearbeiten.ortId} onChange={(v) => setBearbeiten({ ...bearbeiten, ortId: v })} />
-            {istGm && (
+            {istGm && e.autorId === userId && (
               <label className="kal-privat">
                 <input
                   type="checkbox"
@@ -784,7 +784,7 @@ function DatumDialog({
           : richtung === 'vor'
             ? 'Sprung nach vorn: Schicksalspunkte und Training werden einmal zurückgesetzt, der nächste Wettermacher ist dran.'
             : richtung === 'zurueck'
-              ? 'Korrektur zurück: nichts wird zurückgesetzt, der Wettermacher bleibt.'
+              ? 'Korrektur zurück: nichts wird zurückgesetzt. Der Wettermacher ist wieder der dieses Tages, sofern es einen gab.'
               : 'Das ist schon heute.'}
       </p>
     </Dialog>
