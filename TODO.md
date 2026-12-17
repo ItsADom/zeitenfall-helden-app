@@ -53,15 +53,6 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
    - Weapon statuses (*Geschärft*, *Stumpf*, etc.) still need a concept — only
      the free-text `Besonderes`/Notiz fields capture them today.
      The actual statuses can be hardcoded, no need for settings.
-- [sketch] **Ability bonus list (deferred from the ability-editing-dialog build)**:
-  abilities have their own `AbilityEditDialog` but no bonus list. User feedback
-  when deferring: such a list only makes sense on `passiv` entries (an active
-  spell's effect happens when it is used), so the field should probably only
-  show/apply for `passiv === true`. The plumbing exists now: bonuses from any
-  source go through `boniAusQuellen` / `BonusQuelle` (`shared/src/items.ts`),
-  and `bogenBoni` (`shared/src/vorteile.ts`) sums worn items and Vorteile &
-  Nachteile for client and server; passive abilities would be a third source
-  there, and the dialog can reuse `BonusRowsEditor` like `VorteilEditDialog` does.
 - [onHold] **20+ perk picker** — on hold until the GM has reviewed the content.
   - **Content:** fully rewritten in `docs/concepts/perk-content.md`: 8 attribute
     trees (10/5/3/1/1, incl. a first 34+ and 60 draft each), 5 bridges
