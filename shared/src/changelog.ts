@@ -238,6 +238,19 @@ export const CHANGELOG: ChangelogEntry[] = [
         ],
       },
       {
+        title: 'Kalender',
+        added: [
+          'Neue Seite „Kalender“ in der Kopfleiste: Jede Gruppe hat ihr eigenes heutiges Datum nach der Zwölfgöttlichen Zeitrechnung (Monate Januar bis Dezember, das Jahr beginnt im Juli, die fünf Namenlosen Tage stehen außerhalb der Woche).',
+          'Jeden Tag würfelt reihum ein anderer Charakter der Gruppe das Wetter (W20, je höher desto besser). Bei einer 1 oder 20 folgt ein zweiter Wurf, der daneben vermerkt wird. Der Wurf erscheint im Chat und bleibt am Tag stehen.',
+          'Zu jedem Tag lassen sich Einträge schreiben, auf Wunsch mit einem bekannten Ort der Weltkarte verknüpft. Einträge anderer Gruppenmitglieder lassen sich um Anmerkungen ergänzen.',
+        ],
+        admin: [
+          '(Spielleiter) „Neuer Spieltag“ heißt bei festen Gruppen jetzt „Neuer Tag“ und rückt zusätzlich den Kalender einen Tag weiter und ruft den nächsten Wettermacher auf. Auf der Kalenderseite gibt es denselben Knopf.',
+          '(Spielleiter) „Datum setzen“ springt auf ein beliebiges Datum. Ein Sprung nach vorn setzt Schicksalspunkte und Training einmal zurück, ein Sprung zurück gilt als Korrektur und ändert nichts weiter.',
+          '(Spielleiter) Je Gruppe einstellbar: Jahreszählung, Beinamen der Monate und die Reihenfolge der Wettermacher. Fehlt jemand, würfelt die Spielleitung stellvertretend; Würfe lassen sich korrigieren. Einträge der Spielleitung können nur für sie sichtbar sein.',
+        ],
+      },
+      {
         title: 'Bildergalerie für Häuser',
         added: [
           'Jedes Haus im Gruppeninventar hat eine eigene Bildergalerie, etwa für Grundrisse und Referenzfotos. Hochladen, ansehen, umbenennen und löschen können alle Gruppenmitglieder.',

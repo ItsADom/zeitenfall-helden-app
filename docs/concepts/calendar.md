@@ -1,8 +1,21 @@
 # In-game calendar (concept)
 
 Players see what in-game day it is for their group and keep a diary of what
-happened on which day. Status: concept agreed with the developer, one point
-open (year counts, see below). Nothing built yet.
+happened on which day. Status: *built* (shared/src/kalender.ts,
+server/src/kalender/, client/src/pages/Kalender.tsx). Open: year counts, see
+below.
+
+Notes from the build:
+- The weather roll is persistent state, not a pending roll request (those
+  live in memory and expire after minutes): the day row names whose turn it
+  is, and the page offers that player (and the GM) the roll. „Neuer Tag" also
+  posts a feed message naming the date and the Wettermacher.
+- The first „Datum setzen" starts the calendar without resets.
+- A day reached by a jump backwards has no Wettermacher (skipped days have
+  no weather); it only gets one if time moves forward onto it again.
+- The year count is a per-group name plus offset; the weekday is set in the
+  settings dialog as „Heute ist ein …" and stored as one global anchor.
+- No live push yet: the page reloads when its tab becomes visible again.
 
 ## Decisions
 

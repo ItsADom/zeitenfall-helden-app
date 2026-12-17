@@ -192,6 +192,7 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   rollback onto older code still shows portraits. Once a release has gone by
   without needing one, delete the table and the fallback branches in
   `assets/portraits.ts`. Not before: it is the only copy an older build can see.
-- **In-game calendar** — per-group date and diary. Concept agreed in
-  `docs/concepts/calendar.md`; only the year counts (BF vs. „nach dem Reich"
-  and their conversion) are still open, which doesn't block building.
+- **In-game calendar: year counts** — groups count years differently (BF,
+  „nach dem Reich"); the conversion is not known yet. The calendar already
+  has a per-group year name and offset (settings dialog); once the numbers
+  are known, decide whether that is enough. See `docs/concepts/calendar.md`.
