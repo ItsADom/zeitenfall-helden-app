@@ -41,6 +41,10 @@ open (year counts, see below). Nothing built yet.
     reveal tool beyond that toggle.
   - Players write their own entries and can append notes to entries of other
     group members. Exact edit rights get decided after seeing it in use.
+- **Weather.** Each day of a group has its own field for the day's weather
+  roll result, separate from the diary entries: free text (the app has no
+  weather roll of its own), one per group and day, shown next to the date.
+  Filled in by the GM; whether players may fill it too is open.
 - **Links:** world-map places in v1. Wiki, routes and the dice feed are
   optional later.
 
@@ -71,6 +75,7 @@ date.
 calendar_settings      (key, value)                 -- weekday anchor, global
 group_calendar         (group_id PK, today, year_count_name, year_offset,
                         month_subtitles_json)
+calendar_days          (group_id, day, weather, PK(group_id, day))
 calendar_entries       (id, group_id, day, author_user_id, text,
                         gm_private, place_id NULL, created_at, updated_at)
 calendar_entry_notes   (id, entry_id, author_user_id, text, created_at)
@@ -87,6 +92,8 @@ calendar_entry_notes   (id, entry_id, author_user_id, text, created_at)
   characters in several groups).
 - Header: today, e.g. „Mittwoch, 1. Januar 1049 BF · Firun". A Namenloser Tag
   reads „2. Namenloser Tag 1049 BF" (same year as the Dezember before it).
+- The selected day shows its weather field above its entries; today's
+  weather also appears in the header.
 - Month grid (Namenlose Tage as a short block between Dezember and Januar), days with
   entries marked, today highlighted. Clicking a day shows its entries below.
 - GM: „Neuer Tag" and „Datum setzen" on the page; „Neuer Spieltag" on the
