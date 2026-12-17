@@ -134,27 +134,14 @@ export const KNOWN_BUGS: KnownBug[] = [
   {
     title: 'Seltsames Scrollverhalten',
     description: 'Seiten scrollen zurück nach oben, wenn man sie wieder in den Fokus nimmt.',
-    status: 'in Arbeit',
-  },
-  {
-    title: 'Keine Umrechnung zwischen Münzsorten',
-    description: 'Höhere Werte lassen sich noch nicht automatisch in andere Münzsorten desselben Systems umrechnen (z. B. Silbertaler in Dublonen). Das braucht noch weitere Entwicklung.',
-    status: 'in Arbeit',
-  },
-  {
-    title: 'Bank-Beutel zeigt alle Münzsorten statt der höchsten',
-    description: 'Eine echte Bank würde Geld normalerweise in der höchsten Münzsorte lagern (z. B. Dublonen in Aventurien), statt jede Sorte einzeln vorzuhalten wie ein normaler Geldbeutel. Das braucht noch Feinschliff.',
-    status: 'in Arbeit',
+    status: 'nicht zuverlässig replizierbar',
   },
 ];
 
 // Vorschau auf Geplantes: wird auf der Changelog-Seite immer ganz oben als
 // eigener Abschnitt gezeigt (ohne Version/Datum). Leeren, wenn nichts ansteht.
 export const COMING_SOON: string[] = [
-  'Erweiterte Bearbeiten-Dialoge Zauber/Fähigkeiten (Gegenstände haben ihren bereits).',
-  'Eigene Bögen für Tiere und Begleiter.',
-  'Mehr Farbthemen und ein ruhigeres Standard-Design.',
-  'Visuelles Feintuning'
+  'Automatische Boni durch Vorteile/Nachteile und Titel (ähnlich wie Items)'
 ];
 
 // Neueste Einträge zuerst: neuen Eintrag also OBEN in die Liste einfügen.
