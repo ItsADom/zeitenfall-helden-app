@@ -934,18 +934,33 @@ One commit per step on `develop`.
    row wins), deviation columns, `zeitlinie_gruppe_id`; the effective shape
    per group in the shared rules and the lens (timeline view for a group,
    canon view without lens); tests for the war case (border moved for A
-   only, B unchanged) and the beast case (A's legend deviation).
+   only, B unchanged) and the beast case (A's legend deviation). *Built.*
 1c. **Place and entry timelines**: tables `map_place_deviations` and
    `map_entry_invalid`, read by the loader; `fuerBetrachter` and the lens
    helpers apply them (incl. the three-bin classification of entries); a
    GM-full payload carries them in `gm`; tests (village is a Ruine for A, a
    Dorf for B; a canon rename reaches A unless A has a label; an entry
-   „gilt nicht für A" is hidden from A although „für alle").
+   „gilt nicht für A" is hidden from A although „für alle"). *Built.*
 2. **API**: layers, legend entries, shapes (create/patch/soft delete), batch
    save for linked edits, reveal levels; every write takes an optional
    timeline group, which turns it into a deviation on that group's row;
-   „Zurück zum Kanon"; shapes in the map payload through `fuerBetrachter`;
-   live pings.
+   „Zurück zum Kanon"; shapes through `ebenenFuerBetrachter`; live pings.
+   *Built* (`server/src/weltkarte/ebenen.ts`; layers are their own GET next
+   to the places, not part of the places payload):
+
+   | Route | Who | Does |
+   |---|---|---|
+   | `GET /karten/:id/ebenen` | all | layers as this viewer receives them |
+   | `POST /karten/:id/ebenen`, `PATCH`/`DELETE /ebenen/:id`, `PUT /karten/:id/ebenen/reihenfolge` | GM | layers |
+   | `POST /ebenen/:id/legende`, `PATCH`/`DELETE /legende/:id`, `PUT /ebenen/:id/legende/reihenfolge` | GM | legend (delete is soft; shapes then read as having none) |
+   | `POST /ebenen/:id/formen` | GM | create; `zeitlinie` = timeline-only shape |
+   | `PATCH /ebenen/:id/formen` | GM | batch `{ zeitlinie?, formen: [{ id, punkte?, name?, legendeId?, fuerAlleStufe? }] }` in one transaction; under a timeline a canon shape gets a deviation (equal to canon = none) |
+   | `DELETE /formen/:id?zeitlinie=` | GM | soft delete; under a timeline: `ungueltig` for that group |
+   | `DELETE /formen/:id/zeitlinie/:gruppeId` | GM | „Zurück zum Kanon", body `{ felder? }` |
+   | `PUT /formen/:id/gruppen/:gruppeId` | GM | the group's level (`stufe`, null = as „für alle") |
+
+   Points are rounded to 1/100 px on write, so linked corners stay identical.
+   Request helpers shared with `router.ts` moved to `anfrage.ts`.
 2b. **Place timelines, API + client**: place edits under the lens write A's
    row (type, position, name as label); „gilt nicht für A" on entries; the
    lens frame (border + bar); the three bins; the cleanup checklist;
