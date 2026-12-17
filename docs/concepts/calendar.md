@@ -41,10 +41,13 @@ open (year counts, see below). Nothing built yet.
     reveal tool beyond that toggle.
   - Players write their own entries and can append notes to entries of other
     group members. Exact edit rights get decided after seeing it in use.
-- **Weather.** Each day of a group has its own field for the day's weather
-  roll result, separate from the diary entries: free text (the app has no
-  weather roll of its own), one per group and day, shown next to the date.
-  Filled in by the GM; whether players may fill it too is open.
+- **Weather.** Each day one player rolls the weather: a d20, higher is
+  better. A 20 confirmed by a second 20 is the best case (usually a lasting
+  bonus for the characters); a 1 confirmed by a second 1 is the worst
+  (catastrophic weather, even a spontaneous demon incursion). The role of
+  „Wettermacher" rotates through the group's players, one per day, so each
+  day's weather is someone else's fault. The day stores the roll, who rolled
+  it, and a weather text. Details still open (see below).
 - **Links:** world-map places in v1. Wiki, routes and the dice feed are
   optional later.
 
