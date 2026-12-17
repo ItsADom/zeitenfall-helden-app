@@ -715,7 +715,7 @@ longer sees.)
 
 | | Canon | Deviation on A's reveal row |
 |---|---|---|
-| Shape | geometry, name, legend entry, `fuer_alle` level | geometry, name, legend entry, level (incl. Verborgen) |
+| Shape | geometry, name, legend entry, `fuer_alle` level | geometry, name, legend entry, level (incl. Verborgen), `ungueltig` |
 | Place | name, type, position, `fuer_alle` | label (exists), type, position |
 
 - **Fields not deviated follow the canon**, also later: if the GM renames a
@@ -727,8 +727,12 @@ longer sees.)
   view, shown under A's lens. (Places need no such column: a GM place created
   under A's lens is already revealed to A only, and places don't overlap the
   way areas do.)
-- **Gone in one timeline.** A shape: A's row says Verborgen, which beats
-  „für alle". A place cannot vanish from a timeline (its notes would vanish
+- **Gone in one timeline.** A shape: A's row is marked `ungueltig`, the same
+  flag entries get. This is state, not knowledge, and stays separate from the
+  level: Verborgen means "A doesn't know it" (the GM's lens dims it), while
+  `ungueltig` means "it doesn't exist in A's world" (the lens leaves it out).
+  A timeline-only shape is known to its group fully unless its row says
+  otherwise. A place cannot vanish from a timeline (its notes would vanish
   with it); a destroyed village becomes type Ruine plus an entry.
 - **A reveal row now wins over `fuer_alle`** for shapes (it used to be the
   higher of the two): a row may carry deviations only, with level NULL =
@@ -883,7 +887,8 @@ map_shapes          (id, layer_id, art 'flaeche'|'linie', punkte_json,
 map_shape_reveals   (shape_id, group_id,
                      stufe NULL|'verborgen'|'umriss'|'bekannt',
                      -- timeline deviations, NULL = as the canon:
-                     points_json NULL, name NULL, legend_id NULL)
+                     ungueltig 0/1, points_json NULL, name NULL,
+                     legend_id NULL)
                     -- cascades with shape and group
 ```
 

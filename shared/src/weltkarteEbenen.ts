@@ -1,22 +1,27 @@
 // World map phase 4: drawn layers ("Ebenen") of areas and lines with a legend.
 // Pure rules, no I/O, like weltkarte.ts. Concept: docs/concepts/world-map.md,
-// "Phase 4".
+// "Phase 4" and its "Timelines" section.
 //
 //  * A layer belongs to one map and holds shapes (area = polygon, line =
 //    polyline) in original-image pixels, plus a legend (name + colour). A
 //    shape points at one legend entry or none; reassigning it is how "the
 //    winner takes over the region" works.
-//  * A shape is known to a group at one of three levels: not at all
-//    (Verborgen), as a bare outline (Umriss: geometry only, no name, no
-//    legend entry), or fully (Bekannt).
+//  * KNOWLEDGE: a group knows a shape not at all (Verborgen), as a bare
+//    outline (Umriss: geometry only, no name, no legend entry), or fully
+//    (Bekannt).
+//  * STATE: every group lives in its own timeline. The shape's own fields are
+//    the canon; the group's row (FormZeile) may deviate from it (geometry,
+//    name, legend entry) or say the shape doesn't exist in that group's world
+//    (`ungueltig`). A shape may also exist in one group's timeline only
+//    (`zeitlinieGruppeId`). Fields a row does not set follow the canon.
 //  * A layer reaches a group only if one of its shapes does; a legend entry
-//    only if a shape the group knows fully points at it. An unrevealed
-//    beast's name never leaves the server.
+//    only if a shape the group knows fully points at it (after deviations).
+//    An unrevealed beast's name never leaves the server.
 //
 // v1: the GM draws. Shapes already carry an owner group (null = GM) like
-// places, so group drawing can follow without a migration; the rules below
-// treat a group shape like a group place (its group sees it fully, nobody
-// else sees it at all).
+// places, so group drawing can follow without a migration; a group shape is
+// that group's alone (fully known to it, invisible to everyone else, no
+// deviations).
 import type { BetroffeneGruppen, KartenBetrachter, Punkt } from './weltkarte.js';
 
 // ---------------------------------------------------------------------------
@@ -30,11 +35,18 @@ export type FormArt = (typeof FORM_ARTEN)[number];
 export const FORM_STUFEN = ['umriss', 'bekannt'] as const;
 export type FormStufe = (typeof FORM_STUFEN)[number];
 
+/** A level a group's row may set explicitly: also down to "not known". */
+export const ZEILEN_STUFEN = ['verborgen', ...FORM_STUFEN] as const;
+export type ZeilenStufe = (typeof ZEILEN_STUFEN)[number];
+
 export function istFormArt(v: unknown): v is FormArt {
   return typeof v === 'string' && (FORM_ARTEN as readonly string[]).includes(v);
 }
 export function istFormStufe(v: unknown): v is FormStufe {
   return typeof v === 'string' && (FORM_STUFEN as readonly string[]).includes(v);
+}
+export function istZeilenStufe(v: unknown): v is ZeilenStufe {
+  return typeof v === 'string' && (ZEILEN_STUFEN as readonly string[]).includes(v);
 }
 /** Legend colours are stored as #rrggbb. */
 export function istFarbe(v: unknown): v is string {
@@ -46,12 +58,8 @@ export const MIN_PUNKTE: Record<FormArt, number> = { flaeche: 3, linie: 2 };
 /** Upper bound per shape, so one request can't store a megabyte of corners. */
 export const MAX_PUNKTE = 2000;
 
-/** The higher of two levels; null = not known. */
-function hoeher(a: FormStufe | null, b: FormStufe | null): FormStufe | null {
-  if (a === null) return b;
-  if (b === null) return a;
-  return FORM_STUFEN.indexOf(a) >= FORM_STUFEN.indexOf(b) ? a : b;
-}
+const mindestens = (s: FormStufe | null, min: FormStufe) =>
+  s !== null && FORM_STUFEN.indexOf(s) >= FORM_STUFEN.indexOf(min);
 
 // ---------------------------------------------------------------------------
 // Full data (server side, never sent as is)
@@ -64,19 +72,37 @@ export interface LegendenEintragVoll {
   sort: number;
 }
 
+/**
+ * One group's row on a shape: what it knows (`stufe`) and how its timeline
+ * deviates from the canon. Every null field means "as the canon".
+ */
+export interface FormZeile {
+  gruppeId: number;
+  /** null = the shape's `fuerAlleStufe` applies. Overrides it either way. */
+  stufe: ZeilenStufe | null;
+  /** The shape does not exist in this group's timeline. */
+  ungueltig: boolean;
+  punkte: Punkt[] | null;
+  name: string | null;
+  /** Cannot say "no entry": null = not deviated (a layer uses e.g. „Herrenlos"). */
+  legendeId: number | null;
+}
+
 export interface FormVoll {
   id: number;
   art: FormArt;
+  /** Canon geometry. */
   punkte: Punkt[];
-  /** The shape's own name (the region), separate from who holds it. */
+  /** The region's own name, separate from who holds it. */
   name: string | null;
   legendeId: number | null;
   /** Owner: null = GM shape; a group id = that group's own shape (later). */
   gruppeId: number | null;
-  /** Common knowledge: every fixed group knows the shape at least this well. */
+  /** GM shape that exists in this group's timeline only (never in the canon). */
+  zeitlinieGruppeId: number | null;
+  /** Common knowledge: every fixed group knows the shape this well unless its row says otherwise. */
   fuerAlleStufe: FormStufe | null;
-  /** GM reveals per group. */
-  aufgedeckt: { gruppeId: number; stufe: FormStufe }[];
+  zeilen: FormZeile[];
 }
 
 export interface EbeneVoll {
@@ -101,6 +127,7 @@ export interface KartenLegendenEintrag {
 export interface KartenForm {
   id: number;
   art: FormArt;
+  /** Players: the geometry in their timeline. GM: the canon. */
   punkte: Punkt[];
   /** How well this viewer knows the shape. The GM's full view: always 'bekannt'. */
   stufe: FormStufe;
@@ -111,8 +138,8 @@ export interface KartenForm {
   /** Set for group shapes only (in a player view: always the viewer's group). */
   gruppeId: number | null;
   bearbeitbar: boolean;
-  /** GM view only. */
-  gm?: { fuerAlleStufe: FormStufe | null; aufgedeckt: { gruppeId: number; stufe: FormStufe }[] };
+  /** GM view only: the canon's visibility, the timeline-only owner and every group's row. */
+  gm?: { fuerAlleStufe: FormStufe | null; zeitlinieGruppeId: number | null; zeilen: FormZeile[] };
 }
 
 export interface KartenEbene {
@@ -131,14 +158,52 @@ export interface KartenEbene {
 
 const istGmGesamt = (b: KartenBetrachter) => b.istGm && b.gruppeId === null;
 
+type FormKern = Pick<FormVoll, 'punkte' | 'name' | 'legendeId' | 'gruppeId' | 'zeitlinieGruppeId' | 'fuerAlleStufe' | 'zeilen'>;
+
+/** A shape as it is in one group's timeline. */
+export interface FormInZeitlinie {
+  /** How well the group knows it; null = it exists in the group's world, but the group doesn't know it. */
+  stufe: FormStufe | null;
+  punkte: Punkt[];
+  name: string | null;
+  legendeId: number | null;
+  /** The group's row deviates from the canon (geometry, name or legend entry). */
+  abweichend: boolean;
+}
+
+/** Does this row deviate from the canon's state? (Knowledge, `stufe`, is not a deviation.) */
+export function zeileWeichtAb(z: FormZeile): boolean {
+  return z.ungueltig || z.punkte !== null || z.name !== null || z.legendeId !== null;
+}
+
+/**
+ * The shape in group `gruppeId`'s timeline: its effective geometry, name and
+ * legend entry, and how well the group knows it. null = the shape is not
+ * part of that group's world at all (another group's shape, another
+ * timeline's shape, or marked `ungueltig` for this group).
+ */
+export function formInZeitlinie(f: FormKern, gruppeId: number): FormInZeitlinie | null {
+  if (f.gruppeId !== null) {
+    if (f.gruppeId !== gruppeId) return null;
+    return { stufe: 'bekannt', punkte: f.punkte, name: f.name, legendeId: f.legendeId, abweichend: false };
+  }
+  if (f.zeitlinieGruppeId !== null && f.zeitlinieGruppeId !== gruppeId) return null;
+  const z = f.zeilen.find((x) => x.gruppeId === gruppeId);
+  if (z?.ungueltig) return null;
+  const grund: FormStufe | null = f.zeitlinieGruppeId !== null ? 'bekannt' : f.fuerAlleStufe;
+  const stufe = z?.stufe == null ? grund : z.stufe === 'verborgen' ? null : z.stufe;
+  return {
+    stufe,
+    punkte: z?.punkte ?? f.punkte,
+    name: z?.name ?? f.name,
+    legendeId: z?.legendeId ?? f.legendeId,
+    abweichend: z ? zeileWeichtAb(z) : false,
+  };
+}
+
 /** How well group `gruppeId` knows this shape; null = not at all. */
-export function formStufe(
-  f: Pick<FormVoll, 'gruppeId' | 'fuerAlleStufe' | 'aufgedeckt'>,
-  gruppeId: number,
-): FormStufe | null {
-  if (f.gruppeId !== null) return f.gruppeId === gruppeId ? 'bekannt' : null;
-  const reveal = f.aufgedeckt.find((a) => a.gruppeId === gruppeId)?.stufe ?? null;
-  return hoeher(f.fuerAlleStufe, reveal);
+export function formStufe(f: FormKern, gruppeId: number): FormStufe | null {
+  return formInZeitlinie(f, gruppeId)?.stufe ?? null;
 }
 
 /** Layers and legends are the GM's (v1); a preview is read-only. */
@@ -155,12 +220,25 @@ export function darfFormBearbeiten(f: Pick<FormVoll, 'gruppeId'>, b: KartenBetra
 
 const kopiePunkte = (p: readonly Punkt[]): Punkt[] => p.map((q) => ({ x: q.x, y: q.y }));
 
+const kopieZeile = (z: FormZeile): FormZeile => ({
+  gruppeId: z.gruppeId,
+  stufe: z.stufe,
+  ungueltig: z.ungueltig,
+  punkte: z.punkte ? kopiePunkte(z.punkte) : null,
+  name: z.name,
+  legendeId: z.legendeId,
+});
+
 const nachSort = <T extends { sort: number; id: number }>(a: T, b: T) => a.sort - b.sort || a.id - b.id;
+
+const kopieLegende = (l: LegendenEintragVoll): KartenLegendenEintrag => ({ id: l.id, name: l.name, farbe: l.farbe, sort: l.sort });
 
 /**
  * Reduces a map's layers to exactly what one viewer may receive. Objects are
  * built field by field, never spread, so a field added to the full types
- * later cannot leak by accident (same rule as fuerBetrachter).
+ * later cannot leak by accident (same rule as fuerBetrachter). A player gets
+ * their timeline's state only: never the canon where it deviates, never
+ * another group's row.
  */
 export function ebenenFuerBetrachter(ebenen: EbeneVoll[], b: KartenBetrachter): KartenEbene[] {
   const sortiert = [...ebenen].sort(nachSort);
@@ -169,7 +247,7 @@ export function ebenenFuerBetrachter(ebenen: EbeneVoll[], b: KartenBetrachter): 
       id: e.id,
       name: e.name,
       sort: e.sort,
-      legende: [...e.legende].sort(nachSort).map((l) => ({ id: l.id, name: l.name, farbe: l.farbe, sort: l.sort })),
+      legende: [...e.legende].sort(nachSort).map(kopieLegende),
       formen: e.formen.map((f) => ({
         id: f.id,
         art: f.art,
@@ -179,10 +257,7 @@ export function ebenenFuerBetrachter(ebenen: EbeneVoll[], b: KartenBetrachter): 
         legendeId: f.legendeId,
         gruppeId: f.gruppeId,
         bearbeitbar: true,
-        gm: {
-          fuerAlleStufe: f.fuerAlleStufe,
-          aufgedeckt: f.aufgedeckt.map((a) => ({ gruppeId: a.gruppeId, stufe: a.stufe })),
-        },
+        gm: { fuerAlleStufe: f.fuerAlleStufe, zeitlinieGruppeId: f.zeitlinieGruppeId, zeilen: f.zeilen.map(kopieZeile) },
       })),
       bearbeitbar: true,
     }));
@@ -193,16 +268,16 @@ export function ebenenFuerBetrachter(ebenen: EbeneVoll[], b: KartenBetrachter): 
   for (const e of sortiert) {
     const formen: KartenForm[] = [];
     for (const f of e.formen) {
-      const stufe = formStufe(f, g);
-      if (stufe === null) continue;
-      const voll = stufe === 'bekannt';
+      const v = formInZeitlinie(f, g);
+      if (!v || v.stufe === null) continue;
+      const voll = v.stufe === 'bekannt';
       formen.push({
         id: f.id,
         art: f.art,
-        punkte: kopiePunkte(f.punkte),
-        stufe,
-        name: voll ? f.name : null,
-        legendeId: voll ? f.legendeId : null,
+        punkte: kopiePunkte(v.punkte),
+        stufe: v.stufe,
+        name: voll ? v.name : null,
+        legendeId: voll ? v.legendeId : null,
         gruppeId: f.gruppeId === g ? g : null,
         bearbeitbar: darfFormBearbeiten(f, b),
       });
@@ -213,10 +288,7 @@ export function ebenenFuerBetrachter(ebenen: EbeneVoll[], b: KartenBetrachter): 
       id: e.id,
       name: e.name,
       sort: e.sort,
-      legende: [...e.legende]
-        .sort(nachSort)
-        .filter((l) => genutzt.has(l.id))
-        .map((l) => ({ id: l.id, name: l.name, farbe: l.farbe, sort: l.sort })),
+      legende: [...e.legende].sort(nachSort).filter((l) => genutzt.has(l.id)).map(kopieLegende),
       formen,
       bearbeitbar: false,
     });
@@ -225,31 +297,110 @@ export function ebenenFuerBetrachter(ebenen: EbeneVoll[], b: KartenBetrachter): 
 }
 
 // ---------------------------------------------------------------------------
-// GM lens ("Gruppe im Blick")
+// GM lens ("Gruppe im Blick") = the timeline switch
 // ---------------------------------------------------------------------------
+//
+// The GM always holds the full payload. Without a lens the GM sees the canon;
+// with a lens on group A, exactly A's world: A's deviations applied, shapes
+// of other timelines and shapes `ungueltig` for A left out, shapes A doesn't
+// know (yet) marked for dimming. These read the GM-only `gm` fields and go
+// through formInZeitlinie, so the lens shows exactly what A receives (pinned
+// by a test).
+
+const kernAusGm = (f: KartenForm): FormKern | null =>
+  f.gm
+    ? {
+        punkte: f.punkte,
+        name: f.name,
+        legendeId: f.legendeId,
+        gruppeId: f.gruppeId,
+        zeitlinieGruppeId: f.gm.zeitlinieGruppeId,
+        fuerAlleStufe: f.gm.fuerAlleStufe,
+        zeilen: f.gm.zeilen,
+      }
+    : null;
+
+/** The shape in group `gruppeId`'s timeline, from the GM's full payload. Player payloads: null. */
+export function formInZeitlinieFuer(f: KartenForm, gruppeId: number): FormInZeitlinie | null {
+  const k = kernAusGm(f);
+  return k ? formInZeitlinie(k, gruppeId) : null;
+}
 
 /** How well group `gruppeId` knows a shape, from the GM's full payload. Player payloads: null. */
 export function formStufeFuer(f: KartenForm, gruppeId: number): FormStufe | null {
-  if (!f.gm) return null;
-  return formStufe({ gruppeId: f.gruppeId, fuerAlleStufe: f.gm.fuerAlleStufe, aufgedeckt: f.gm.aufgedeckt }, gruppeId);
+  return formInZeitlinieFuer(f, gruppeId)?.stufe ?? null;
+}
+
+/** A shape as the GM sees it in the timeline being shown. */
+export interface ZeitlinienForm {
+  form: KartenForm;
+  punkte: Punkt[];
+  name: string | null;
+  legendeId: number | null;
+  /** Lens on: how well the group knows it (null = dim it). Canon view: always 'bekannt'. */
+  stufe: FormStufe | null;
+  /** Lens on: deviates in this timeline. Canon view: the groups whose timelines deviate. */
+  abweichend: boolean;
+  abweichendFuer: number[];
+}
+
+/**
+ * The shapes of one layer in the timeline the GM is looking at: `gruppeId`
+ * null = the canon (timeline-only shapes left out), otherwise that group's
+ * world. Linked corners (snapping, dragging) work on these geometries, so a
+ * border moved under A's lens moves on both sides for A only.
+ */
+export function formenDerZeitlinie(e: KartenEbene, gruppeId: number | null): ZeitlinienForm[] {
+  const ergebnis: ZeitlinienForm[] = [];
+  for (const f of e.formen) {
+    if (!f.gm) continue;
+    if (gruppeId === null) {
+      if (f.gm.zeitlinieGruppeId !== null) continue;
+      ergebnis.push({
+        form: f,
+        punkte: f.punkte,
+        name: f.name,
+        legendeId: f.legendeId,
+        stufe: 'bekannt',
+        abweichend: false,
+        abweichendFuer: f.gm.zeilen.filter(zeileWeichtAb).map((z) => z.gruppeId),
+      });
+      continue;
+    }
+    const v = formInZeitlinieFuer(f, gruppeId);
+    if (!v) continue;
+    ergebnis.push({
+      form: f,
+      punkte: v.punkte,
+      name: v.name,
+      legendeId: v.legendeId,
+      stufe: v.stufe,
+      abweichend: v.abweichend,
+      abweichendFuer: v.abweichend ? [gruppeId] : [],
+    });
+  }
+  return ergebnis;
 }
 
 // ---------------------------------------------------------------------------
 // Live updates: who has to refetch
 // ---------------------------------------------------------------------------
+//
+// Over-pinging is harmless (a ping carries no content), missing a group is
+// not: these may name a group too many, never one too few.
 
 function vereinige(a: BetroffeneGruppen, b: BetroffeneGruppen): BetroffeneGruppen {
   if (a === 'alle' || b === 'alle') return 'alle';
   return new Set([...a, ...b]);
 }
 
-/** Groups that know this shape at least at level `mindestens`. */
-export function gruppenDieFormSehen(f: FormVoll | undefined, mindestens: FormStufe = 'umriss'): BetroffeneGruppen {
+/** Groups that receive this shape at least at level `min`. */
+export function gruppenDieFormSehen(f: FormVoll | undefined, min: FormStufe = 'umriss'): BetroffeneGruppen {
   if (!f) return new Set();
-  if (f.gruppeId !== null) return new Set([f.gruppeId]);
-  const reicht = (s: FormStufe | null) => s !== null && FORM_STUFEN.indexOf(s) >= FORM_STUFEN.indexOf(mindestens);
-  if (reicht(f.fuerAlleStufe)) return 'alle';
-  return new Set(f.aufgedeckt.filter((a) => reicht(a.stufe)).map((a) => a.gruppeId));
+  const eigen = f.gruppeId ?? f.zeitlinieGruppeId;
+  if (eigen !== null) return mindestens(formStufe(f, eigen), min) ? new Set([eigen]) : new Set();
+  if (mindestens(f.fuerAlleStufe, min)) return 'alle';
+  return new Set(f.zeilen.filter((z) => mindestens(formStufe(f, z.gruppeId), min)).map((z) => z.gruppeId));
 }
 
 /** Groups that receive the layer at all (name, order). */
@@ -258,12 +409,24 @@ export function gruppenDieEbeneSehen(e: EbeneVoll | undefined): BetroffeneGruppe
   return e.formen.reduce<BetroffeneGruppen>((acc, f) => vereinige(acc, gruppenDieFormSehen(f)), new Set());
 }
 
-/** Groups that receive legend entry `legendeId` (they know a shape pointing at it fully). */
+/** Groups that receive legend entry `legendeId` (they know a shape pointing at it fully, in their timeline). */
 export function gruppenDieLegendeSehen(e: EbeneVoll | undefined, legendeId: number): BetroffeneGruppen {
   if (!e) return new Set();
-  return e.formen
-    .filter((f) => f.legendeId === legendeId)
-    .reduce<BetroffeneGruppen>((acc, f) => vereinige(acc, gruppenDieFormSehen(f, 'bekannt')), new Set());
+  let acc: BetroffeneGruppen = new Set();
+  const pruefe = (f: FormVoll, g: number) => {
+    const v = formInZeitlinie(f, g);
+    if (v?.stufe === 'bekannt' && v.legendeId === legendeId) acc = vereinige(acc, new Set([g]));
+  };
+  for (const f of e.formen) {
+    const eigen = f.gruppeId ?? f.zeitlinieGruppeId;
+    if (eigen !== null) {
+      pruefe(f, eigen);
+      continue;
+    }
+    if (f.legendeId === legendeId && f.fuerAlleStufe === 'bekannt') acc = 'alle';
+    for (const z of f.zeilen) pruefe(f, z.gruppeId);
+  }
+  return acc;
 }
 
 /**

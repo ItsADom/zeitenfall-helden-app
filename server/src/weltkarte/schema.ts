@@ -213,7 +213,13 @@ db.exec(`
 //  * owner_group_id: NULL = GM shape (v1 only has these). SET NULL on a
 //    group delete would make a group shape a GM shape; it is then visible to
 //    nobody but the GM (no fuer_alle level, no reveal rows), like places.
-//  * Reveal rows carry a level: 'umriss' (outline only) or 'bekannt'.
+//  * Every group lives in its own timeline: the shape's columns are the
+//    canon, and a group's row in map_shape_reveals holds both what the group
+//    knows (stufe) and how its timeline deviates (ungueltig = the shape does
+//    not exist there; points/name/legend: NULL = as the canon).
+//  * zeitlinie_gruppe_id: a GM shape that exists in that group's timeline
+//    only (a conquered strip). SET NULL on a group delete leaves a GM shape
+//    nobody but the GM sees, since the group's rows cascade away with it.
 db.exec(`
   CREATE TABLE IF NOT EXISTS map_layers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -250,6 +256,7 @@ db.exec(`
     name TEXT,
     legend_id INTEGER REFERENCES map_legend_entries(id) ON DELETE SET NULL,
     owner_group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
+    zeitlinie_gruppe_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
     -- Common knowledge level for every fixed group: NULL, 'umriss', 'bekannt'.
     fuer_alle_stufe TEXT,
     erstellt_von INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -262,7 +269,14 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS map_shape_reveals (
     shape_id INTEGER NOT NULL REFERENCES map_shapes(id) ON DELETE CASCADE,
     group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-    stufe TEXT NOT NULL,
+    -- Knowledge: NULL = the shape's fuer_alle_stufe applies; otherwise
+    -- 'verborgen' | 'umriss' | 'bekannt', overriding it either way.
+    stufe TEXT,
+    -- Timeline deviations; NULL / 0 = as the canon.
+    ungueltig INTEGER NOT NULL DEFAULT 0,
+    points_json TEXT,
+    name TEXT,
+    legend_id INTEGER REFERENCES map_legend_entries(id) ON DELETE SET NULL,
     revealed_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (shape_id, group_id)
   );
