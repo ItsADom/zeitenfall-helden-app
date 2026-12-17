@@ -42,12 +42,23 @@ open (year counts, see below). Nothing built yet.
   - Players write their own entries and can append notes to entries of other
     group members. Exact edit rights get decided after seeing it in use.
 - **Weather.** Each day one player rolls the weather: a d20, higher is
-  better. A 20 confirmed by a second 20 is the best case (usually a lasting
-  bonus for the characters); a 1 confirmed by a second 1 is the worst
-  (catastrophic weather, even a spontaneous demon incursion). The role of
-  „Wettermacher" rotates through the group's players, one per day, so each
-  day's weather is someone else's fault. The day stores the roll, who rolled
-  it, and a weather text. Details still open (see below).
+  better. The GM interprets every result; the app only shows the number.
+  - On a 1 or a 20 a second d20 follows. The app's usual confirmation rule
+    (>=10) does NOT apply: the second number is simply stored and shown next
+    to the first (20 then 20 is the best case, 1 then 1 the worst), and the GM
+    reads it as they like.
+  - The role of „Wettermacher" rotates through the group's players (no
+    companions) in a fixed order the GM sets. Each day's weather is someone
+    else's fault.
+  - „Neuer Tag" moves the rotation on by one and sends the next Wettermacher a
+    roll request. The roll goes through the normal dice system, so it shows in
+    the chat feed, and lands on that day with the roller's name.
+  - The GM can roll for a missing member; the day still names the member
+    whose turn it was.
+  - A forward jump counts as one day for the rotation: the next player in line
+    rolls for the new date. Skipped days have no weather. A backward jump
+    (correction) leaves the rotation alone.
+  - The GM can set or correct the stored roll by hand.
 - **Links:** world-map places in v1. Wiki, routes and the dice feed are
   optional later.
 
@@ -78,7 +89,9 @@ date.
 calendar_settings      (key, value)                 -- weekday anchor, global
 group_calendar         (group_id PK, today, year_count_name, year_offset,
                         month_subtitles_json)
-calendar_days          (group_id, day, weather, PK(group_id, day))
+calendar_days          (group_id, day, weather_roll, weather_confirm NULL,
+                        roller_character_id, rolled_by_gm, PK(group_id, day))
+group_calendar.weather_order_json, weather_next_index  -- rotation
 calendar_entries       (id, group_id, day, author_user_id, text,
                         gm_private, place_id NULL, created_at, updated_at)
 calendar_entry_notes   (id, entry_id, author_user_id, text, created_at)
@@ -95,8 +108,9 @@ calendar_entry_notes   (id, entry_id, author_user_id, text, created_at)
   characters in several groups).
 - Header: today, e.g. „Mittwoch, 1. Januar 1049 BF · Firun". A Namenloser Tag
   reads „2. Namenloser Tag 1049 BF" (same year as the Dezember before it).
-- The selected day shows its weather field above its entries; today's
-  weather also appears in the header.
+- The selected day shows its weather roll (and second roll, if any) and who
+  rolled it above its entries; today's roll and today's Wettermacher also
+  appear in the header.
 - Month grid (Namenlose Tage as a short block between Dezember and Januar), days with
   entries marked, today highlighted. Clicking a day shows its entries below.
 - GM: „Neuer Tag" and „Datum setzen" on the page; „Neuer Spieltag" on the
