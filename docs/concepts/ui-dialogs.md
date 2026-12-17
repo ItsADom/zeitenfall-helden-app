@@ -40,6 +40,10 @@ the default ~420px panel (a multi-column table is the usual reason).
 
 **Checklist for every new dialog, so nothing gets relearned:**
 
+- Footer buttons always carry a class: Abbrechen `small`, the confirming
+  action `primary`, a deleting one `danger`. A bare `<button>` renders as the
+  browser's native button; `shared/test/clientKnoepfe.test.ts` catches it.
+
 - If the dialog contains a table meant to scroll inside the dialog rather than
   growing the dialog itself, `.table-wrap` needs **both** the `scroll-box`
   class **and** an inline `maxHeight` + `overflowY: 'auto'` — the class alone

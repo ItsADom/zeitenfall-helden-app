@@ -196,6 +196,18 @@ and a table basis that all assumed one width), so:
 
 ## Codebase constraints & gotchas (don't relearn these)
 
+- **Buttons: every `<button>` gets a class, never the browser default.** A bare
+  `<button>` renders as the native grey button and looks broken next to the
+  app's own. Use `primary` for the main action (a dialog's Speichern/Setzen/
+  Eintragen), `small` for secondary ones (Abbrechen, toolbar-ish actions),
+  `danger` for destructive ones (Löschen), or a component class. Dialog
+  footers follow the same pattern: Abbrechen `small`, the confirming action
+  `primary` (or `danger` when it deletes). The only bare buttons are those
+  whose container styles them (step arrows, chip ✕, VTT context menu, map
+  toolbar). `shared/test/clientKnoepfe.test.ts` (part of `npm test`) fails on
+  any new bare button; if one really is styled by its container, raise that
+  file's allowance there on purpose.
+
 - **VTT toolbar sub-options open as a flyout, never as inline buttons.**
   `TilePicker`/`HighlightPicker` open as a floating panel below the toolbar
   (`.vtt-tile-picker`, `position: absolute`) rather than as inline buttons —

@@ -601,7 +601,7 @@ function TagPanel({
               <input type="checkbox" checked={privat} onChange={(e) => setPrivat(e.target.checked)} /> Nur für mich
             </label>
           )}
-          <button type="submit" disabled={beschaeftigt || !text.trim()}>
+          <button type="submit" className="primary" disabled={beschaeftigt || !text.trim()}>
             Eintragen
           </button>
         </div>
@@ -749,7 +749,7 @@ function EintragKarte({
         title="Eintrag löschen?"
         footer={
           <>
-            <button type="button" onClick={() => setLoeschen(false)}>
+            <button type="button" className="small" onClick={() => setLoeschen(false)}>
               Abbrechen
             </button>
             <button
@@ -801,10 +801,10 @@ function DatumDialog({
       title="Datum setzen"
       footer={
         <>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="small" onClick={onClose}>
             Abbrechen
           </button>
-          <button type="button" disabled={!gueltig || richtung === 'gleich'} onClick={() => onSetzen(tagNr)}>
+          <button type="button" className="primary" disabled={!gueltig || richtung === 'gleich'} onClick={() => onSetzen(tagNr)}>
             Setzen
           </button>
         </>
@@ -884,11 +884,12 @@ function EinstellungenDialog({
       title="Kalender einstellen"
       footer={
         <>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="small" onClick={onClose}>
             Abbrechen
           </button>
           <button
             type="button"
+            className="primary"
             disabled={!gueltig}
             onClick={() =>
               onSpeichern(
