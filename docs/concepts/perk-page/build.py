@@ -3,7 +3,8 @@
     python docs/concepts/perk-page/build.py        # player page (no 34+/60 content)
     python docs/concepts/perk-page/build.py --gm   # GM page with the hidden tiers
 
-Output goes to docs/concepts/perk-page/out/ (git-ignored). The pages are
+Output goes to docs/concepts/perk-page/out/ (git-ignored); pdf.py prints both
+pages to PDF. The pages are
 published by hand as claude.ai artifacts; rebuild them after content changes.
 Design notes ("> ..."), automation codes and deity tags are left out, and the
 player page never contains 34+/60 text at all (not merely hidden).

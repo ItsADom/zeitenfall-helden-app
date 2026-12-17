@@ -113,6 +113,34 @@ nav input:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-of
 footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;text-align:center}
 .none{display:none!important}
 #empty{display:none;padding:30px 0;text-align:center;color:var(--mute)}
+
+/* PDF export (pdf.py prints this page through headless Edge) */
+@page{size:A4;margin:12mm 0}
+@media print{
+:root{color-scheme:light}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html{scroll-behavior:auto}
+nav,#empty{display:none!important}
+.band{padding:28px 36px}
+.hero .wrap{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.tree,.bridges,.pool{break-before:page}
+.perk,.step,.golden,.rgrid>div,.hidden-tier{break-inside:avoid}
+.th,.bh,.tier>h3,.bridge>.intro,h2,.lead{break-after:avoid}
+body{font-size:13.5px;line-height:1.45}
+.grid{display:block;columns:2;column-gap:8px}
+.secret .grid{columns:1}
+.perk{padding:9px 12px;margin-bottom:8px}
+.perk h4{font-size:15px}
+.perk p,.perk ol,.perk ul{font-size:12.5px;margin-top:5px}
+.meta{font-size:12px;margin-top:4px}
+.tier{margin-top:16px}
+.th{margin-bottom:14px}
+.step{height:calc(var(--h) * .6)}
+.tree h2{font-size:38px}
+.code{width:60px}
+.ring a circle{transition:none}
+footer{break-before:avoid}
+}
 </style>
 </head>
 <body>
