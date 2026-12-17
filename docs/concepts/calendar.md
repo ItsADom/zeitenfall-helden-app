@@ -15,7 +15,10 @@ Notes from the build:
   no weather); it only gets one if time moves forward onto it again.
 - The year count is a per-group name plus offset; the weekday is set in the
   settings dialog as „Heute ist ein …" and stored as one global anchor.
-- No live push yet: the page reloads when its tab becomes visible again.
+- Live updates over a content-free channel /ws/kalender/<gruppeId>
+  (server/src/kalender/live.ts, like the world map's): every write pings
+  "refetch"; a change only the GM can see (private entry or its notes) pings
+  only GM sockets. The weekday anchor pings every open calendar.
 
 ## Decisions
 

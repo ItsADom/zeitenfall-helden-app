@@ -288,3 +288,9 @@ export interface KalenderAntwort {
   wetter: Record<number, KalenderWetter>;
   eintraege: KalenderEintrag[];
 }
+
+/** The calendar's live channel (/ws/kalender/<gruppeId>) only ever says "refetch". */
+export interface KalenderLiveNachricht {
+  type: 'kalender.geaendert';
+  gruppeId: number;
+}

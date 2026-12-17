@@ -158,6 +158,7 @@ import {
 } from './coopPools.js';
 import { isRoomMember } from './routes.js';
 import { weltkarteUpgrade } from './weltkarte/live.js';
+import { kalenderUpgrade } from './kalender/live.js';
 import {
   canSeeFeedEntry,
   insertFeedMessage,
@@ -2689,6 +2690,8 @@ export function attachWsServer(server: http.Server): void {
     const url = new URL(req.url ?? '', 'http://localhost');
     // Weltkarte: eigener Kanal ohne Raum, Präsenz und Feed (weltkarte/live.ts).
     if (weltkarteUpgrade(req, socket, head, url)) return;
+    // Kalender: ebenso eigener Kanal (kalender/live.ts).
+    if (kalenderUpgrade(req, socket, head, url)) return;
     const match = /^\/ws\/groups\/(\d+)$/.exec(url.pathname);
     if (!match) {
       socket.destroy();

@@ -12,6 +12,7 @@ import type { SessionUser } from '../auth.js';
 import { db } from '../db.js';
 import { insertFeedMessage } from '../feed.js';
 import { pushSchicksalspunkte } from '../ws.js';
+import { meldeKalenderAenderung } from './live.js';
 
 // „Neuer Spieltag" für eine Gruppe — siehe die Route unten. Eigene Funktion,
 // weil der Kalender („Neuer Tag", ein Sprung nach vorn) dieselben Resets auslöst.
@@ -162,7 +163,7 @@ function betreteTag(k: KalenderZeile, tag: number, gm: SessionUser, anlass: stri
  * group with a date one day on. Returns the new day, or null if no date moved.
  */
 export function neuerTag(groupId: number, gm: SessionUser): number | null {
-  return db.transaction(() => {
+  const tag = db.transaction(() => {
     neuerSpieltagFuerGruppe(groupId);
     if (!istFesteGruppe(groupId)) return null;
     const k = kalenderVon(groupId);
@@ -170,6 +171,8 @@ export function neuerTag(groupId: number, gm: SessionUser): number | null {
     betreteTag(k, k.heute + 1, gm, 'Neuer Tag');
     return k.heute + 1;
   })();
+  if (tag !== null) meldeKalenderAenderung(groupId);
+  return tag;
 }
 
 /**
@@ -199,4 +202,5 @@ export function datumSetzen(groupId: number, tag: number, gm: SessionUser): void
       );
     }
   })();
+  meldeKalenderAenderung(groupId);
 }

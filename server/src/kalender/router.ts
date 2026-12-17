@@ -14,6 +14,7 @@ import { db } from '../db.js';
 import { rollD20 } from '../dice.js';
 import { insertFeedRoll } from '../feed.js';
 import { ladeKartenBaum } from '../weltkarte/daten.js';
+import { meldeAllenKalendern, meldeKalenderAenderung } from './live.js';
 import { anzeigeVon, datumSetzen, istFesteGruppe, kalenderVon, mitgliederVon, neuerTag, reihenfolgeVon } from './zeit.js';
 
 export const kalenderApi = Router();
@@ -254,6 +255,7 @@ kalenderApi.put('/:gruppeId/einstellungen', requireGm, (req, res) => {
   db.prepare(
     'UPDATE kalender_gruppen SET jahr_name = ?, jahr_versatz = ?, untertitel_json = ?, wetter_reihenfolge_json = ? WHERE group_id = ?',
   ).run(jahrName, jahrVersatz, untertitel, reihenfolge, g);
+  meldeKalenderAenderung(g);
   res.json(ladeAntwort(g, nutzer(req)));
 });
 
@@ -266,6 +268,7 @@ kalenderApi.put('/:gruppeId/montag', requireGm, (req, res) => {
   const imJahr = tag - Math.floor(tag / TAGE_PRO_JAHR) * TAGE_PRO_JAHR;
   if (imJahr >= 180 && imJahr < 185) return ungueltig(res, 'Ein Namenloser Tag hat keinen Wochentag.');
   db.prepare('UPDATE kalender_einstellungen SET montag_tag = ? WHERE id = 1').run(tag);
+  meldeAllenKalendern();
   res.json(ladeAntwort(g, nutzer(req)));
 });
 
@@ -322,6 +325,7 @@ kalenderApi.post('/:gruppeId/wetter', (req, res) => {
     ...(zweiter !== null ? { outcomeLabel: `Zweiter Wurf: ${zweiter}` } : {}),
   };
   insertFeedRoll(g, { userId: u.id, charId: eigener ? zeile.wettermacher_id : null, name: von }, null, 'public', roll);
+  meldeKalenderAenderung(g);
   res.json(ladeAntwort(g, u));
 });
 
@@ -343,6 +347,7 @@ kalenderApi.put('/:gruppeId/wetter/:tag', requireGm, (req, res) => {
     )
     .run(wurf, zweiter, wurf === null ? null : nutzer(req).displayName, wurf, g, tag);
   if (r.changes === 0) return ungueltig(res, 'Für diesen Tag gibt es keinen Wetterwurf.');
+  meldeKalenderAenderung(g);
   res.json(ladeAntwort(g, nutzer(req)));
 });
 
@@ -375,6 +380,7 @@ kalenderApi.post('/:gruppeId/eintraege', (req, res) => {
     privat,
     ort ?? null,
   );
+  meldeKalenderAenderung(g, privat === 1);
   res.json(ladeAntwort(g, u));
 });
 
@@ -408,6 +414,8 @@ kalenderApi.patch('/:gruppeId/eintraege/:id', (req, res) => {
        ort_id = CASE WHEN ? THEN ? ELSE ort_id END, privat = COALESCE(?, privat), updated_at = datetime('now')
      WHERE id = ?`,
   ).run(text ?? null, tag ?? null, ort !== undefined ? 1 : 0, ort ?? null, b.privat === undefined ? null : b.privat ? 1 : 0, e.id);
+  // Private before and after: only the GM's view changed.
+  meldeKalenderAenderung(g, !!e.privat && b.privat !== false);
   res.json(ladeAntwort(g, u));
 });
 
@@ -417,6 +425,7 @@ kalenderApi.delete('/:gruppeId/eintraege/:id', (req, res) => {
   const e = eigenerEintrag(req, g);
   if (!e) return nichtGefunden(res);
   db.prepare("UPDATE kalender_eintraege SET geloescht_at = datetime('now') WHERE id = ?").run(e.id);
+  meldeKalenderAenderung(g, !!e.privat);
   res.json(ladeAntwort(g, nutzer(req)));
 });
 
@@ -435,6 +444,7 @@ kalenderApi.post('/:gruppeId/eintraege/:id/notizen', (req, res) => {
   const text = textWert((req.body ?? {}).text, MAX_NOTIZ);
   if (text === null) return ungueltig(res);
   db.prepare('INSERT INTO kalender_notizen (eintrag_id, autor_user_id, autor_name, text) VALUES (?, ?, ?, ?)').run(e.id, u.id, u.displayName, text);
+  meldeKalenderAenderung(g, !!e.privat);
   res.json(ladeAntwort(g, u));
 });
 
@@ -454,5 +464,6 @@ kalenderApi.delete('/:gruppeId/notizen/:id', (req, res) => {
           .get(id, g) as { id: number; autor_user_id: number | null; privat: number } | undefined);
   if (!n || (n.privat && !u.isGm) || (!u.isGm && n.autor_user_id !== u.id)) return nichtGefunden(res);
   db.prepare("UPDATE kalender_notizen SET geloescht_at = datetime('now') WHERE id = ?").run(n.id);
+  meldeKalenderAenderung(g, !!n.privat);
   res.json(ladeAntwort(g, u));
 });

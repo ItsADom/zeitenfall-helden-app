@@ -1,7 +1,7 @@
 // In-game calendar per group: today's date, the daily weather roll and a
 // diary of entries per day. See docs/concepts/calendar.md; the date
 // arithmetic lives in shared/src/kalender.ts, the API in server/src/kalender/.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BLOECKE_PRO_JAHR,
@@ -18,7 +18,7 @@ import {
   wochentag,
   zerlegeTag,
 } from 'shared';
-import type { KalenderAntwort, KalenderAnzeige, KalenderBlock, KalenderEintrag, KalenderMitglied } from 'shared';
+import type { KalenderAntwort, KalenderAnzeige, KalenderBlock, KalenderEintrag, KalenderLiveNachricht, KalenderMitglied } from 'shared';
 import { useAuth } from '../App';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api';
 import { Dialog } from '../components/Dialog';
@@ -48,6 +48,58 @@ function schreib(k: string, v: string): void {
   } catch {
     // private mode: not remembered
   }
+}
+
+/**
+ * Live updates: the server's channel (/ws/kalender/<gruppeId>,
+ * server/src/kalender/live.ts) only says "changed"; we refetch over REST.
+ * A burst of pings collapses into one refetch; after a reconnect we fetch
+ * once for anything missed.
+ */
+function useKalenderLive(gruppeId: number | null, nachladen: () => void): void {
+  const cb = useRef(nachladen);
+  cb.current = nachladen;
+  useEffect(() => {
+    if (gruppeId === null) return;
+    let aktiv = true;
+    let ws: WebSocket | null = null;
+    let wiederTimer: number | undefined;
+    let sammelTimer: number | undefined;
+    let versuche = 0;
+    const verbinde = () => {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      ws = new WebSocket(`${proto}://${location.host}/ws/kalender/${gruppeId}`);
+      ws.onopen = () => {
+        if (versuche > 0) cb.current();
+        versuche = 0;
+      };
+      ws.onmessage = (ev) => {
+        let msg: KalenderLiveNachricht | null = null;
+        try {
+          msg = JSON.parse(String(ev.data)) as KalenderLiveNachricht;
+        } catch {
+          return;
+        }
+        if (msg?.type !== 'kalender.geaendert' || msg.gruppeId !== gruppeId) return;
+        window.clearTimeout(sammelTimer);
+        sammelTimer = window.setTimeout(() => aktiv && cb.current(), 150);
+      };
+      ws.onclose = (ev) => {
+        if (!aktiv) return;
+        // 4403: no longer in the group; refetch so the page says so.
+        if (ev.code === 4403) cb.current();
+        versuche++;
+        wiederTimer = window.setTimeout(verbinde, Math.min(30_000, 1000 * 2 ** Math.min(versuche, 5)));
+      };
+    };
+    verbinde();
+    return () => {
+      aktiv = false;
+      window.clearTimeout(wiederTimer);
+      window.clearTimeout(sammelTimer);
+      ws?.close();
+    };
+  }, [gruppeId]);
 }
 
 function fehlerText(e: unknown): string {
@@ -82,17 +134,22 @@ export default function Kalender() {
     };
   }, []);
 
+  // The group on screen right now: an answer for another group (the user
+  // switched while it was on its way) is dropped instead of replacing it.
+  const gezeigt = useRef<number | null>(null);
+  gezeigt.current = gruppeId;
   const laden = useCallback((g: number, istAktuell: () => boolean = () => true) => {
     apiGet<KalenderAntwort>(`/api/kalender/${g}`)
-      .then((daten) => istAktuell() && setGeladen({ gruppeId: g, daten }))
-      .catch((e) => istAktuell() && setFehler(fehlerText(e)));
+      .then((daten) => istAktuell() && gezeigt.current === g && setGeladen({ gruppeId: g, daten }))
+      .catch((e) => istAktuell() && gezeigt.current === g && setFehler(fehlerText(e)));
   }, []);
 
   useEffect(() => {
     if (gruppeId === null) return;
     let aktuell = true;
     laden(gruppeId, () => aktuell);
-    // Others (the GM moving time, a player rolling) show up when the tab comes back.
+    // Live updates come over useKalenderLive; this also catches anything a
+    // sleeping tab missed while its socket was down.
     const sichtbar = () => document.visibilityState === 'visible' && laden(gruppeId, () => aktuell);
     document.addEventListener('visibilitychange', sichtbar);
     return () => {
@@ -100,6 +157,8 @@ export default function Kalender() {
       document.removeEventListener('visibilitychange', sichtbar);
     };
   }, [gruppeId, laden]);
+
+  useKalenderLive(gruppeId, () => gruppeId !== null && laden(gruppeId));
 
   const daten = geladen?.gruppeId === gruppeId ? geladen.daten : null;
 
