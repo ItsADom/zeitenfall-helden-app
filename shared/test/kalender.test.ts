@@ -3,6 +3,9 @@ import {
   blockVon,
   datumText,
   kalenderBlock,
+  montagFuer,
+  tagAusWochenZaehler,
+  wochenZaehler,
   naechsterWettermacher,
   tagNummer,
   wetterBrauchtZweiten,
@@ -56,6 +59,21 @@ describe('Wochentag', () => {
     // A full year has 360 week-bearing days = 51 weeks + 3 days.
     expect(wochentag(anker + 365, anker)).toBe(3);
     expect(wochentag(anker - 365, anker)).toBe(4);
+  });
+});
+
+describe('Anker', () => {
+  it('inverts the week counter', () => {
+    for (let n = -400; n < 800; n++) {
+      const w = wochenZaehler(n);
+      if (w !== null) expect(tagAusWochenZaehler(w)).toBe(n);
+    }
+  });
+
+  it('turns "today is weekday X" into a Montag', () => {
+    const jan3 = tagNummer({ jahr: 1049, art: 'monat', monat: 0, tag: 3 });
+    for (let wt = 0; wt < 7; wt++) expect(wochentag(jan3, montagFuer(jan3, wt)!)).toBe(wt);
+    expect(montagFuer(jan3 - 5, 0)).toBeNull();
   });
 });
 

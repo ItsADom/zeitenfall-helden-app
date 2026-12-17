@@ -39,6 +39,7 @@ const ChangelogPage = lazyPage(() => import('./pages/Changelog'));
 const EinstellungenPage = lazyPage(() => import('./pages/Einstellungen'));
 const WikiRoutes = lazyPage(() => import('./wiki/Routes'));
 const WeltkartePage = lazyPage(() => import('./pages/Weltkarte'));
+const KalenderPage = lazyPage(() => import('./pages/Kalender'));
 
 // Geheimer "Chaos"-Modus (TODO.md „Secret chaos mode easter egg"): 5x schnell
 // auf den banner-fx-Streifen klicken löst kurzzeitig eine grelle, absichtlich
@@ -245,6 +246,7 @@ export default function App() {
           {/* Inhalt zuerst, Verwaltung danach — das Wiki gehört zu den Inhalten. */}
           <WikiNavLink />
           <Link to="/karte">Karte</Link>
+          <Link to="/kalender">Kalender</Link>
           {/* Spielleiter verwalten zusätzlich Kataloge & Nutzer. „Einstellungen"
               liegt für alle Rollen im Profil-Flyout (unten) — und ist vom
               Charakterbogen aus direkt erreichbar. Route bleibt intern /verwaltung. */}
@@ -312,6 +314,7 @@ export default function App() {
           <Route path="/wiki/*" element={<WikiRoutes />} />
           <Route path="/karte" element={<WeltkartePage />} />
           <Route path="/karte/:id" element={<WeltkartePage />} />
+          <Route path="/kalender" element={<KalenderPage />} />
           <Route path="/changelog" element={<ChangelogPage />} />
           <Route path="*" element={<Navigate to="/charaktere" />} />
         </Routes>

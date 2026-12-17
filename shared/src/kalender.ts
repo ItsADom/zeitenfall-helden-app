@@ -117,6 +117,23 @@ export function wochentag(tagNr: number, montagTag: number): number | null {
   return mod(w - (a ?? 0), 7);
 }
 
+/** Day number of the n-th week-bearing day (inverse of wochenZaehler). */
+export function tagAusWochenZaehler(w: number): number {
+  const regulaer = TAGE_PRO_JAHR - NAMENLOSE_TAGE;
+  const jahr = Math.floor(w / regulaer);
+  const n = w - jahr * regulaer;
+  return jahr * TAGE_PRO_JAHR + (n < NAMENLOS_START ? n : n + NAMENLOSE_TAGE);
+}
+
+/**
+ * The anchor (day number of a Montag) that makes `tagNr` the weekday
+ * `wochentagHeute` (Montag = 0). null when `tagNr` is a Namenloser Tag.
+ */
+export function montagFuer(tagNr: number, wochentagHeute: number): number | null {
+  const w = wochenZaehler(tagNr);
+  return w === null ? null : tagAusWochenZaehler(w - wochentagHeute);
+}
+
 /** One block of the year as shown in the month view: a month, or the Namenlose Tage. */
 export interface KalenderBlock {
   jahr: number;

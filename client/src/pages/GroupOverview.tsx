@@ -296,10 +296,14 @@ export default function GroupOverviewPage() {
       <div className="gm-overview-actions">
         <button
           className="small"
-          title="Setzt die Schicksalspunkte aller Charaktere dieser Gruppe auf ihr jeweiliges Maximum zurück"
+          title={
+            data.group.isTemp
+              ? 'Setzt die Schicksalspunkte aller Charaktere dieser Gruppe auf ihr jeweiliges Maximum zurück'
+              : 'Setzt Schicksalspunkte und Training zurück und rückt den Kalender der Gruppe einen Tag weiter (sofern ein Datum gesetzt ist)'
+          }
           onClick={() => void apiPost(`/api/groups/${groupId}/schicksalspunkte/reset`).then(() => loadOverview(true))}
         >
-          🍀 Neuer Spieltag (Schicksalspunkte zurücksetzen)
+          {data.group.isTemp ? '🍀 Neuer Spieltag (Schicksalspunkte zurücksetzen)' : '🍀 Neuer Tag'}
         </button>
         {data.characters.length > 0 && <RequestGroupProbePicker groupId={groupId} anyCharId={data.characters[0].id} />}
       </div>
