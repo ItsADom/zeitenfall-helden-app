@@ -192,22 +192,6 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   rollback onto older code still shows portraits. Once a release has gone by
   without needing one, delete the table and the fallback branches in
   `assets/portraits.ts`. Not before: it is the only copy an older build can see.
-- **In-game calendar** — players see what in-game day it is and log what they
-  did on which day. Decided:
-  - Per group: every group has its own "today" and its own log (no spoilers
-    between groups; matches the world map's per-group timelines).
-  - The official DSA (Aventurian) calendar, with some smaller modifications.
-  - The GM moves the date: „Neuer Spieltag" advances it by one day (and keeps
-    its Schicksalspunkte/training reset). The GM can also set any later date
-    as "today" to cover a time skip.
-  - Entries per day come from players and the GM; hidden entries are possible.
-  - Entries can link to world-map places; wiki/routes/dice feed are optional.
-  Still open:
-  - Which modifications to the DSA calendar (month/day names, Namenlose Tage,
-    year count, moon phases)?
-  - Does a time skip also trigger the Schicksalspunkte/training reset, or
-    only „Neuer Spieltag"? Can the GM step a date back to fix a mistake?
-  - Hidden entries: GM-only notes, or hidden-then-revealed like map entries?
-    May players hide entries from each other, or edit others' entries?
-  - Event groups and the meeting hub mix members of several groups: do they
-    get their own calendar, or no date at all?
+- **In-game calendar** — per-group date and diary. Concept agreed in
+  `docs/concepts/calendar.md`; only the year counts (BF vs. „nach dem Reich"
+  and their conversion) are still open, which doesn't block building.

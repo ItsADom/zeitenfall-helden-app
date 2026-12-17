@@ -1,0 +1,91 @@
+# In-game calendar (concept)
+
+Players see what in-game day it is for their group and keep a diary of what
+happened on which day. Status: concept agreed with the developer, one point
+open (year counts, see below). Nothing built yet.
+
+## Decisions
+
+- **Per group.** Every fixed group has its own "today" and its own diary, like
+  the world map's per-group timelines. No spoilers between groups.
+- **Events and the meeting hub are outside time.** Event groups get no
+  calendar and no date. „Neuer Spieltag" on an event group keeps doing only
+  its resets.
+- **Calendar based on the Zwölfgöttliche Zeitrechnung, with house changes:**
+  - 12 months of 30 days, plus 5 Namenlose Tage: 365 days, no leap years.
+  - The year starts with Januar (subtitle e.g. „Firun"), runs to Dezember
+    („Hesinde"), and the 5 Namenlose Tage close it, between Dezember and the
+    next Januar.
+  - Months are named Januar to Dezember. Each month can carry an optional
+    subtitle, set **per group** (one group may call Januar „Firun", another
+    something else, or nothing).
+  - Weekdays are Montag to Sonntag, in an endless 7-day cycle.
+  - **The Namenlose Tage are outside the week:** they have no weekday and do
+    not advance it. If 30. Dezember is a Dienstag, 1. Januar is a Mittwoch.
+  - Days only, no hours.
+- **The GM moves time.**
+  - „Neuer Spieltag" becomes „Neuer Tag": the date moves on by one day and
+    the existing resets run (Schicksalspunkte to max, training/reading count
+    to 0, companions included).
+  - „Datum setzen" jumps to any date, forwards or backwards.
+    - Forwards, the same resets run once (they refill to the maximum, so
+      several skipped days are no different from one).
+    - Backwards is a correction and runs no mechanics.
+- **Diary entries.**
+  - Each entry belongs to one day of one group, has an author and text, and
+    may link to a world-map place the group knows.
+  - The GM chooses per entry: private (GM only) or visible to the group. No
+    reveal tool beyond that toggle.
+  - Players write their own entries and can append notes to entries of other
+    group members. Exact edit rights get decided after seeing it in use.
+- **Links:** world-map places in v1. Wiki, routes and the dice feed are
+  optional later.
+
+## Open
+
+- **Year counts.** Groups count years differently: some in BF, some „nach dem
+  Reich" (the elven count). The current date and the conversion between the
+  counts are not known yet. Proposal: the date is stored in one internal year
+  number; each group picks the count it shows (name + offset). Until the
+  offsets are known a group can simply have its own count with no conversion.
+  Needs the developer's numbers before it can be filled in, but does not
+  block building the rest.
+
+## Model (proposal)
+
+A date is one integer: `year * 365 + dayOfYear`, with dayOfYear 0-359 for
+Januar-Dezember and 360-364 for the Namenlose Tage. Month and day follow by
+division. The weekday counts only non-Namenlos days: a Namenloser Tag has
+none, every other day gets `(year * 360 + dayOfYear - anchor) mod 7`, where
+`anchor` is the same count for one date the GM declares a Montag. Pure
+functions in `shared/` with tests. The anchor is one global setting, set once,
+because the week is the same world-wide even though each group is at its own
+date.
+
+```
+calendar_settings      (key, value)                 -- weekday anchor, global
+group_calendar         (group_id PK, today, year_count_name, year_offset,
+                        month_subtitles_json)
+calendar_entries       (id, group_id, day, author_user_id, text,
+                        gm_private, place_id NULL, created_at, updated_at)
+calendar_entry_notes   (id, entry_id, author_user_id, text, created_at)
+```
+
+- Private GM entries are filtered on the server, never sent to players.
+- A deleted map place sets `place_id` to NULL; the entry stays (no data loss).
+- Appended notes are their own rows, so the original entry text is never
+  rewritten by someone else.
+
+## UI (proposal)
+
+- New page „Kalender" (per group; group picker like the world map for
+  characters in several groups).
+- Header: today, e.g. „Mittwoch, 1. Januar 1049 BF · Firun". A Namenloser Tag
+  reads „2. Namenloser Tag 1048 BF".
+- Month grid (Namenlose Tage as a sixth short row after Dezember), days with
+  entries marked, today highlighted. Clicking a day shows its entries below.
+- GM: „Neuer Tag" and „Datum setzen" on the page; „Neuer Spieltag" on the
+  group overview becomes the same action.
+- GM in Verwaltung or on the page: month subtitles and year count per group,
+  weekday anchor once.
+- Later: an „Im Kalender" list in a world-map place's panel.
