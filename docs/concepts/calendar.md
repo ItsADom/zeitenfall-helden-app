@@ -13,9 +13,12 @@ open (year counts, see below). Nothing built yet.
   its resets.
 - **Calendar based on the Zwölfgöttliche Zeitrechnung, with house changes:**
   - 12 months of 30 days, plus 5 Namenlose Tage: 365 days, no leap years.
-  - The year starts with Januar (subtitle e.g. „Firun"), runs to Dezember
-    („Hesinde"), and the 5 Namenlose Tage close it, between Dezember and the
-    next Januar.
+  - Months are paired with the gods' months by season: Januar is Firun,
+    Dezember is Hesinde, so Juli is Praios.
+  - **The year starts on 1. Juli (Praios).** It runs Juli to Dezember, then
+    the 5 Namenlose Tage, then Januar to Juni (Rahja). The Namenlose Tage
+    therefore sit mid-year, between Dezember and Januar, and the year number
+    changes on 1. Juli.
   - Months are named Januar to Dezember. Each month can carry an optional
     subtitle, set **per group** (one group may call Januar „Firun", another
     something else, or nothing).
@@ -53,10 +56,12 @@ open (year counts, see below). Nothing built yet.
 
 ## Model (proposal)
 
-A date is one integer: `year * 365 + dayOfYear`, with dayOfYear 0-359 for
-Januar-Dezember and 360-364 for the Namenlose Tage. Month and day follow by
+A date is one integer: `year * 365 + dayOfYear`, counted from the year start:
+dayOfYear 0-179 for Juli-Dezember, 180-184 for the Namenlose Tage, 185-364
+for Januar-Juni. Month and day follow by
 division. The weekday counts only non-Namenlos days: a Namenloser Tag has
-none, every other day gets `(year * 360 + dayOfYear - anchor) mod 7`, where
+none, every other day gets `(year * 360 + n - anchor) mod 7`, with n the
+day's index among the year's 360 regular days, and
 `anchor` is the same count for one date the GM declares a Montag. Pure
 functions in `shared/` with tests. The anchor is one global setting, set once,
 because the week is the same world-wide even though each group is at its own
@@ -81,8 +86,8 @@ calendar_entry_notes   (id, entry_id, author_user_id, text, created_at)
 - New page „Kalender" (per group; group picker like the world map for
   characters in several groups).
 - Header: today, e.g. „Mittwoch, 1. Januar 1049 BF · Firun". A Namenloser Tag
-  reads „2. Namenloser Tag 1048 BF".
-- Month grid (Namenlose Tage as a sixth short row after Dezember), days with
+  reads „2. Namenloser Tag 1049 BF" (same year as the Dezember before it).
+- Month grid (Namenlose Tage as a short block between Dezember and Januar), days with
   entries marked, today highlighted. Clicking a day shows its entries below.
 - GM: „Neuer Tag" and „Datum setzen" on the page; „Neuer Spieltag" on the
   group overview becomes the same action.
