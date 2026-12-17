@@ -3,7 +3,8 @@
 Status: **MVP built (steps 1–9). Phase 2 (sub-maps and place plans) settled,
 build plan in its own section below. Phase 3 (GM upkeep: group lens and
 adopting group content) settled and built on 2026-12-16. Phase 4 (drawn
-layers: regions and lines) settled on 2026-12-16, not built.**
+layers: regions and lines, and per-group timelines for layers and places)
+settled on 2026-12-17, step 1 built.**
 Worked out with the developer on 2026-12-10, with a clickable mockup.
 
 ## Goal
@@ -661,8 +662,9 @@ becomes **layers** of drawn **shapes** with a **legend**.
 | **Bekannt** | everything: geometry, name, legend entry (name + colour) |
 
 - Set per shape: a `fuer_alle` level (NULL / umriss / bekannt) for common
-  knowledge, plus reveal rows per group carrying a level. The higher of the
-  two wins.
+  knowledge, plus reveal rows per group. A row's level, if set, wins
+  (it can also go down to Verborgen); NULL keeps the `fuer_alle` level. See
+  "Timelines" below for what else a row carries.
 - **A layer** is sent to a group only if at least one of its shapes is visible
   to it (Umriss or higher); then its name is sent too.
 - **A legend entry** is sent to a group only if at least one shape that group
@@ -681,6 +683,80 @@ becomes **layers** of drawn **shapes** with a **legend**.
 - **„Gruppe im Blick" lens**: shapes Verborgen for the group in view are drawn
   half-transparent; Umriss ones get the hatch on top of their real colour. A
   test pins the lens against `fuerBetrachter`, like for places.
+
+### Timelines: every group lives in its own
+
+Decided with the developer on 2026-12-17, after step 1 was built.
+
+The world is the same for every group, but what a group does only changes
+**its** world. If group A conquers a region, bests a beast or burns a village,
+group B still sees the world as it was, because B didn't do it. This splits
+what used to be one thing:
+
+- **Knowledge** (what a group knows) was per group from the start: reveals,
+  entry visibility, group notes. Nothing changes here.
+- **World state** (how the world is: who holds a region, where a border runs,
+  whether a village is a ruin) was one shared canon. It now becomes **canon
+  plus per-group deviations**.
+
+**Timeline = fixed group.** Groups never share a timeline: members of
+different groups meet only in events (and in the planned meeting hub), and
+neither touches the map. So there is no timeline entity; state hangs on the
+group, like knowledge.
+
+**One mechanism for shapes and places: deviations live on the group's reveal
+row.** The canon is the default; every field set on group A's reveal row wins
+for A. Places already did this in a small way (the per-group label). Ids
+never change, which matters: a group's notes, revealed GM entries and
+sub-maps hang on a place's id, and linked corners rely on shapes staying the
+same objects. (Considered and dropped: copying a shape or place per timeline.
+A copy of a place would strand the group's notes on the original it no
+longer sees.)
+
+| | Canon | Deviation on A's reveal row |
+|---|---|---|
+| Shape | geometry, name, legend entry, `fuer_alle` level | geometry, name, legend entry, level (incl. Verborgen) |
+| Place | name, type, position, `fuer_alle` | label (exists), type, position |
+
+- **Fields not deviated follow the canon**, also later: if the GM renames a
+  region in the canon, A sees the new name unless A's row has its own.
+- **„Zurück zum Kanon"** clears a row's deviations (per field or all at
+  once).
+- **Things that exist in one timeline only.** A conquered strip of land is a
+  shape with `zeitlinie_gruppe_id = A`: visible to A only, never in the canon
+  view, shown under A's lens. (Places need no such column: a GM place created
+  under A's lens is already revealed to A only, and places don't overlap the
+  way areas do.)
+- **Gone in one timeline.** A shape: A's row says Verborgen, which beats
+  „für alle". A place cannot vanish from a timeline (its notes would vanish
+  with it); a destroyed village becomes type Ruine plus an entry.
+- **A reveal row now wins over `fuer_alle`** for shapes (it used to be the
+  higher of the two): a row may carry deviations only, with level NULL =
+  "as for everyone", or an explicit level that can also go down.
+- **Legend override cannot say "no entry"** (NULL means "not deviated"). A
+  layer that needs it gets an entry like „Herrenlos".
+- **Out of scope**: sub-maps per timeline (a ruin's own city map for A only).
+  Sub-maps have no per-group visibility; that would be its own step.
+
+**The GM's lens becomes the timeline switch** (places and layers alike):
+
+- No lens = the canon, edited for everyone. Timeline-only shapes are not
+  shown.
+- „Gruppe im Blick: A" = A's world, and **every edit made under the lens
+  stays in A's timeline**: renaming, retyping or dragging a place, moving a
+  corner, reassigning a region's legend entry all write A's reveal row. A
+  small notice says „Änderung gilt nur für Gruppe A"; to change the canon
+  the GM switches the lens off. This changes phase 3, where an edit under the
+  lens changed the canon.
+- Entries are unaffected: they are knowledge, already per group through
+  their visibility. Different text for different groups means separate
+  entries, as before.
+- **Linked corners follow the timeline**: snapping and dragging work on the
+  geometry the shown timeline has. A drag under A's lens writes A's geometry
+  for every shape with a corner there, so a shared border moves on both
+  sides for A only.
+- Deviated places and shapes get a small marker in the GM view, so the GM
+  sees where A's world differs.
 
 ### Viewing
 
@@ -764,10 +840,23 @@ map_shapes          (id, layer_id, art 'flaeche'|'linie', punkte_json,
                      name NULL, legende_id NULL -> map_legend_entries
                        ON DELETE SET NULL,
                      owner_group_id NULL  -- NULL = GM; groups later
+                     zeitlinie_gruppe_id NULL  -- exists in this group's
+                                               -- timeline only
                      fuer_alle_stufe NULL|'umriss'|'bekannt',
                      erstellt_von, geloescht_at, created_at, updated_at)
-map_shape_reveals   (shape_id, group_id, stufe 'umriss'|'bekannt')
+map_shape_reveals   (shape_id, group_id,
+                     stufe NULL|'verborgen'|'umriss'|'bekannt',
+                     -- timeline deviations, NULL = as the canon:
+                     points_json NULL, name NULL, legend_id NULL)
                     -- cascades with shape and group
+```
+
+Places (existing table, so these are ALTERs; they are deviations, not
+derived values, and NULL = "as the canon" is the right answer for every
+existing row, so no re-derive):
+
+```
+map_place_reveals   + typ NULL, x NULL, y NULL   -- label already exists
 ```
 
 Deletes are soft. A hard map delete cascades down through layers; no assets
@@ -779,20 +868,38 @@ One commit per step on `develop`.
 
 1. **Schema + shared rules**: types, `formStufe`, Umriss stripping, layer and
    legend inclusion rules, lens rules, pole-of-inaccessibility helper; tests
-   (incl. that an unrevealed legend name is never sent).
+   (incl. that an unrevealed legend name is never sent). *Built; revised in
+   1b.*
+1b. **Shape timelines**: reveal rows with nullable level (incl. Verborgen,
+   row wins), deviation columns, `zeitlinie_gruppe_id`; the effective shape
+   per group in the shared rules and the lens (timeline view for a group,
+   canon view without lens); tests for the war case (border moved for A
+   only, B unchanged) and the beast case (A's legend deviation).
+1c. **Place timelines**: `map_place_reveals` gains typ/x/y; `fuerBetrachter`
+   and the lens helpers apply them; a GM-full payload carries them in
+   `gm.aufgedeckt`; tests (village is a Ruine for A, a Dorf for B; a canon
+   rename reaches A unless A has a label).
 2. **API**: layers, legend entries, shapes (create/patch/soft delete), batch
-   save for linked edits, reveal levels; shapes in the map payload through
-   `fuerBetrachter`; live pings.
+   save for linked edits, reveal levels; every write takes an optional
+   timeline group, which turns it into a deviation on that group's row;
+   „Zurück zum Kanon"; shapes in the map payload through `fuerBetrachter`;
+   live pings.
+2b. **Place timelines, API + client**: place edits under the lens write A's
+   row (type, position, name as label), deviation markers in the GM view,
+   „Zurück zum Kanon" in the place panel, the „gilt nur für Gruppe A"
+   notice. Verified in the browser (GM lens on A, players of A and B).
 3. **Client view**: render layers (fill, hatch, labels, hover), sidebar legend
-   with toggles and highlight, lens dimming.
+   with toggles and highlight; lens shows the group's timeline.
 4. **Client drawing**: draw modes, close on start point, undo/cancel,
    self-crossing warning, shortcut overlay.
 5. **Client editing**: selection, corner and midpoint handles, snapping to
-   corners and edges, linked drag, Alt detach, delete corner, shape panel,
-   legend editor.
+   corners and edges, linked drag (within the shown timeline), Alt detach,
+   delete corner, shape panel, legend editor; edits under the lens become
+   deviations, deviation markers, „Zurück zum Kanon".
 6. **Verification** in the browser (GM drawing neighbouring regions; players
-   of two groups with Verborgen/Umriss/Bekannt mixes and a shroud area; light
-   + dark; phone viewing) and changelog note.
+   of two groups with Verborgen/Umriss/Bekannt mixes and a shroud area; a
+   border moved in one group's timeline only; light + dark; phone viewing)
+   and changelog note.
 
 ## The base map
 
