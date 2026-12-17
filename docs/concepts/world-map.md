@@ -748,15 +748,51 @@ longer sees.)
   small notice says „Änderung gilt nur für Gruppe A"; to change the canon
   the GM switches the lens off. This changes phase 3, where an edit under the
   lens changed the canon.
-- Entries are unaffected: they are knowledge, already per group through
-  their visibility. Different text for different groups means separate
-  entries, as before.
+- Entry **text** is not deviated: different text for different groups means
+  separate entries, as before. But a canon fact can stop being true for one
+  group (the GM entry „Das Dorf hat 200 Einwohner" after A burned it), so
+  entries get one deviation: **„gilt nicht für A"** on A's row in
+  `map_entry_groups`. The entry is then hidden from A even if it was revealed
+  before or is „für alle", and stays canon for everyone else.
 - **Linked corners follow the timeline**: snapping and dragging work on the
   geometry the shown timeline has. A drag under A's lens writes A's geometry
   for every shape with a corner there, so a shared border moves on both
   sides for A only.
 - Deviated places and shapes get a small marker in the GM view, so the GM
   sees where A's world differs.
+
+**Keeping the GM oriented** (decided 2026-12-17). The risk is not the
+players' view but the GM's: with every group's notes and every canon entry
+on one place, something from another timeline can be mistaken for true in
+this one. The rule the UI enforces: **without a lens the GM looks at the
+canon; with a lens, at exactly one group's world, and anything from other
+timelines is folded away.**
+
+- **A visible frame under the lens**: a border in the group's colour around
+  the map and a bar „Zeitlinie: Gruppe A, Änderungen gelten nur hier", always
+  shown while the lens is on (not only on edit).
+- **Three bins in the place panel under A's lens** (replaces phase 3's
+  known/unknown split with its divider):
+
+  | Bin | Contains | Shown |
+  |---|---|---|
+  | **A weiß** | entries known to A | normal |
+  | **Wahr für A, noch unbekannt** | canon GM entries not revealed to A and not marked „gilt nicht für A" | dimmed, revealable |
+  | **Nicht in A's Zeitlinie (n)** | other groups' notes, and canon entries marked „gilt nicht für A" | folded, greyed, read-only under the lens |
+
+- **Cleanup checklist**: when the GM deviates a place under A's lens (e.g.
+  type Ruine), a checklist of the place's canon GM entries asks „Welche
+  SL-Einträge gelten für A nicht mehr?". The moment the GM changes the
+  world state is the moment they know which facts it breaks.
+- **Canon view (no lens)**: deviated places and shapes carry a marker; the
+  place panel lists the deviations per group („Gruppe A: Ruine · 2 Einträge
+  ungültig"). Other groups' notes keep their group colour and badge, so they
+  never read as canon.
+
+**Players don't change world state.** The same GM runs every group and is
+present whenever something happens in a session, so the GM applies a change
+at the table, under the group's lens. Players stay read-only on GM places
+and shapes (they write notes, as before). No suggestion or review queue.
 
 ### Viewing
 
@@ -857,7 +893,12 @@ existing row, so no re-derive):
 
 ```
 map_place_reveals   + typ NULL, x NULL, y NULL   -- label already exists
+map_entry_groups    + ungueltig 0/1   -- 1 = „gilt nicht für" this group:
+                                      -- hidden from it, beats fuer_alle
 ```
+
+`ungueltig` defaults to 0, the right answer for every existing row (an
+existing row is a plain reveal).
 
 Deletes are soft. A hard map delete cascades down through layers; no assets
 are involved.
@@ -875,19 +916,23 @@ One commit per step on `develop`.
    per group in the shared rules and the lens (timeline view for a group,
    canon view without lens); tests for the war case (border moved for A
    only, B unchanged) and the beast case (A's legend deviation).
-1c. **Place timelines**: `map_place_reveals` gains typ/x/y; `fuerBetrachter`
-   and the lens helpers apply them; a GM-full payload carries them in
-   `gm.aufgedeckt`; tests (village is a Ruine for A, a Dorf for B; a canon
-   rename reaches A unless A has a label).
+1c. **Place and entry timelines**: `map_place_reveals` gains typ/x/y,
+   `map_entry_groups` gains `ungueltig`; `fuerBetrachter` and the lens
+   helpers apply them (incl. the three-bin classification of entries); a
+   GM-full payload carries them in `gm`; tests (village is a Ruine for A, a
+   Dorf for B; a canon rename reaches A unless A has a label; an entry
+   „gilt nicht für A" is hidden from A although „für alle").
 2. **API**: layers, legend entries, shapes (create/patch/soft delete), batch
    save for linked edits, reveal levels; every write takes an optional
    timeline group, which turns it into a deviation on that group's row;
    „Zurück zum Kanon"; shapes in the map payload through `fuerBetrachter`;
    live pings.
 2b. **Place timelines, API + client**: place edits under the lens write A's
-   row (type, position, name as label), deviation markers in the GM view,
-   „Zurück zum Kanon" in the place panel, the „gilt nur für Gruppe A"
-   notice. Verified in the browser (GM lens on A, players of A and B).
+   row (type, position, name as label); „gilt nicht für A" on entries; the
+   lens frame (border + bar); the three bins; the cleanup checklist;
+   deviation markers and the per-group deviation list in the canon view;
+   „Zurück zum Kanon". Verified in the browser (GM lens on A, players of A
+   and B, light + dark).
 3. **Client view**: render layers (fill, hatch, labels, hover), sidebar legend
    with toggles and highlight; lens shows the group's timeline.
 4. **Client drawing**: draw modes, close on start point, undo/cancel,
