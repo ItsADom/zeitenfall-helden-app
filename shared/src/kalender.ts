@@ -1,0 +1,271 @@
+// In-game calendar: date arithmetic and wire types. See docs/concepts/calendar.md.
+//
+// The house calendar is the Zwölfgöttliche Zeitrechnung with plain month and
+// weekday names:
+//
+//  * A year has 12 months of 30 days plus 5 Namenlose Tage = 365 days, no
+//    leap years.
+//  * Months are Januar..Dezember, paired with the gods' months by season
+//    (Januar = Firun, Juli = Praios). The YEAR starts on 1. Juli: it runs
+//    Juli..Dezember, then the 5 Namenlose Tage, then Januar..Juni.
+//  * The week (Montag..Sonntag) runs on endlessly, but the Namenlose Tage are
+//    outside it: they have no weekday and do not advance it.
+//
+// A date is one integer, the day number: `jahr * 365 + tagImJahr`, where
+// tagImJahr 0..179 is Juli..Dezember, 180..184 the Namenlose Tage and
+// 185..364 Januar..Juni. Everything else is derived from that number.
+
+export const TAGE_PRO_JAHR = 365;
+export const TAGE_PRO_MONAT = 30;
+export const NAMENLOSE_TAGE = 5;
+/** First day of the Namenlose Tage within the year. */
+const NAMENLOS_START = 180;
+/** First day of Januar within the year. */
+const JANUAR_START = NAMENLOS_START + NAMENLOSE_TAGE;
+
+/** Calendar months, Januar = 0. Not the order within the year (that starts with Juli). */
+export const MONATE = [
+  'Januar',
+  'Februar',
+  'März',
+  'April',
+  'Mai',
+  'Juni',
+  'Juli',
+  'August',
+  'September',
+  'Oktober',
+  'November',
+  'Dezember',
+] as const;
+
+/** Montag = 0. */
+export const WOCHENTAGE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'] as const;
+export const WOCHENTAGE_KURZ = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as const;
+
+/**
+ * Suggested month subtitles (the gods' months). Only a suggestion for the GM's
+ * settings: the subtitles a group actually shows are its own and may differ.
+ */
+export const GOETTERMONATE = [
+  'Firun',
+  'Tsa',
+  'Phex',
+  'Peraine',
+  'Ingerimm',
+  'Rahja',
+  'Praios',
+  'Rondra',
+  'Efferd',
+  'Travia',
+  'Boron',
+  'Hesinde',
+] as const;
+
+export type KalenderDatum =
+  | { jahr: number; art: 'monat'; monat: number; tag: number }
+  | { jahr: number; art: 'namenlos'; tag: number };
+
+/** Floor-mod that stays non-negative for negative input. */
+function mod(a: number, b: number): number {
+  return ((a % b) + b) % b;
+}
+
+export function zerlegeTag(tagNr: number): KalenderDatum {
+  const jahr = Math.floor(tagNr / TAGE_PRO_JAHR);
+  const t = tagNr - jahr * TAGE_PRO_JAHR;
+  if (t < NAMENLOS_START) {
+    return { jahr, art: 'monat', monat: 6 + Math.floor(t / TAGE_PRO_MONAT), tag: (t % TAGE_PRO_MONAT) + 1 };
+  }
+  if (t < JANUAR_START) return { jahr, art: 'namenlos', tag: t - NAMENLOS_START + 1 };
+  const r = t - JANUAR_START;
+  return { jahr, art: 'monat', monat: Math.floor(r / TAGE_PRO_MONAT), tag: (r % TAGE_PRO_MONAT) + 1 };
+}
+
+/** Inverse of zerlegeTag. Throws on a date that does not exist. */
+export function tagNummer(d: KalenderDatum): number {
+  if (!Number.isInteger(d.jahr) || !Number.isInteger(d.tag)) throw new Error('Ungültiges Datum');
+  if (d.art === 'namenlos') {
+    if (d.tag < 1 || d.tag > NAMENLOSE_TAGE) throw new Error('Ungültiges Datum');
+    return d.jahr * TAGE_PRO_JAHR + NAMENLOS_START + d.tag - 1;
+  }
+  if (!Number.isInteger(d.monat) || d.monat < 0 || d.monat > 11 || d.tag < 1 || d.tag > TAGE_PRO_MONAT) throw new Error('Ungültiges Datum');
+  const start = d.monat >= 6 ? (d.monat - 6) * TAGE_PRO_MONAT : JANUAR_START + d.monat * TAGE_PRO_MONAT;
+  return d.jahr * TAGE_PRO_JAHR + start + d.tag - 1;
+}
+
+/**
+ * Running count of week-bearing days: the Namenlose Tage are skipped. null for
+ * a Namenloser Tag.
+ */
+export function wochenZaehler(tagNr: number): number | null {
+  const jahr = Math.floor(tagNr / TAGE_PRO_JAHR);
+  const t = tagNr - jahr * TAGE_PRO_JAHR;
+  if (t >= NAMENLOS_START && t < JANUAR_START) return null;
+  return jahr * (TAGE_PRO_JAHR - NAMENLOSE_TAGE) + (t < NAMENLOS_START ? t : t - NAMENLOSE_TAGE);
+}
+
+/**
+ * Weekday of a day, Montag = 0, or null for a Namenloser Tag. `montagTag` is
+ * the day number of any day the GM has declared a Montag (the anchor).
+ */
+export function wochentag(tagNr: number, montagTag: number): number | null {
+  const w = wochenZaehler(tagNr);
+  const a = wochenZaehler(montagTag);
+  if (w === null) return null;
+  // The server refuses an anchor on a Namenloser Tag; 0 keeps this total anyway.
+  return mod(w - (a ?? 0), 7);
+}
+
+/** One block of the year as shown in the month view: a month, or the Namenlose Tage. */
+export interface KalenderBlock {
+  jahr: number;
+  /** 0..12 in year order: 0..5 = Juli..Dezember, 6 = Namenlose Tage, 7..12 = Januar..Juni. */
+  index: number;
+  art: 'monat' | 'namenlos';
+  /** Calendar month (Januar = 0); only for art 'monat'. */
+  monat?: number;
+  erster: number;
+  laenge: number;
+}
+
+export const BLOECKE_PRO_JAHR = 13;
+
+export function kalenderBlock(jahr: number, index: number): KalenderBlock {
+  const i = mod(index, BLOECKE_PRO_JAHR);
+  const j = jahr + Math.floor(index / BLOECKE_PRO_JAHR);
+  const basis = j * TAGE_PRO_JAHR;
+  if (i < 6) return { jahr: j, index: i, art: 'monat', monat: 6 + i, erster: basis + i * TAGE_PRO_MONAT, laenge: TAGE_PRO_MONAT };
+  if (i === 6) return { jahr: j, index: i, art: 'namenlos', erster: basis + NAMENLOS_START, laenge: NAMENLOSE_TAGE };
+  return { jahr: j, index: i, art: 'monat', monat: i - 7, erster: basis + JANUAR_START + (i - 7) * TAGE_PRO_MONAT, laenge: TAGE_PRO_MONAT };
+}
+
+/** The block a day falls in. */
+export function blockVon(tagNr: number): KalenderBlock {
+  const d = zerlegeTag(tagNr);
+  if (d.art === 'namenlos') return kalenderBlock(d.jahr, 6);
+  return kalenderBlock(d.jahr, d.monat >= 6 ? d.monat - 6 : d.monat + 7);
+}
+
+/** How a group shows dates: its year count and month subtitles. */
+export interface KalenderAnzeige {
+  /** Day number of a Montag (global). */
+  montagTag: number;
+  /** Shown after the year, e.g. „BF". Empty = no label. */
+  jahrName: string;
+  /** Added to the internal year for display. */
+  jahrVersatz: number;
+  /** 12 entries, Januar = 0; empty string = no subtitle. */
+  untertitel: string[];
+}
+
+export function jahrText(jahr: number, a: Pick<KalenderAnzeige, 'jahrName' | 'jahrVersatz'>): string {
+  const n = jahr + a.jahrVersatz;
+  return a.jahrName ? `${n} ${a.jahrName}` : String(n);
+}
+
+export function blockName(b: KalenderBlock, a?: Pick<KalenderAnzeige, 'untertitel'>): string {
+  if (b.art === 'namenlos') return 'Namenlose Tage';
+  const u = a?.untertitel[b.monat!]?.trim();
+  return u ? `${MONATE[b.monat!]} · ${u}` : MONATE[b.monat!];
+}
+
+/** E.g. „Mittwoch, 1. Januar 1049 BF · Firun" or „2. Namenloser Tag 1049 BF". */
+export function datumText(tagNr: number, a: KalenderAnzeige, mitWochentag = true): string {
+  const d = zerlegeTag(tagNr);
+  const jahr = jahrText(d.jahr, a);
+  if (d.art === 'namenlos') return `${d.tag}. Namenloser Tag ${jahr}`;
+  const w = wochentag(tagNr, a.montagTag);
+  const vorn = mitWochentag && w !== null ? `${WOCHENTAGE[w]}, ` : '';
+  const u = a.untertitel[d.monat]?.trim();
+  return `${vorn}${d.tag}. ${MONATE[d.monat]} ${jahr}${u ? ` · ${u}` : ''}`;
+}
+
+/** Short form without weekday and subtitle, e.g. „1. Januar 1049 BF". */
+export function datumKurz(tagNr: number, a: Pick<KalenderAnzeige, 'jahrName' | 'jahrVersatz'>): string {
+  const d = zerlegeTag(tagNr);
+  const jahr = jahrText(d.jahr, a);
+  return d.art === 'namenlos' ? `${d.tag}. Namenloser Tag ${jahr}` : `${d.tag}. ${MONATE[d.monat]} ${jahr}`;
+}
+
+// ---------------------------------------------------------------------------
+// Weather
+
+/** True when a weather roll gets a second d20 (a 1 or a 20). The second number is only noted, never "confirms". */
+export function wetterBrauchtZweiten(wurf: number): boolean {
+  return wurf === 1 || wurf === 20;
+}
+
+/**
+ * Who is Wettermacher after `aktuell`, going round `reihenfolge` (character
+ * ids). Ids no longer in the group are skipped; null when nobody is left.
+ */
+export function naechsterWettermacher(reihenfolge: number[], aktuell: number | null): number | null {
+  if (reihenfolge.length === 0) return null;
+  const i = aktuell === null ? -1 : reihenfolge.indexOf(aktuell);
+  return reihenfolge[(i + 1) % reihenfolge.length];
+}
+
+/**
+ * The effective rotation: the stored order, minus characters that left the
+ * group, plus new members (in the order given, i.e. by name) at the end.
+ */
+export function wetterReihenfolge(gespeichert: number[], mitglieder: number[]): number[] {
+  const da = new Set(mitglieder);
+  const rest = gespeichert.filter((id, i) => da.has(id) && gespeichert.indexOf(id) === i);
+  const drin = new Set(rest);
+  return [...rest, ...mitglieder.filter((id) => !drin.has(id))];
+}
+
+// ---------------------------------------------------------------------------
+// Wire types (GET /api/kalender/:gruppeId)
+
+export interface KalenderWetter {
+  /** Character whose turn it was (null if the group had nobody). */
+  wettermacherId: number | null;
+  wettermacherName: string | null;
+  wurf: number | null;
+  zweiter: number | null;
+  /** Name of whoever actually rolled (the GM when standing in). */
+  gewuerfeltVon: string | null;
+}
+
+export interface KalenderNotiz {
+  id: number;
+  autorId: number | null;
+  autorName: string;
+  text: string;
+  erstelltAm: string;
+}
+
+export interface KalenderEintrag {
+  id: number;
+  tag: number;
+  autorId: number | null;
+  autorName: string;
+  text: string;
+  /** GM entry visible only to the GM. Never sent to players. */
+  privat: boolean;
+  ort: { id: number; kartenId: number; name: string } | null;
+  notizen: KalenderNotiz[];
+  erstelltAm: string;
+  geaendertAm: string;
+}
+
+export interface KalenderMitglied {
+  id: number;
+  name: string;
+  ownerUserId: number;
+}
+
+export interface KalenderAntwort {
+  gruppe: { id: number; name: string };
+  anzeige: KalenderAnzeige;
+  /** null = the GM has not set a date yet. */
+  heute: number | null;
+  /** Rotation, effective order (see wetterReihenfolge). */
+  reihenfolge: KalenderMitglied[];
+  /** Days that carry weather or entries, keyed by day number. */
+  wetter: Record<number, KalenderWetter>;
+  eintraege: KalenderEintrag[];
+}
