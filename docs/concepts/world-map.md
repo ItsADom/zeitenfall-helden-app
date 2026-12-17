@@ -704,16 +704,23 @@ different groups meet only in events (and in the planned meeting hub), and
 neither touches the map. So there is no timeline entity; state hangs on the
 group, like knowledge.
 
-**One mechanism for shapes and places: deviations live on the group's reveal
-row.** The canon is the default; every field set on group A's reveal row wins
-for A. Places already did this in a small way (the per-group label). Ids
+**One mechanism for shapes and places: the canon plus a per-group deviation
+row.** The canon is the default; every field set on group A's row wins for A.
+Places already did this in a small way (the per-group label). For shapes the
+deviations sit on the group's reveal row (a new table, built for it). For
+places and entries they get their own tables (`map_place_deviations`,
+`map_entry_invalid`), because there a reveal row's existence means
+"revealed": un-revealing deletes it, and entry visibility is saved as
+delete-all-then-insert, so a deviation stored there would vanish with an
+un-reveal, or keep a place revealed after `fuer_alle` was switched off
+(found while building 1c). Ids
 never change, which matters: a group's notes, revealed GM entries and
 sub-maps hang on a place's id, and linked corners rely on shapes staying the
 same objects. (Considered and dropped: copying a shape or place per timeline.
 A copy of a place would strand the group's notes on the original it no
 longer sees.)
 
-| | Canon | Deviation on A's reveal row |
+| | Canon | Deviation on A's row |
 |---|---|---|
 | Shape | geometry, name, legend entry, `fuer_alle` level | geometry, name, legend entry, level (incl. Verborgen), `ungueltig` |
 | Place | name, type, position, `fuer_alle` | label (exists), type, position |
@@ -755,8 +762,8 @@ longer sees.)
 - Entry **text** is not deviated: different text for different groups means
   separate entries, as before. But a canon fact can stop being true for one
   group (the GM entry „Das Dorf hat 200 Einwohner" after A burned it), so
-  entries get one deviation: **„gilt nicht für A"** on A's row in
-  `map_entry_groups`. The entry is then hidden from A even if it was revealed
+  entries get one deviation: **„gilt nicht für A"** as a row in
+  `map_entry_invalid`. The entry is then hidden from A even if it was revealed
   before or is „für alle", and stays canon for everyone else.
 - **Linked corners follow the timeline**: snapping and dragging work on the
   geometry the shown timeline has. A drag under A's lens writes A's geometry
@@ -792,6 +799,14 @@ timelines is folded away.**
   place panel lists the deviations per group („Gruppe A: Ruine · 2 Einträge
   ungültig"). Other groups' notes keep their group colour and badge, so they
   never read as canon.
+
+**Follow-up: keep the UI texts short.** The strings quoted in this section
+(bar, bin headers, notices, checklist question) are working wording. With a
+frame, three bins, deviation markers and notices on one panel, long German
+sentences clump into a wall of text. When building 2b, cut them to the
+shortest form that still reads (a word or two plus an icon or the group
+colour where it carries the meaning), and check the panel as a whole in the
+browser for visual weight, not each string alone.
 
 **Players don't change world state.** The same GM runs every group and is
 present whenever something happens in a session, so the GM applies a change
@@ -892,18 +907,17 @@ map_shape_reveals   (shape_id, group_id,
                     -- cascades with shape and group
 ```
 
-Places (existing table, so these are ALTERs; they are deviations, not
-derived values, and NULL = "as the canon" is the right answer for every
-existing row, so no re-derive):
+Places and entries (new tables, no ALTER; both cascade with their
+place/entry and with the group):
 
 ```
-map_place_reveals   + typ NULL, x NULL, y NULL   -- label already exists
-map_entry_groups    + ungueltig 0/1   -- 1 = „gilt nicht für" this group:
-                                      -- hidden from it, beats fuer_alle
+map_place_deviations (place_id, group_id, typ NULL, x NULL, y NULL,
+                      updated_at)   -- GM places only; position needs both;
+                                    -- the name deviation is the reveal label
+map_entry_invalid    (entry_id, group_id, created_at)
+                                    -- „gilt nicht für": hidden from that
+                                    -- group, beats reveals and fuer_alle
 ```
-
-`ungueltig` defaults to 0, the right answer for every existing row (an
-existing row is a plain reveal).
 
 Deletes are soft. A hard map delete cascades down through layers; no assets
 are involved.
@@ -921,8 +935,8 @@ One commit per step on `develop`.
    per group in the shared rules and the lens (timeline view for a group,
    canon view without lens); tests for the war case (border moved for A
    only, B unchanged) and the beast case (A's legend deviation).
-1c. **Place and entry timelines**: `map_place_reveals` gains typ/x/y,
-   `map_entry_groups` gains `ungueltig`; `fuerBetrachter` and the lens
+1c. **Place and entry timelines**: tables `map_place_deviations` and
+   `map_entry_invalid`, read by the loader; `fuerBetrachter` and the lens
    helpers apply them (incl. the three-bin classification of entries); a
    GM-full payload carries them in `gm`; tests (village is a Ruine for A, a
    Dorf for B; a canon rename reaches A unless A has a label; an entry

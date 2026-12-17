@@ -2,7 +2,7 @@
 // what a viewer may see is decided afterwards by the pure rules in
 // shared/src/weltkarte.ts, never by WHERE clauses here. One authority for
 // visibility, and it is the tested one.
-import type { EintragKategorie, KarteKnoten, KartenArt, KartenBaum, KartenEintragVoll, KartenOrtVoll, OrtKnoten, OrtTyp } from 'shared';
+import type { EintragKategorie, KarteKnoten, KartenArt, KartenBaum, KartenEintragVoll, KartenOrtVoll, OrtAbweichung, OrtKnoten, OrtTyp } from 'shared';
 import { db } from '../db.js';
 
 export interface KarteZeile {
@@ -190,7 +190,32 @@ export function ladeOrteVoll(mapId: number, ortId?: number): KartenOrtVoll[] {
         WHERE ${filter} ORDER BY g.group_id`,
     )
     .all(arg) as { entry_id: number; group_id: number }[];
+  const eintragUngueltig = db
+    .prepare(
+      `SELECT i.entry_id, i.group_id FROM map_entry_invalid i
+         JOIN map_entries e ON e.id = i.entry_id JOIN map_places p ON p.id = e.place_id
+        WHERE ${filter} ORDER BY i.group_id`,
+    )
+    .all(arg) as { entry_id: number; group_id: number }[];
+  const abweichungen = db
+    .prepare(
+      `SELECT d.place_id, d.group_id, d.typ, d.x, d.y FROM map_place_deviations d
+         JOIN map_places p ON p.id = d.place_id WHERE ${filter} ORDER BY d.group_id`,
+    )
+    .all(arg) as { place_id: number; group_id: number; typ: string | null; x: number | null; y: number | null }[];
 
+  const ungueltigJeEintrag = new Map<number, number[]>();
+  for (const u of eintragUngueltig) {
+    const l = ungueltigJeEintrag.get(u.entry_id) ?? [];
+    l.push(u.group_id);
+    ungueltigJeEintrag.set(u.entry_id, l);
+  }
+  const abweichungenJeOrt = new Map<number, OrtAbweichung[]>();
+  for (const d of abweichungen) {
+    const l = abweichungenJeOrt.get(d.place_id) ?? [];
+    l.push({ gruppeId: d.group_id, typ: d.typ as OrtTyp | null, x: d.x, y: d.y });
+    abweichungenJeOrt.set(d.place_id, l);
+  }
   const gruppenJeEintrag = new Map<number, number[]>();
   for (const g of eintragGruppen) {
     const l = gruppenJeEintrag.get(g.entry_id) ?? [];
@@ -211,6 +236,7 @@ export function ladeOrteVoll(mapId: number, ortId?: number): KartenOrtVoll[] {
       gruppeId: e.owner_group_id,
       fuerAlle: !!e.fuer_alle,
       gruppen: gruppenJeEintrag.get(e.id) ?? [],
+      ungueltigFuer: ungueltigJeEintrag.get(e.id) ?? [],
       aktualisiertAm: e.updated_at,
     });
     eintraegeJeOrt.set(e.place_id, l);
@@ -231,6 +257,8 @@ export function ladeOrteVoll(mapId: number, ortId?: number): KartenOrtVoll[] {
     gruppeId: o.owner_group_id,
     fuerAlle: !!o.fuer_alle,
     aufgedeckt: revealsJeOrt.get(o.id) ?? [],
+    // A group place has no timeline deviations: it is that group's own.
+    abweichungen: o.owner_group_id === null ? (abweichungenJeOrt.get(o.id) ?? []) : [],
     eintraege: eintraegeJeOrt.get(o.id) ?? [],
   }));
 }

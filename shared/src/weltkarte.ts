@@ -100,7 +100,26 @@ export interface KartenEintragVoll {
   gruppeId: number | null;
   fuerAlle: boolean;
   gruppen: number[];
+  /**
+   * Timelines: groups for which this GM entry is no longer true („gilt nicht
+   * für"). Hidden from them even if revealed or `fuerAlle`; still canon for
+   * everyone else. Meaningless on a group's own entry.
+   */
+  ungueltigFuer: number[];
   aktualisiertAm: string;
+}
+
+/**
+ * One group's timeline deviation of a GM place: STATE (the village is a ruin
+ * in A's world), kept apart from the reveal row, which is KNOWLEDGE (a reveal
+ * row's existence means "revealed"). null = as the canon; a position deviates
+ * only with both coordinates. The name deviation is the reveal's label.
+ */
+export interface OrtAbweichung {
+  gruppeId: number;
+  typ: OrtTyp | null;
+  x: number | null;
+  y: number | null;
 }
 
 /**
@@ -118,6 +137,8 @@ export interface KartenOrtVoll {
   fuerAlle: boolean;
   /** GM reveals; `label` = the name this group knows the place by (null = real name). */
   aufgedeckt: { gruppeId: number; label: string | null }[];
+  /** Per-group timeline deviations (GM places only). */
+  abweichungen: OrtAbweichung[];
   eintraege: KartenEintragVoll[];
 }
 
@@ -151,7 +172,7 @@ export interface KartenEintrag {
   sichtbarkeit: 'alle' | 'gruppe' | 'sl';
   bearbeitbar: boolean;
   /** GM view only. */
-  gm?: { gruppeId: number | null; fuerAlle: boolean; gruppen: number[] };
+  gm?: { gruppeId: number | null; fuerAlle: boolean; gruppen: number[]; ungueltigFuer: number[] };
 }
 
 export interface KartenOrt {
@@ -167,7 +188,11 @@ export interface KartenOrt {
   bearbeitbar: boolean;
   eintraege: KartenEintrag[];
   /** GM view only. */
-  gm?: { fuerAlle: boolean; aufgedeckt: { gruppeId: number; label: string | null }[] };
+  gm?: {
+    fuerAlle: boolean;
+    aufgedeckt: { gruppeId: number; label: string | null }[];
+    abweichungen: OrtAbweichung[];
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -190,9 +215,39 @@ export function ortLabel(ort: Pick<KartenOrtVoll, 'gruppeId' | 'name' | 'aufgede
 }
 
 /** May group `gruppeId` read this entry? (Assumes the place itself is visible.) */
-export function eintragSichtbar(e: Pick<KartenEintragVoll, 'gruppeId' | 'fuerAlle' | 'gruppen'>, gruppeId: number): boolean {
+export function eintragSichtbar(
+  e: Pick<KartenEintragVoll, 'gruppeId' | 'fuerAlle' | 'gruppen' | 'ungueltigFuer'>,
+  gruppeId: number,
+): boolean {
   if (e.gruppeId !== null) return e.gruppeId === gruppeId;
+  if (e.ungueltigFuer.includes(gruppeId)) return false;
   return e.fuerAlle || e.gruppen.includes(gruppeId);
+}
+
+/** A place as it is in one group's timeline (assumes the place is visible to it). */
+export interface OrtInZeitlinie {
+  name: string;
+  typ: OrtTyp;
+  x: number;
+  y: number;
+  /** Type or position deviate from the canon. (A label alone is knowledge, not a deviation.) */
+  abweichend: boolean;
+}
+
+/** The place in group `gruppeId`'s timeline: its label, and type/position deviations applied. */
+export function ortInZeitlinie(
+  ort: Pick<KartenOrtVoll, 'gruppeId' | 'name' | 'typ' | 'x' | 'y' | 'aufgedeckt' | 'abweichungen'>,
+  gruppeId: number,
+): OrtInZeitlinie {
+  const a = ort.gruppeId === null ? ort.abweichungen.find((d) => d.gruppeId === gruppeId) : undefined;
+  const lage = a && a.x !== null && a.y !== null ? { x: a.x, y: a.y } : null;
+  return {
+    name: ortLabel(ort, gruppeId),
+    typ: a?.typ ?? ort.typ,
+    x: lage?.x ?? ort.x,
+    y: lage?.y ?? ort.y,
+    abweichend: !!a && (a.typ !== null || lage !== null),
+  };
 }
 
 /** May this viewer change or delete the place (name, type, position)? */
@@ -247,21 +302,26 @@ export function fuerBetrachter(orte: KartenOrtVoll[], b: KartenBetrachter): Kart
         aktualisiertAm: e.aktualisiertAm,
         sichtbarkeit: e.fuerAlle ? 'alle' : e.gruppeId !== null || e.gruppen.length ? 'gruppe' : 'sl',
         bearbeitbar: true,
-        gm: { gruppeId: e.gruppeId, fuerAlle: e.fuerAlle, gruppen: [...e.gruppen] },
+        gm: { gruppeId: e.gruppeId, fuerAlle: e.fuerAlle, gruppen: [...e.gruppen], ungueltigFuer: [...e.ungueltigFuer] },
       })),
-      gm: { fuerAlle: o.fuerAlle, aufgedeckt: o.aufgedeckt.map((a) => ({ gruppeId: a.gruppeId, label: a.label })) },
+      gm: {
+        fuerAlle: o.fuerAlle,
+        aufgedeckt: o.aufgedeckt.map((a) => ({ gruppeId: a.gruppeId, label: a.label })),
+        abweichungen: o.abweichungen.map((a) => ({ gruppeId: a.gruppeId, typ: a.typ, x: a.x, y: a.y })),
+      },
     }));
   }
   const g = b.gruppeId;
   if (g === null) return []; // a player always views as one group
   return orte
     .filter((o) => ortSichtbar(o, g))
-    .map((o) => ({
+    .map((o) => ({ o, z: ortInZeitlinie(o, g) }))
+    .map(({ o, z }) => ({
       id: o.id,
-      x: o.x,
-      y: o.y,
-      typ: o.typ,
-      name: ortLabel(o, g),
+      x: z.x,
+      y: z.y,
+      typ: z.typ,
+      name: z.name,
       herkunft: o.gruppeId === g ? 'gruppe' : 'bekannt',
       gruppeId: o.gruppeId === g ? g : null,
       bearbeitbar: darfOrtBearbeiten(o, b),
@@ -305,6 +365,34 @@ export function ortNameFuer(o: KartenOrt, gruppeId: number): string {
 export function eintragBekannt(e: KartenEintrag, gruppeId: number): boolean {
   if (!e.gm) return false;
   return eintragSichtbar(e.gm, gruppeId);
+}
+
+/** The place in group `gruppeId`'s timeline, from the GM's full payload. Player payloads: null. */
+export function ortInZeitlinieFuer(o: KartenOrt, gruppeId: number): OrtInZeitlinie | null {
+  if (!o.gm) return null;
+  return ortInZeitlinie(
+    { gruppeId: o.gruppeId, name: o.name, typ: o.typ, x: o.x, y: o.y, aufgedeckt: o.gm.aufgedeckt, abweichungen: o.gm.abweichungen },
+    gruppeId,
+  );
+}
+
+/**
+ * Which bin an entry goes into in the place panel under group A's lens
+ * (concept: "Keeping the GM oriented"):
+ *  - 'bekannt':   A knows it;
+ *  - 'unbekannt': true in A's world, A doesn't know it (yet): GM entries not
+ *                 marked „gilt nicht für A", and A's own notes on a place A
+ *                 doesn't currently see;
+ *  - 'andere':    from another timeline: other groups' notes, and GM entries
+ *                 marked „gilt nicht für A". Folded away under the lens.
+ * Player payloads (no `gm`): always 'bekannt', they only hold their own world.
+ */
+export type EintragFach = 'bekannt' | 'unbekannt' | 'andere';
+export function eintragFach(e: KartenEintrag, o: KartenOrt, gruppeId: number): EintragFach {
+  if (!e.gm) return 'bekannt';
+  if (e.gm.gruppeId !== null && e.gm.gruppeId !== gruppeId) return 'andere';
+  if (e.gm.gruppeId === null && e.gm.ungueltigFuer.includes(gruppeId)) return 'andere';
+  return ortBekannt(o, gruppeId) && eintragBekannt(e, gruppeId) ? 'bekannt' : 'unbekannt';
 }
 
 // ---------------------------------------------------------------------------

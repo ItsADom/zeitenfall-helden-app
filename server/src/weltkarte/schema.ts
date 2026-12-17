@@ -281,3 +281,40 @@ db.exec(`
     PRIMARY KEY (shape_id, group_id)
   );
 `);
+
+// ── Phase 4: timelines for places and entries ────────────────────────────────
+//
+// Every group lives in its own timeline (concept: "Timelines"). For places and
+// entries the deviations get their own tables instead of columns on the
+// reveal tables, because there a row's EXISTENCE means "revealed": un-revealing
+// deletes the row, and entry visibility is saved as delete-all-then-insert.
+// Stored there, a deviation would vanish with an un-reveal, or keep a place
+// revealed after the GM switched fuer_alle off. Knowledge (reveals) and state
+// (timeline) stay apart, like the shape rows' stufe vs. their deviations.
+//
+//  * map_place_deviations: a GM place as it is in one group's world. NULL =
+//    as the canon; a position deviates only with both x and y. The name
+//    deviation is the reveal's label (map_place_reveals.label).
+//  * map_entry_invalid: a GM entry no longer true in one group's world
+//    („gilt nicht für"). Hidden from that group even if revealed or
+//    fuer_alle.
+// Both cascade with their place/entry and with the group: a deleted group's
+// timeline is gone, the canon stays.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS map_place_deviations (
+    place_id INTEGER NOT NULL REFERENCES map_places(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    typ TEXT,
+    x REAL,
+    y REAL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (place_id, group_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS map_entry_invalid (
+    entry_id INTEGER NOT NULL REFERENCES map_entries(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (entry_id, group_id)
+  );
+`);

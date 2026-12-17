@@ -8,12 +8,15 @@ import {
   darfEintragBearbeiten,
   darfOrtBearbeiten,
   eintragBekannt,
+  eintragFach,
   eintragSichtbar,
   fuerBetrachter,
   istEintragKategorie,
   istOrtTyp,
   kmProPxAusKalibrierung,
   ortBekannt,
+  ortInZeitlinie,
+  ortInZeitlinieFuer,
   ortLabel,
   ortNameFuer,
   ortSichtbar,
@@ -40,12 +43,13 @@ function eintrag(p: Partial<KartenEintragVoll> = {}): KartenEintragVoll {
     gruppeId: null,
     fuerAlle: false,
     gruppen: [],
+    ungueltigFuer: [],
     aktualisiertAm: '2026-12-10T00:00:00Z',
     ...p,
   };
 }
 function ort(p: Partial<KartenOrtVoll> = {}): KartenOrtVoll {
-  return { id: nextId++, x: 10, y: 20, typ: 'stadt', name: 'Echter Name', gruppeId: null, fuerAlle: false, aufgedeckt: [], eintraege: [], ...p };
+  return { id: nextId++, x: 10, y: 20, typ: 'stadt', name: 'Echter Name', gruppeId: null, fuerAlle: false, aufgedeckt: [], abweichungen: [], eintraege: [], ...p };
 }
 
 // A small world covering every case at once.
@@ -357,5 +361,147 @@ describe('travel', () => {
     expect(kaputt.rasttage).toBe(0);
     expect(berechneReise([{ km: 0, kmh: 0, stundenProTag: 8, gelaende: 1 }]).stunden).toBe(0);
     expect(berechneReise([]).tage).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Timelines (phase 4): places and entries
+// ---------------------------------------------------------------------------
+
+/** Group A (G1) burned the village; B (G2) and C (G3) still know it as it was. */
+function dorfBrennt() {
+  const einwohner = eintrag({ titel: '200 Einwohner', fuerAlle: true, ungueltigFuer: [G1] });
+  const keller = eintrag({ titel: 'Geheimer Keller' });
+  const asche = eintrag({ titel: 'Nur noch Asche', gruppen: [G1] });
+  const notizA = eintrag({ titel: 'Wir haben es angezündet', gruppeId: G1 });
+  const notizB = eintrag({ titel: 'Der Schmied verkauft Waffen', gruppeId: G2 });
+  const dorf = ort({
+    name: 'Kleinhausen',
+    typ: 'dorf',
+    fuerAlle: true,
+    abweichungen: [{ gruppeId: G1, typ: 'ruine', x: null, y: null }],
+    eintraege: [einwohner, keller, asche, notizA, notizB],
+  });
+  return { dorf, einwohner, keller, asche, notizA, notizB };
+}
+
+describe('timelines: places', () => {
+  it('the village is a ruin for A and a village for B', () => {
+    const { dorf } = dorfBrennt();
+    expect(fuerBetrachter([dorf], spieler(G1))[0].typ).toBe('ruine');
+    expect(fuerBetrachter([dorf], spieler(G2))[0].typ).toBe('dorf');
+  });
+
+  it('a position deviates only with both coordinates', () => {
+    const o = ort({ fuerAlle: true, abweichungen: [{ gruppeId: G1, typ: null, x: 99, y: null }, { gruppeId: G2, typ: null, x: 5, y: 6 }] });
+    expect(ortInZeitlinie(o, G1)).toMatchObject({ x: 10, y: 20, abweichend: false });
+    expect(ortInZeitlinie(o, G2)).toMatchObject({ x: 5, y: 6, abweichend: true });
+  });
+
+  it('a canon rename reaches A unless A has a label', () => {
+    const { dorf } = dorfBrennt();
+    dorf.name = 'Kleinhausen am See';
+    expect(fuerBetrachter([dorf], spieler(G1))[0].name).toBe('Kleinhausen am See');
+    dorf.aufgedeckt = [{ gruppeId: G1, label: 'Aschenhausen' }];
+    expect(fuerBetrachter([dorf], spieler(G1))[0].name).toBe('Aschenhausen');
+    expect(fuerBetrachter([dorf], spieler(G2))[0].name).toBe('Kleinhausen am See');
+  });
+
+  it('a label alone is knowledge, not a deviation', () => {
+    const o = ort({ aufgedeckt: [{ gruppeId: G1, label: 'Der schwarze Turm' }] });
+    expect(ortInZeitlinie(o, G1).abweichend).toBe(false);
+  });
+
+  it('a deviation never reveals: the place stays hidden without a reveal', () => {
+    const o = ort({ abweichungen: [{ gruppeId: G1, typ: 'ruine', x: null, y: null }] });
+    expect(fuerBetrachter([o], spieler(G1))).toEqual([]);
+  });
+
+  it('a group place ignores deviations', () => {
+    const o = ort({ gruppeId: G1, abweichungen: [{ gruppeId: G1, typ: 'ruine', x: 1, y: 1 }] });
+    expect(ortInZeitlinie(o, G1)).toMatchObject({ typ: 'stadt', x: 10, y: 20, abweichend: false });
+  });
+
+  it("a player never receives another group's deviations or the canon where its own deviates", () => {
+    const { dorf } = dorfBrennt();
+    dorf.abweichungen.push({ gruppeId: G2, typ: 'burg', x: 1, y: 2 });
+    const a = JSON.stringify(fuerBetrachter([dorf], spieler(G1)));
+    expect(a).not.toContain('burg');
+    expect(a).not.toContain('"dorf"');
+    expect(a).not.toContain('abweichungen');
+  });
+
+  it('the GM payload carries the deviations', () => {
+    const { dorf } = dorfBrennt();
+    expect(fuerBetrachter([dorf], SL)[0].gm!.abweichungen).toEqual([{ gruppeId: G1, typ: 'ruine', x: null, y: null }]);
+  });
+});
+
+describe('timelines: entries', () => {
+  it('„gilt nicht für A" hides an entry from A although it is für alle', () => {
+    const { dorf, einwohner } = dorfBrennt();
+    const a = fuerBetrachter([dorf], spieler(G1))[0].eintraege.map((e) => e.titel);
+    expect(a).not.toContain(einwohner.titel);
+    expect(fuerBetrachter([dorf], spieler(G2))[0].eintraege.map((e) => e.titel)).toContain(einwohner.titel);
+  });
+
+  it('„gilt nicht für A" beats a reveal too', () => {
+    const e = eintrag({ gruppen: [G1], ungueltigFuer: [G1] });
+    expect(eintragSichtbar(e, G1)).toBe(false);
+  });
+
+  it('does not apply to a group note', () => {
+    const e = eintrag({ gruppeId: G1, ungueltigFuer: [G1] });
+    expect(eintragSichtbar(e, G1)).toBe(true);
+  });
+});
+
+describe('timelines: GM lens', () => {
+  it("place: shows exactly what each group receives", () => {
+    const { dorf } = dorfBrennt();
+    dorf.abweichungen.push({ gruppeId: G2, typ: null, x: 1, y: 2 });
+    dorf.aufgedeckt = [{ gruppeId: G3, label: 'Brandstätte' }];
+    const [gm] = fuerBetrachter([dorf], SL);
+    for (const g of [G1, G2, G3]) {
+      const [p] = fuerBetrachter([dorf], spieler(g));
+      expect(ortInZeitlinieFuer(gm, g)).toMatchObject({ name: p.name, typ: p.typ, x: p.x, y: p.y });
+    }
+    const [player] = fuerBetrachter([dorf], spieler(G1));
+    expect(ortInZeitlinieFuer(player, G1)).toBeNull();
+  });
+
+  it("three bins under A's lens", () => {
+    const w = dorfBrennt();
+    const [gm] = fuerBetrachter([w.dorf], SL);
+    const fach = (titel: string) => eintragFach(gm.eintraege.find((e) => e.titel === titel)!, gm, G1);
+    expect(fach(w.asche.titel)).toBe('bekannt');
+    expect(fach(w.notizA.titel)).toBe('bekannt');
+    expect(fach(w.keller.titel)).toBe('unbekannt');
+    expect(fach(w.einwohner.titel)).toBe('andere');
+    expect(fach(w.notizB.titel)).toBe('andere');
+  });
+
+  it("'bekannt' bin = exactly the entries the group receives", () => {
+    const w = dorfBrennt();
+    const [gm] = fuerBetrachter([w.dorf], SL);
+    for (const g of [G1, G2, G3]) {
+      const erhalten = fuerBetrachter([w.dorf], spieler(g))[0].eintraege.map((e) => e.id).sort();
+      const bekannt = gm.eintraege.filter((e) => eintragFach(e, gm, g) === 'bekannt').map((e) => e.id).sort();
+      expect(bekannt).toEqual(erhalten);
+    }
+  });
+
+  it('a place the group does not know: nothing in the known bin', () => {
+    const w = dorfBrennt();
+    w.dorf.fuerAlle = false;
+    const [gm] = fuerBetrachter([w.dorf], SL);
+    expect(gm.eintraege.some((e) => eintragFach(e, gm, G3) === 'bekannt')).toBe(false);
+    expect(eintragFach(gm.eintraege.find((e) => e.titel === w.keller.titel)!, gm, G3)).toBe('unbekannt');
+  });
+
+  it('a player payload: everything in the known bin', () => {
+    const w = dorfBrennt();
+    const [p] = fuerBetrachter([w.dorf], spieler(G1));
+    expect(p.eintraege.every((e) => eintragFach(e, p, G1) === 'bekannt')).toBe(true);
   });
 });
