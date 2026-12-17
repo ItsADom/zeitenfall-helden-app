@@ -514,8 +514,12 @@ function ortInZeitlinieAendern(req: Request, res: Response, ort: KartenOrtVoll, 
              SET typ = excluded.typ, x = excluded.x, y = excluded.y, updated_at = datetime('now')`,
       ).run(ort.id, g, typ, lx, ly);
     }
-    // The label lives on the reveal row; a place known through fuer_alle gets one here.
-    if (label !== undefined) {
+    // The label lives on the reveal row. A real label on a place the group
+    // knows through fuer_alle creates one (shown on its chip); back to the
+    // canon name never does, or a hidden reveal would outlive fuer_alle.
+    if (label === null) {
+      db.prepare('UPDATE map_place_reveals SET label = NULL WHERE place_id = ? AND group_id = ?').run(ort.id, g);
+    } else if (label !== undefined) {
       db.prepare(
         `INSERT INTO map_place_reveals (place_id, group_id, label) VALUES (?, ?, ?)
            ON CONFLICT (place_id, group_id) DO UPDATE SET label = excluded.label`,

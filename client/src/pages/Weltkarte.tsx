@@ -763,7 +763,8 @@ export default function Weltkarte() {
           : 'Auf die Karte klicken: neuer Ort, zunächst nur für die Spielleitung sichtbar.'
         : `Auf die Karte klicken: neuer Ort für ${gruppenName(ansicht ?? 0)}.`
       : werkzeug === 'verschieben'
-        ? `Auf die Karte klicken: neue Position für ${gewaehlterOrt?.name ?? 'den Ort'}.`
+        ? `Auf die Karte klicken: neue Position für ${gewaehlterOrt?.name ?? 'den Ort'}` +
+          (gmGesamt && blick !== null && gewaehlterOrt?.gruppeId === null ? ` · nur Zeitlinie ${gruppenName(blick)}` : '.')
         : werkzeug === 'zusammenfuehren'
           ? `Ort der Spielleitung anklicken, mit dem „${gewaehlterOrt?.name ?? ''}“ zusammengeführt wird.`
         : werkzeug === 'route'
