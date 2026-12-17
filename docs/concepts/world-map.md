@@ -1025,7 +1025,11 @@ One commit per step on `develop`.
 6. **Verification** in the browser (GM drawing neighbouring regions; players
    of two groups with Verborgen/Umriss/Bekannt mixes and a shroud area; a
    border moved in one group's timeline only; light + dark; phone viewing)
-   and changelog note.
+   and changelog note. *Done*: as testspieler, Alpha and Beta each receive
+   exactly their mix of Bekannt, Umriss (hatched, no name or legend) and
+   Verborgen, and the West/Ost border sits where their own timeline has it;
+   phone width shows layers and legend (drawing stays desktop only). Notes
+   are in the draft changelog entry's „Weltkarte" section.
 
 ## The base map
 
