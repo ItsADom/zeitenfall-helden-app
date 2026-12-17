@@ -96,13 +96,16 @@ function parseBonusOptionValue(value: string): { kind: ItemBonusKind; code: stri
   return { kind: value.slice(0, i) as ItemBonusKind, code: value.slice(i + 1) };
 }
 
-function BonusRowsEditor({
+export function BonusRowsEditor({
   bonusse,
   onChange,
   talents,
   specialEnergies,
   elements,
   isGm,
+  label = 'Boni beim Tragen',
+  labelTitle = 'Wirkt nur, solange der Gegenstand getragen wird (Ausrüstung, Körperzone).',
+  allowHidden = true,
 }: {
   bonusse: ItemBonus[];
   onChange: (next: ItemBonus[]) => void;
@@ -116,7 +119,13 @@ function BonusRowsEditor({
    * verborgen anlegen/aufdecken — Spieler sehen weder Umschalter noch verdeckte
    * Zeilen (die kommen serverseitig nie in `bonusse` an, siehe ohneVerborgeneItems). */
   isGm: boolean;
+  /** Group heading; items say „Boni beim Tragen", Vorteile just „Boni". */
+  label?: string;
+  labelTitle?: string;
+  /** false: no hidden rows at all (Vorteile & Nachteile, set by the player). */
+  allowHidden?: boolean;
 }) {
+  const verbergbar = isGm && allowHidden;
   // Spezialenergien ohne Formel haben kein Bonus-Feld, das ein Item-Bonus
   // treffen könnte (siehe SpecialResource) — würden hier gelistet, liefe der
   // Bonus ins Leere. Aus der Auswahl fernhalten, statt eine tote Option
@@ -134,13 +143,13 @@ function BonusRowsEditor({
 
   return (
     <div className="dlg-fade-group">
-      <div className="dlg-group-label" title="Wirkt nur, solange der Gegenstand getragen wird (Ausrüstung, Körperzone).">
-        Boni beim Tragen
+      <div className="dlg-group-label" title={labelTitle}>
+        {label}
       </div>
       <div className="cat-editor">
         {bonusse.map((b, i) => (
           <div className="cat-row bonus-row" key={b.uid}>
-            {isGm && b.verborgen && (
+            {verbergbar && b.verborgen && (
               <ConfirmDeleteButton
                 title="Bonus aufdecken — einseitig, keine Rückgängig-Funktion"
                 className="small"
@@ -254,7 +263,7 @@ function BonusRowsEditor({
           type="button"
           className="small"
           disabled={bonusse.length >= MAX_BONUSSE_PRO_ITEM}
-          onClick={() => onChange([...bonusse, { uid: makeUid(), kind: 'attr', code: 'MU', feld: '', wert: 0, verborgen: isGm }])}
+          onClick={() => onChange([...bonusse, { uid: makeUid(), kind: 'attr', code: 'MU', feld: '', wert: 0, verborgen: verbergbar }])}
         >
           + Bonus
         </button>

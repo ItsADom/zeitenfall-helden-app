@@ -31,8 +31,10 @@ import {
   loadLanguages,
   loadList,
   loadTalents,
+  loadVorteile,
   manageAbilityList,
   saveAbilities,
+  saveVorteile,
   saveSection,
   writeSheetData,
 } from './characterData.js';
@@ -99,6 +101,8 @@ function ownRowCount(formId: number, domain: SheetDomain): number {
         count('SELECT COUNT(*) AS n FROM char_abilities WHERE character_id = ?', formId) +
         count('SELECT COUNT(*) AS n FROM char_ability_lists WHERE character_id = ?', formId)
       );
+    case 'vorteile':
+      return count('SELECT COUNT(*) AS n FROM char_vorteile WHERE character_id = ?', formId);
     default:
       return 0;
   }
@@ -232,6 +236,7 @@ export function createForm(identityId: number, rawLabel: unknown, mode: 'copy' |
       data.abilities = full.abilities;
       data.abilityLists = full.abilityLists;
     }
+    if (d.vorteile === 'copy') data.vorteile = full.vorteile;
 
     // Reiter: synchron = eigener Reiter, der dem der Grundform folgt; kopieren = Kopie samt Inhalt.
     const pre = new Map<number, number>();
@@ -247,7 +252,8 @@ export function createForm(identityId: number, rawLabel: unknown, mode: 'copy' |
     // Jeder Reiter merkt sich, woher er stammt (zum späteren Wiederverknüpfen).
     for (const [oldId, newTab] of map) if (!pre.has(oldId)) db.prepare('UPDATE char_tabs SET source_tab_id = ? WHERE id = ?').run(oldId, newTab);
 
-    // Pflicht-Reiter (z. B. „Vorteile & Nachteile") darf nie fehlen.
+    // Pflicht-Reiter darf nie fehlen (new sheets get none any more; kept for
+    // the standard-tab list, see NEW_CHARACTER_TABS).
     const hasLocked = db.prepare('SELECT 1 FROM char_tabs WHERE character_id = ? AND locked = 1').get(newId);
     if (!hasLocked) instantiateBlankSheet(newId);
     return newId;
@@ -306,6 +312,9 @@ function copyDomain(identityId: number, formId: number, domain: SheetDomain): vo
       manageAbilityList(formId, 'kategorie', { order: lists.kategorie });
       break;
     }
+    case 'vorteile':
+      saveVorteile(formId, loadVorteile(identityId));
+      break;
     default:
       break;
   }

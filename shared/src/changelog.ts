@@ -140,9 +140,7 @@ export const KNOWN_BUGS: KnownBug[] = [
 
 // Vorschau auf Geplantes: wird auf der Changelog-Seite immer ganz oben als
 // eigener Abschnitt gezeigt (ohne Version/Datum). Leeren, wenn nichts ansteht.
-export const COMING_SOON: string[] = [
-  'Automatische Boni durch Vorteile/Nachteile und Titel (ähnlich wie Items)'
-];
+export const COMING_SOON: string[] = [];
 
 // Neueste Einträge zuerst: neuen Eintrag also OBEN in die Liste einfügen.
 //
@@ -277,6 +275,18 @@ export const CHANGELOG: ChangelogEntry[] = [
         ],
       },
       {
+        title: 'Vorteile & Nachteile',
+        added: [
+          'Vorteile, Nachteile, Titel und Professionsboni können Boni tragen, genau wie Gegenstände: etwa +1 KO, +2 auf ein Talent oder −10 kg Traglast. Diese Boni wirken dauerhaft, solange der Eintrag besteht, und fließen in Bogen und Würfe ein. Der Hinweis an einem bonusierten Wert nennt den Eintrag als Quelle.',
+        ],
+        changed: [
+          'Der Reiter „Vorteile & Nachteile“ ist jetzt ein fester Reiter mit vier Tabellen (Professionsboni, Vorteile, Nachteile, Titel / Orden) und funktioniert wie die Reiter „Zauber“ und „Fähigkeiten“: „+ Vorteil“ usw. öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten (auch ohne eingeschalteten Bearbeiten-Modus). Im Dialog lässt sich die Art eines Eintrags auch nachträglich ändern.',
+          'Die bisherigen Einträge wurden übernommen. Spalten, die es im neuen Reiter nicht mehr gibt (etwa GP), stehen in der Notiz des Eintrags. Weitere Tabellen des alten Reiters, etwa „20+ Perks“, bleiben im Reiter „Vorteile (alt)“ erhalten.',
+          'Ob Gruppenmitglieder die Vorteile & Nachteile sehen, wird jetzt wie bei Talenten oder Sprachen in den Einstellungen unter „Sichtbarkeit“ festgelegt.',
+          'Unarten von Begleitern sind jetzt gewöhnliche Nachteile.',
+        ],
+      },
+      {
         title: 'Lernfortschritt und TaW',
         added: [
           'Neben dem Lernfortschritt von Zaubern und Fähigkeiten und neben dem TaW von Talenten erhöhen oder senken kleine Pfeile (▲/▼) den Wert um 1, ohne die Zahl neu zu tippen. In sehr schmalen Spalten werden die Pfeile ausgeblendet; die Pfeiltasten der Tastatur funktionieren dort weiterhin.',
@@ -286,7 +296,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         title: 'Begleiter',
         added: [
           'Charaktere können Begleiter haben: Tiere, Vertraute oder Gefolgsleute wie ein Knappe. Jeder Begleiter hat einen vollständigen eigenen Bogen mit Eigenschaften, Energien, Talenten, Fähigkeiten, Gegenständen und Wunden, aber kein Geld und keine Schicksalspunkte.',
-          'Angelegt werden Begleiter über „+ Begleiter“ in der Seitenleiste des eigenen Charakters. Eine Vorlage (Tier, Vertrauter, Gefolgsperson) füllt den neuen Bogen vor, etwa mit einer Tabelle für Unarten und Kategorien wie „Ausbildung“ für die Fähigkeiten.',
+          'Angelegt werden Begleiter über „+ Begleiter“ in der Seitenleiste des eigenen Charakters. Eine Vorlage (Tier, Vertrauter, Gefolgsperson) füllt den neuen Bogen vor, etwa mit Kategorien wie „Ausbildung“ für die Fähigkeiten. Unarten eines Tiers stehen als Nachteile im Reiter „Vorteile & Nachteile“.',
           'Begleiter erscheinen unter ihrem Charakter (Seitenleiste und Charakterübersicht) und zählen nicht als eigene Gruppenmitglieder.',
           'Am Virtuellen Tisch hat jeder Begleiter eine eigene Marke und einen eigenen Platz in der Initiative. Die Marken der eigenen Begleiter lassen sich wie die des eigenen Charakters verschieben.',
           'Für Begleiter würfelt in der Regel die Spielleitung direkt von deren Bogen; im Feed steht der Wurf dann unter ihrem Namen. Auf dem Bogen des Begleiters ist angegeben, wer würfelt. Würfelt die Spielleitung, gibt es für den Spieler dort keine Würfel-Knöpfe.',

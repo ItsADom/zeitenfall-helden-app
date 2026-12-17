@@ -725,8 +725,9 @@ export interface LastInfo {
 // attrsMitBoni, jeder Attribut-Bonus, der die Formel selbst anhebt) — lastInfo
 // bekommt `items` ohnehin schon fürs Gewicht, wornBoni also gleich mit
 // berechnen statt jeden Aufrufer zu zwingen, das selbst zu tun.
-export function lastInfo(items: readonly Item[], attrs: Attributes, bonus = 0): LastInfo {
-  const boni = wornBoni(items);
+// `boni` is the sheet's full StatBoni when the caller has it (items plus
+// Vorteile); without it only worn items count.
+export function lastInfo(items: readonly Item[], attrs: Attributes, bonus = 0, boni: StatBoni = wornBoni(items)): LastInfo {
   const getragen = getrageneLast(items);
   const max = Math.max(0, maximaleLast(attrsMitBoni(attrs, boni)) + (Number(bonus) || 0) + boni.traglast);
   return { getragen, max, ueberladen: getragen > max };
@@ -830,10 +831,28 @@ function leererStatBoni(): StatBoni {
   };
 }
 
+// One thing that grants bonuses: a worn item, a Vorteil/Nachteil (vorteile.ts),
+// later perks. `name` is what the tooltip lists as the source.
+export interface BonusQuelle {
+  name: string;
+  bonusse: readonly ItemBonus[];
+}
+
 // Summiert die Boni aller getragenen Items zu EINEM StatBoni. Reine Funktion,
 // kein State — jeder Aufrufer (Client wie Server) ruft sie selbst mit der
 // jeweils aktuellen Item-Liste auf, es gibt keinen globalen Cache.
 export function wornBoni(items: readonly Item[]): StatBoni {
+  return boniAusQuellen(getrageneBonusQuellen(items));
+}
+
+export function getrageneBonusQuellen(items: readonly Item[]): BonusQuelle[] {
+  return items.filter((it) => it.location === 'getragen').map((it) => ({ name: it.name, bonusse: it.bonusse }));
+}
+
+// Sums the bonuses of any sources (worn items, Vorteile, ...) into ONE StatBoni.
+// The sheet's total is a single call over all sources, so every consumer
+// (sheet, rolls, carrying capacity) sees the same numbers.
+export function boniAusQuellen(quellen: readonly BonusQuelle[]): StatBoni {
   const boni = leererStatBoni();
   // key -> Item-Name -> Summe seiner Boni auf DIESES Ziel — ein Item kann
   // mehr als eine Bonus-Zeile auf denselben Zielschlüssel tragen, die
@@ -849,8 +868,7 @@ export function wornBoni(items: readonly Item[]): StatBoni {
     rec[key] = (rec[key] ?? 0) + wert;
   };
 
-  for (const item of items) {
-    if (item.location !== 'getragen') continue;
+  for (const item of quellen) {
     for (const b of item.bonusse) {
       // Ein verdeckter Bonus wirkt mechanisch noch nicht — „effects apply
       // only once revealed" (Hidden/revealable Ausrüstung stats, TODO.md).

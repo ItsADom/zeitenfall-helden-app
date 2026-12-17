@@ -689,6 +689,22 @@ db.exec(`
     pos INTEGER NOT NULL DEFAULT 0,
     name TEXT NOT NULL DEFAULT ''
   );
+  -- Vorteile & Nachteile (built-in tab, shared/src/vorteile.ts): per sheet,
+  -- like abilities. art = profession | vorteil | nachteil | titel; boni is a
+  -- JSON list of bonus rows in the shape of an item's (never hidden).
+  CREATE TABLE IF NOT EXISTS char_vorteile (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    pos INTEGER NOT NULL DEFAULT 0,
+    uid TEXT NOT NULL DEFAULT '',
+    art TEXT NOT NULL DEFAULT 'vorteil',
+    name TEXT NOT NULL DEFAULT '',
+    wert TEXT NOT NULL DEFAULT '',
+    beschreibung TEXT NOT NULL DEFAULT '',
+    notiz TEXT NOT NULL DEFAULT '',
+    boni TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE INDEX IF NOT EXISTS char_vorteile_char ON char_vorteile (character_id, pos);
 
   -- Kleiner Schlüssel/Wert-Speicher für App-weite Merker (kein Charakterbezug).
   -- Aktuell: Wasserstand des Changelog→Discord-Spiegels (server/discord.ts).

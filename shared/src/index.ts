@@ -6,6 +6,8 @@ export * from './items.js';
 export * from './equipmentPresets.js';
 export * from './currency.js';
 export * from './abilities.js';
+export * from './listOps.js';
+export * from './vorteile.js';
 export * from './tableLayout.js';
 export * from './tabOrder.js';
 export * from './changelog.js';

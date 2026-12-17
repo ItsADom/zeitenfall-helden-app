@@ -51,7 +51,7 @@ function catsOf(list: Item[]): string[] {
 }
 
 export default function InventarTab() {
-  const { data, update, charId, groupId, catalogs } = useChar();
+  const { data, update, charId, groupId, catalogs, stats } = useChar();
   const { user } = useAuth();
   const ro = useReadOnly();
   const items = data.items;
@@ -159,7 +159,7 @@ export default function InventarTab() {
     a.localeCompare(b, 'de'),
   );
 
-  const load = lastInfo(items, data.attributes, data.meta.traglastBonus);
+  const load = lastInfo(items, data.attributes, data.meta.traglastBonus, stats);
   const pct = load.max > 0 ? Math.min(100, (load.getragen / load.max) * 100) : 0;
   const setTraglastBonus = (v: number) => update('meta', { ...data.meta, traglastBonus: v });
 

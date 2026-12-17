@@ -12,10 +12,12 @@ import type { DynTab } from '@shared/dynamicSections';
 import type { SheetDomain } from '@shared/sheetDomains';
 import type { CompanionOf, CompanionSummary } from '@shared/companions';
 import type { Item, NaturalArmor, StatBoni } from '@shared/items';
-import { diffItems, wornBoni } from '@shared/items';
+import { diffItems } from '@shared/items';
 import type { EquipmentPreset } from '@shared/equipmentPresets';
 import type { Ability } from '@shared/abilities';
 import { diffAbilities } from '@shared/abilities';
+import type { Vorteil } from '@shared/vorteile';
+import { bogenBoni, diffVorteile } from '@shared/vorteile';
 import type { CoinPouch, CurrencySystem } from '@shared/currency';
 import { apiGet, apiPost, apiPut } from '../api';
 import { useAuth, useThemeControls } from '../App';
@@ -65,6 +67,9 @@ export interface FullData {
   // suggestions for Element/Kategorie (see loadAbilityLists).
   abilities: Ability[];
   abilityLists: { element: string[]; kategorie: string[] };
+  // Vorteile & Nachteile (built-in tab), saved incrementally through
+  // /vorteile/ops (see diffVorteile). Their bonuses count in `stats`.
+  vorteile: Vorteil[];
   // Geldbeutel (Geld-Umbau): eine Liste, jeder Beutel an ein Katalog-
   // Währungssystem gebunden. Speichert über eine eigene Route, nicht /section/:s.
   pouches: CoinPouch[];
@@ -188,8 +193,8 @@ interface CharCtxValue {
   isCompanion: boolean;
   data: FullData;
   /**
-   * Boni aller getragenen Items, EINMAL aus data.items berechnet (wornBoni,
-   * siehe shared/src/items.ts) — Reiter überlagern damit ihre eigenen
+   * Boni aller getragenen Items und aller Vorteile/Nachteile, EINMAL berechnet
+   * (bogenBoni, siehe shared/src/vorteile.ts) — Reiter überlagern damit ihre eigenen
    * Attribute/Basiswerte/Ressourcen/Talente über die *MitBoni-Helfer, statt
    * jeder für sich data.items neu zu durchlaufen. `data` selbst bleibt roh
    * (siehe FullData) — Eingabefelder binden weiter dorthin, nie hierher.
@@ -308,6 +313,7 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
           // entfernt" interpretieren).
           itemsBaseline.current = res.data?.items ?? null;
           abilitiesBaseline.current = res.data?.abilities ?? null;
+          vorteileBaseline.current = res.data?.vorteile ?? null;
           if (quiet) setReloadTick((t) => t + 1);
         })
         .catch((e) => {
@@ -351,6 +357,8 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
   const itemsBaseline = useRef<Item[] | null>(null);
   // Same for abilities (diffAbilities, AbilityOp).
   const abilitiesBaseline = useRef<Ability[] | null>(null);
+  // Same for Vorteile & Nachteile (diffVorteile).
+  const vorteileBaseline = useRef<Vorteil[] | null>(null);
 
   const flush = useCallback(async () => {
     const sections = [...dirty.current];
@@ -393,6 +401,20 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
               if (!dirty.current.has('abilities')) return { ...prev, abilities: res.abilities };
               const idByUid = new Map(res.abilities.map((a) => [a.uid, a.id]));
               return { ...prev, abilities: prev.abilities.map((a) => ({ ...a, id: idByUid.get(a.uid) ?? a.id })) };
+            });
+          }
+        }
+        else if (s === 'vorteile') {
+          const ops = diffVorteile(vorteileBaseline.current ?? [], d.vorteile);
+          if (ops.length > 0) {
+            const res = await apiPost<{ vorteile: Vorteil[] }>(`/api/characters/${charId}/vorteile/ops${sq}`, ops);
+            vorteileBaseline.current = res.vorteile;
+            // Same as abilities: keep a newer local list, only take over ids.
+            setData((prev) => {
+              if (!prev) return prev;
+              if (!dirty.current.has('vorteile')) return { ...prev, vorteile: res.vorteile };
+              const idByUid = new Map(res.vorteile.map((v) => [v.uid, v.id]));
+              return { ...prev, vorteile: prev.vorteile.map((v) => ({ ...v, id: idByUid.get(v.uid) ?? v.id })) };
             });
           }
         }
@@ -439,6 +461,7 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
         if (section === 'itemCategories') return { ...prev, itemCategories: value as string[] };
         if (section === 'equipmentPresets') return { ...prev, equipmentPresets: value as EquipmentPreset[] };
         if (section === 'abilities') return { ...prev, abilities: value as Ability[] };
+        if (section === 'vorteile') return { ...prev, vorteile: value as Vorteil[] };
         if (section === 'pouches') return { ...prev, pouches: value as CoinPouch[] };
         return { ...prev, lists: { ...prev.lists, [section]: value as Row[] } };
       });
@@ -504,7 +527,7 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
 
   // Einmal pro data.items-Wechsel berechnet, nicht in jedem Reiter neu — siehe
   // CharCtxValue.stats.
-  const stats = useMemo(() => wornBoni(data?.items ?? []), [data?.items]);
+  const stats = useMemo(() => bogenBoni(data?.items ?? [], data?.vorteile ?? []), [data?.items, data?.vorteile]);
 
   return {
     charId, sheetId: info?.sheetId ?? charId, info, setInfo, access, summary, data, setData, stats, catalogs, loading, error,

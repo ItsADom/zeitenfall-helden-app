@@ -9,6 +9,7 @@
 //            damit eine passive Fähigkeit nicht doppelt (mundan wie magisch) lebt.
 import type { Attributes } from './types.js';
 import { makeUid } from './items.js';
+import { diffNachUid } from './listOps.js';
 
 export interface Ability {
   id: number;
@@ -108,47 +109,11 @@ export const ABILITY_PATCH_KEYS = [
   'kosten', 'probe', 'effekt', 'fortschritt', 'notiz', 'favorit', 'derivedFrom',
 ] as const satisfies readonly (keyof Ability)[];
 
-const sameField = (a: unknown, b: unknown): boolean =>
-  Array.isArray(a) || Array.isArray(b) ? JSON.stringify(a ?? []) === JSON.stringify(b ?? []) : a === b;
-
-// Ops that turn `prev` into `next`. Both are the SAME client's own states
-// (the last server-confirmed one and the current one), never someone else's —
-// so an entry this client never received appears in neither and can never be
-// touched by the result.
+// Ops that turn `prev` into `next` (see diffNachUid in listOps.ts).
 export function diffAbilities(prev: readonly Ability[], next: readonly Ability[]): AbilityOp[] {
-  const ops: AbilityOp[] = [];
-  const prevByUid = new Map(prev.map((a) => [a.uid, a]));
-  const nextByUid = new Map(next.map((a) => [a.uid, a]));
-  for (const a of prev) {
-    if (!nextByUid.has(a.uid)) ops.push({ op: 'remove', uid: a.uid });
-  }
-  for (const a of next) {
-    const old = prevByUid.get(a.uid);
-    if (!old) {
-      ops.push({ op: 'add', ability: a });
-      continue;
-    }
-    const patch: Partial<Ability> = {};
-    let changed = false;
-    for (const k of ABILITY_PATCH_KEYS) {
-      if (!sameField(old[k], a[k])) {
-        (patch as Record<string, unknown>)[k] = a[k];
-        changed = true;
-      }
-    }
-    if (changed) ops.push({ op: 'patch', uid: a.uid, patch });
-  }
-  // Order is compared only among uids present in BOTH states; adds and
-  // removes are already covered above.
-  const commonPrev = prev.filter((a) => nextByUid.has(a.uid)).map((a) => a.uid);
-  const commonNext = next.filter((a) => prevByUid.has(a.uid)).map((a) => a.uid);
-  if (commonPrev.join(' ') !== commonNext.join(' ')) {
-    ops.push({ op: 'reorder', uids: next.map((a) => a.uid) });
-  }
-  return ops;
+  return diffNachUid(prev, next, ABILITY_PATCH_KEYS, 'ability');
 }
 
-// Sichten auf denselben Bestand: die beiden Reiter.
 export function zauberOf(list: readonly Ability[]): Ability[] {
   return list.filter((a) => a.magisch);
 }

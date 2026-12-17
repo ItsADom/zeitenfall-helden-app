@@ -118,6 +118,9 @@ import {
   manageHouses,
   manageRoomsForHouse,
   applyAbilityOps,
+  applyVorteilOps,
+  loadVorteile,
+  vorteileAltReiterFuer,
   saveEquipmentPresets,
   saveItemCategories,
   saveItemCategoriesForOwner,
@@ -1892,6 +1895,17 @@ api.post('/characters/:id/abilities/ops', requireAuth, (req, res) => {
   res.json({ abilities: loadAbilities(sheetId) });
 });
 
+// Vorteile & Nachteile: incremental like the abilities (VorteilOp, see
+// diffVorteile in shared/src/vorteile.ts and applyVorteilOps).
+api.post('/characters/:id/vorteile/ops', requireAuth, (req, res) => {
+  const char = editableChar(req, res);
+  if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  applyVorteilOps(sheetId, req.body);
+  res.json({ vorteile: loadVorteile(sheetId) });
+});
+
 // Nur lesen, nur für die Spielleitung: die Gruppenübersicht bietet damit einen
 // Schnell-Nachschlag auf Zauber/Fähigkeiten eines Charakters, ohne dessen
 // ganzen Bogen zu öffnen. requireGm statt requireGmOrAdmin — eine Verwaltung
@@ -3241,6 +3255,7 @@ api.post('/admin/characters/:id/migrate-sections', requireAuth, requireGm, (req,
     return;
   }
   const result = migrateCharacterPeriphery(char.id);
+  vorteileAltReiterFuer(char.id);
   res.json(result);
 });
 

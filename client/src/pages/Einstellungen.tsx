@@ -5,7 +5,7 @@ import type { DynTab } from '@shared/dynamicSections';
 import { parseDiceShortcuts } from '@shared/dice';
 import type { ExternalAttrPoint } from '@shared/types';
 import { MAX_EXTERNAL_ATTR_POINTS, MAX_EXTERNAL_ATTR_POINT_NAME, VISIBILITY_LABELS, VISIBILITY_SECTIONS } from '@shared/types';
-import { canStepTab, defaultTabKeys, dynTabId, dynTabKey, isFixedTab, moveTabKey, orderTabKeys, stepTabKey } from '@shared/tabOrder';
+import { builtinTabLabel, canStepTab, defaultTabKeys, dynTabId, dynTabKey, isFixedTab, moveTabKey, orderTabKeys, stepTabKey } from '@shared/tabOrder';
 import { CHIMES, MAX_CHIME_SEKUNDEN, type TonWahl } from '@shared/chimes';
 import { apiDelete, apiGet, apiPost, apiPut } from '../api';
 import { useDicePanel } from '../components/dice/DicePanelProvider';
@@ -176,7 +176,7 @@ export default function EinstellungenPage() {
             const t = tabs.find((x) => x.id === tid);
             return { key, id: tid, name: t?.name ?? key, locked: !!t?.locked, isDyn: true, isNew: false, origName: t?.name ?? '' };
           }
-          return { key, id: null, name: key, locked: true, isDyn: false, isNew: false, origName: key };
+          return { key, id: null, name: builtinTabLabel(key), locked: true, isDyn: false, isNew: false, origName: builtinTabLabel(key) };
         });
         setSavedTheme(theme);
         setCharTheme(theme);

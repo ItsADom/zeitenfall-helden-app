@@ -63,8 +63,9 @@ character_companions(
 No fixed `kind` column. On creation the player picks a starting template
 (e.g. *Tier*, *Vertrauter*, *Gefolgsmann*) that only **pre-fills** the sheet:
 Kategorie suggestions for abilities (*Ausbildung*, *Fertigkeit*,
-*Kampffertigkeit*; Kategorie is free text since the abilities rework) and an
-*Unarten* table for animals and familiars. After creation it is ordinary data;
+*Kampffertigkeit*; Kategorie is free text since the abilities rework).
+Unarten are ordinary Nachteile on the built-in Vorteile & Nachteile tab (the
+template's separate *Unarten* table was folded in on 2026-12-17). After creation it is ordinary data;
 nothing in the app branches on the template (`COMPANION_TEMPLATES` in
 `shared/src/companions.ts`).
 
@@ -74,7 +75,7 @@ nothing in the app branches on the template (`COMPANION_TEMPLATES` in
 |---|---|
 | Name, Art/Zucht | Name; Art in bio/race like any character |
 | Ausbildung (e.g. „Kommunikation III") | Passive abilities in an ability list; the level is just part of the name. No catalogue, no level field |
-| Unarten | A dynamic-table section seeded by the animal template |
+| Unarten | Nachteile on the Vorteile & Nachteile tab |
 | Vor-/Nachteile | The existing `vorteile`/`nachteile` sections (they get structured bonuses for free once that TODO is built) |
 | Fertigkeiten / Kampffertigkeiten | Ability lists (`char_ability_lists` + `char_abilities`), same as spells/abilities |
 | Rüstung (Stück/RS/BE) | Worn items + natural armour, as on any sheet |

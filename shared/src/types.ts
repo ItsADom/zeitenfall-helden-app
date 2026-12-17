@@ -313,7 +313,7 @@ export interface CharacterInfo {
 
 // Sichtbarkeits-Sektionen des berechneten Kerns (Bio ist immer sichtbar).
 // Generische Sektionen tragen ihre Sichtbarkeit selbst (DynSection.visible).
-export const VISIBILITY_SECTIONS = ['attribute', 'basiswerte', 'ressourcen', 'talente', 'waffen', 'sprachen'] as const;
+export const VISIBILITY_SECTIONS = ['attribute', 'basiswerte', 'ressourcen', 'talente', 'waffen', 'sprachen', 'vorteile'] as const;
 export type VisibilitySection = (typeof VISIBILITY_SECTIONS)[number];
 
 export const VISIBILITY_LABELS: Record<VisibilitySection, string> = {
@@ -323,4 +323,5 @@ export const VISIBILITY_LABELS: Record<VisibilitySection, string> = {
   talente: 'Talente',
   waffen: 'Waffen',
   sprachen: 'Sprachen',
+  vorteile: 'Vorteile & Nachteile',
 };

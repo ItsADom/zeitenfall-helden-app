@@ -54,38 +54,14 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
      the free-text `Besonderes`/Notiz fields capture them today.
      The actual statuses can be hardcoded, no need for settings.
 - [sketch] **Ability bonus list (deferred from the ability-editing-dialog build)**:
-  abilities now have their own `AbilityEditDialog`
-  (`client/src/components/AbilityEditDialog.tsx`, opened from the
-  Zauber/Fähigkeiten tabs in `AbilityTable.tsx`), mirroring `AddItemDialog`'s create/edit-in-one-
-  component shape — but deliberately shipped WITHOUT an item-bonus-style
-  repeatable effect list. Explicitly deferred, not forgotten: **user
-  feedback when deferring — such a list would only ever make sense on
-  `passiv` entries; an active talent/spell never grants a standing bonus by
-  existing, its effect happens when it's actively used**, so the field (if
-  built) should probably only show/apply for `passiv === true`, not for
-  every ability. If this gets picked up, it's the same generalization the
-  "Player-set structured bonuses" entry below already plans for Vorteile/
-  Nachteile — do that generalization once, shared by both, rather than two
-  parallel bonus mechanisms.
-- [sketch] **Player-set structured bonuses for Vorteile/Nachteile/Titel/Professionsboni**
-  (user feedback): these currently live in plain free-text
-  dynamic-table sections under the locked "Vorteile & Nachteile" tab
-  (`professionBoni`/`vorteile`/`nachteile`/`titel` section IDs,
-  `characterData.ts:250`), and — unlike the 20+ perks — have **no fixed
-  catalog**: a player types whatever advantage/disadvantage/title they want,
-  so a lookup-table approach doesn't apply here. Instead, each row would get
-  an optional structured effect the *player* sets themselves (pick a target
-  from the same `attr | baseValue | resource | talent` union already planned
-  for item bonuses, then type the amount), and the app applies it
-  automatically from then on instead of the player doing the arithmetic by
-  hand. Item bonuses while worn
-  are built now, so this is unblocked: generalize its aggregator (`wornBoni`
-  etc. in `shared/src/items.ts`) to accept any bonus source, not just
-  `Item[]`, rather than growing a second parallel plumbing path. Still open: which of the four
-  sections actually get this (all four, or just vorteile/nachteile?), the UI
-  for attaching a structured effect to a free-text dynamic-table row (a
-  per-row dialog like the item one, or a new `DynColumn` type?), and whether a
-  row gets one effect or a repeatable list like items do.
+  abilities have their own `AbilityEditDialog` but no bonus list. User feedback
+  when deferring: such a list only makes sense on `passiv` entries (an active
+  spell's effect happens when it is used), so the field should probably only
+  show/apply for `passiv === true`. The plumbing exists now: bonuses from any
+  source go through `boniAusQuellen` / `BonusQuelle` (`shared/src/items.ts`),
+  and `bogenBoni` (`shared/src/vorteile.ts`) sums worn items and Vorteile &
+  Nachteile for client and server; passive abilities would be a third source
+  there, and the dialog can reuse `BonusRowsEditor` like `VorteilEditDialog` does.
 - [onHold] **20+ perk picker** — on hold until the GM has reviewed the content.
   - **Content:** fully rewritten in `docs/concepts/perk-content.md`: 8 attribute
     trees (10/5/3/1/1, incl. a first 34+ and 60 draft each), 5 bridges

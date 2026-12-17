@@ -9,7 +9,7 @@ import { MAX_COMPANIONS, companionTemplate } from 'shared';
 import type { CompanionOf, CompanionRollsBy, CompanionSummary } from 'shared';
 import { db, initCharacterRows } from './db.js';
 import { loescheAssetsFuer } from './assets/store.js';
-import { addUnartenSection, instantiateStandardSections, isForm, loeschePouchenFuer, loescheItemsFuer } from './characterData.js';
+import { instantiateStandardSections, isForm, loeschePouchenFuer, loescheItemsFuer } from './characterData.js';
 
 export const MAX_COMPANION_NAME = 60;
 
@@ -104,7 +104,6 @@ export function createCompanion(ownerId: number, rawName: unknown, templateKey: 
     // No pouches: a companion has no money.
     initCharacterRows(id, false);
     instantiateStandardSections(id);
-    if (template.unarten) addUnartenSection(id);
     const insList = db.prepare("INSERT INTO char_ability_lists (character_id, kind, pos, name) VALUES (?, 'kategorie', ?, ?)");
     template.kategorien.forEach((k, i) => insList.run(id, i, k));
     return id;

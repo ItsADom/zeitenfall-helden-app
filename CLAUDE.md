@@ -336,3 +336,7 @@ and a table basis that all assumed one width), so:
   re-validates the whole list (derivedFrom chains, one Markenzeichen) and
   updates rows in place so ability ids stay stable. `saveAbilities` (whole
   list) is only for a list created from scratch (import, form copy).
+  **Vorteile & Nachteile** (`shared/src/vorteile.ts`) use the same model:
+  `POST .../vorteile/ops` from `diffVorteile`, applied by `applyVorteilOps`;
+  both diffs run on the generic `diffNachUid` (`shared/src/listOps.ts`), which
+  any new uid-keyed list should reuse.

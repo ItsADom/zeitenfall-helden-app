@@ -43,13 +43,16 @@ import {
   WAFFEN_ARTEN,
   WAFFEN_STAT_FELDER,
   listSectionById,
+  NOTIZ_KEY,
   readSlots,
   normalizeColumns,
   normalizeTabOrder,
   normalizeWidths,
   talentProbeZahl,
   weaponProbes,
-  wornBoni,
+  bogenBoni,
+  isVorteilArt,
+  VORTEIL_PATCH_KEYS,
   attrsMitBoni,
   baseInputsMitBoni,
   resourceInputMitBoni,
@@ -87,6 +90,8 @@ import type {
   WaffenArt,
   WaffenStat,
   WaffenStatFeld,
+  Vorteil,
+  VorteilArt,
 } from 'shared';
 import { cleanNaturalArmor, domainOwnerId, sectionDomain } from 'shared';
 import type { NaturalArmor } from 'shared';
@@ -101,7 +106,7 @@ import {
   speicherePortraitOriginal,
 } from './assets/portraits.js';
 import { hatMarkenBild, ladeMarkenBild, loescheMarkenBild, speichereMarkenBild } from './assets/tokenImage.js';
-import { createDynSection, createTab, loadDynSections, loadDynTabs, saveDynRows, updateDynSection } from './dynSections.js';
+import { createDynSection, createTab, loadDynSections, loadDynTabs, ownSectionCount, saveDynRows, updateDynSection } from './dynSections.js';
 
 // --- Mehrere Bögen pro Charakter (docs/concepts/shapeshifting.md) ---
 //
@@ -309,7 +314,7 @@ export interface CharStats {
 export function loadStats(charId: number): CharStats {
   const meta = loadSingleRow('char_meta', charId) as { psycheBase?: number; psycheBonus?: number; traglastBonus?: number };
   // Gegenstände gehören zur Identität, nicht zum Bogen (siehe oben).
-  const boni = wornBoni(loadItems(identityOf(charId)));
+  const boni = bogenBoni(loadItems(identityOf(charId)), loadVorteile(charId));
   const attrs = attrsMitBoni(loadAttributesRaw(charId), boni);
   const baseInputs = baseInputsMitBoni(loadBaseValueInputsRaw(charId), boni);
   const rawResources = loadResourcesRaw(charId);
@@ -484,12 +489,13 @@ const STANDARD_TABS: { name: string; locked: boolean; sectionIds: string[] }[] =
   { name: 'Vorlieben', locked: false, sectionIds: ['vorlieben'] },
 ];
 
-// Dynamische Tabs, die ein NEUER Charakter erhält. Bewusst nur „Vorteile &
-// Nachteile" — die übrigen früheren Standard-Tabs (Zauber/Fähigkeiten,
-// Bibliothek, Artefakte, Besitz, Boni, Vorlieben) legt der Spieler bei Bedarf
-// selbst an. Der Rest der Startreiter ist im Client eingebaut (Heldenbrief,
-// Talente, Waffen, Zauber, Fähigkeiten, Inventar, Ausrüstung, Sprachen).
-const NEW_CHARACTER_TABS = STANDARD_TABS.filter((t) => t.name === VORTEILE_TAB);
+// Dynamic tabs a NEW character gets: none. „Vorteile & Nachteile" became a
+// built-in tab (char_vorteile, see vorteileAltReiterNachziehen); the other
+// former standard tabs (Zauber/Fähigkeiten, Bibliothek, Artefakte, Besitz,
+// Boni, Vorlieben) the player creates when needed. All starting tabs are built
+// into the client (Heldenbrief, Talente, Waffen, Zauber, Fähigkeiten,
+// Inventar, Ausrüstung, Sprachen, Vorteile).
+const NEW_CHARACTER_TABS: typeof STANDARD_TABS = [];
 
 const ZAUBER_TAB = 'Zauber/Fähigkeiten';
 
@@ -585,20 +591,6 @@ export function instantiateStandardSections(charId: number): void {
     seedItemCategories(charId);
   });
   tx();
-}
-
-// The animal/familiar companion template's extra table: „Unarten" (bad habits)
-// at the end of the Vorteile & Nachteile tab. Only called right after
-// instantiateStandardSections on a fresh companion, so the tab exists.
-export function addUnartenSection(charId: number): void {
-  const tab = db.prepare('SELECT id FROM char_tabs WHERE character_id = ? AND name = ?').get(charId, VORTEILE_TAB) as
-    | { id: number }
-    | undefined;
-  if (!tab) return;
-  createDynSection(charId, tab.id, 'Unarten', 'table', [
-    { key: 'name', label: 'Unart', type: 'text' },
-    { key: 'beschreibung', label: 'Beschreibung', type: 'text', width: 360 },
-  ]);
 }
 
 // Leere Standard-Tabs für einen weiteren Bogen (character_forms). Anders als
@@ -1094,6 +1086,7 @@ export function loadFullCharacter(charId: number, requesterIsGm: boolean) {
     itemCategories: loadItemCategories(identityId),
     abilities: loadAbilities(charId),
     abilityLists: loadAbilityLists(charId),
+    vorteile: loadVorteile(charId),
     pouches: loadPouches(identityId),
     equipmentPresets: loadEquipmentPresets(identityId),
   };
@@ -2651,6 +2644,166 @@ export function applyAbilityOps(sheetId: number, raw: unknown): void {
   tx();
 }
 
+// --- Vorteile & Nachteile (built-in tab, shared/src/vorteile.ts) ---
+//
+// One list per sheet (domain 'vorteile', so a form can share it with the base
+// form). Saved incrementally through applyVorteilOps; saveVorteile replaces the
+// whole list and is only for a list created from scratch (import, form copy).
+
+const MAX_VORTEILE = 1000;
+const MAX_VORTEIL_TEXT = 8000;
+const MAX_VORTEIL_OPS = 2000;
+
+// A bonus row as it may be stored on an entry: known kind, whitelisted feld,
+// finite value, never hidden. Anything else is dropped (same rules as items).
+function normalizeVorteilBoni(raw: unknown): ItemBonus[] {
+  const out: ItemBonus[] = [];
+  for (const b of Array.isArray(raw) ? raw.slice(0, MAX_BONUSSE_PRO_ITEM) : []) {
+    const bo = (b ?? {}) as Record<string, unknown>;
+    const kindRaw = String(bo.kind ?? '');
+    if (!(ITEM_BONUS_KINDS as string[]).includes(kindRaw)) continue;
+    const kind = kindRaw as ItemBonusKind;
+    const { code, feld } = normalizedBonusFields(kind, bo);
+    const wert = Number(bo.wert);
+    if (!Number.isFinite(wert)) continue;
+    out.push({ uid: String(bo.uid ?? '').slice(0, 64) || makeUid(), kind, code, feld, wert, verborgen: false });
+  }
+  return out;
+}
+
+function parseVorteilBoni(raw: string): ItemBonus[] {
+  try {
+    return normalizeVorteilBoni(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+interface VorteilRow {
+  uid: string;
+  art: VorteilArt;
+  name: string;
+  wert: string;
+  beschreibung: string;
+  notiz: string;
+  boni: ItemBonus[];
+}
+
+function normalizeVorteil(raw: unknown): VorteilRow {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const text = (v: unknown) => String(v ?? '').slice(0, MAX_VORTEIL_TEXT);
+  return {
+    uid: String(o.uid ?? '').slice(0, 64) || makeUid(),
+    art: isVorteilArt(o.art) ? o.art : 'vorteil',
+    name: text(o.name),
+    wert: text(o.wert),
+    beschreibung: text(o.beschreibung),
+    notiz: text(o.notiz),
+    boni: normalizeVorteilBoni(o.boni),
+  };
+}
+
+export function loadVorteile(sheetId: number): Vorteil[] {
+  const rows = db
+    .prepare('SELECT id, uid, art, name, wert, beschreibung, notiz, boni FROM char_vorteile WHERE character_id = ? ORDER BY pos, id')
+    .all(dataOwner(sheetId, 'vorteile')) as {
+    id: number;
+    uid: string;
+    art: string;
+    name: string;
+    wert: string;
+    beschreibung: string;
+    notiz: string;
+    boni: string;
+  }[];
+  return rows.map((r) => ({
+    id: r.id,
+    uid: r.uid || makeUid(),
+    art: isVorteilArt(r.art) ? r.art : 'vorteil',
+    name: r.name,
+    wert: r.wert,
+    beschreibung: r.beschreibung,
+    notiz: r.notiz,
+    boni: parseVorteilBoni(r.boni),
+  }));
+}
+
+const VORTEIL_INSERT_SQL =
+  'INSERT INTO char_vorteile (character_id, pos, uid, art, name, wert, beschreibung, notiz, boni) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+const VORTEIL_UPDATE_SQL = 'UPDATE char_vorteile SET pos=?, art=?, name=?, wert=?, beschreibung=?, notiz=?, boni=? WHERE id=?';
+const vorteilFields = (r: VorteilRow) => [r.art, r.name, r.wert, r.beschreibung, r.notiz, JSON.stringify(r.boni)] as const;
+
+// Whole-list replace: only for a list created from scratch (import, form copy).
+export function saveVorteile(sheetId: number, raw: unknown): void {
+  const charId = dataOwner(sheetId, 'vorteile');
+  const rows = (Array.isArray(raw) ? raw.slice(0, MAX_VORTEILE) : []).map(normalizeVorteil);
+  const tx = db.transaction(() => {
+    db.prepare('DELETE FROM char_vorteile WHERE character_id = ?').run(charId);
+    const ins = db.prepare(VORTEIL_INSERT_SQL);
+    rows.forEach((r, i) => ins.run(charId, i, r.uid, ...vorteilFields(r)));
+  });
+  tx();
+}
+
+// Applies a batch of VorteilOps to the CURRENT stored list: rows are updated
+// in place (ids stay stable), new ones inserted, removed ones deleted. An entry
+// no op names keeps its stored values.
+export function applyVorteilOps(sheetId: number, raw: unknown): void {
+  const ops = (Array.isArray(raw) ? raw.slice(0, MAX_VORTEIL_OPS) : []) as Record<string, unknown>[];
+  if (ops.length === 0) return;
+  const charId = dataOwner(sheetId, 'vorteile');
+
+  const tx = db.transaction(() => {
+    const stored = loadVorteile(sheetId);
+    const idByUid = new Map(stored.map((v) => [v.uid, v.id]));
+    let list: Record<string, unknown>[] = stored.map((v) => ({ ...v }));
+
+    for (const o of ops) {
+      const kind = String(o?.op ?? '');
+      if (kind === 'add') {
+        const v = (o.vorteil ?? {}) as Record<string, unknown>;
+        const uid = String(v.uid ?? '').slice(0, 64) || makeUid();
+        const existing = list.find((x) => x.uid === uid);
+        if (existing) {
+          // A repeated add (network retry): treat as a patch, no second row.
+          for (const k of VORTEIL_PATCH_KEYS) if (k in v) existing[k] = v[k];
+        } else if (list.length < MAX_VORTEILE) {
+          list.push({ ...v, uid });
+        }
+      } else if (kind === 'patch') {
+        const existing = list.find((x) => x.uid === String(o.uid ?? ''));
+        if (!existing) continue; // deleted meanwhile by someone else
+        const patch = (o.patch ?? {}) as Record<string, unknown>;
+        for (const k of VORTEIL_PATCH_KEYS) if (k in patch) existing[k] = patch[k];
+      } else if (kind === 'remove') {
+        const uid = String(o.uid ?? '');
+        list = list.filter((x) => x.uid !== uid);
+      } else if (kind === 'reorder') {
+        const uids = Array.isArray(o.uids) ? (o.uids as unknown[]).map(String) : [];
+        const byUid = new Map(list.map((x) => [String(x.uid), x]));
+        const named = uids.map((u) => byUid.get(u)).filter((x): x is Record<string, unknown> => !!x);
+        const namedSet = new Set(named);
+        // Entries the client did not name (added by someone else meanwhile)
+        // keep their relative order after the named ones.
+        list = [...new Set([...named, ...list.filter((x) => !namedSet.has(x))])];
+      }
+    }
+
+    const rows = list.map(normalizeVorteil);
+    const keep = new Set(rows.map((r) => r.uid));
+    const del = db.prepare('DELETE FROM char_vorteile WHERE id = ?');
+    for (const [uid, id] of idByUid) if (!keep.has(uid)) del.run(id);
+    const ins = db.prepare(VORTEIL_INSERT_SQL);
+    const upd = db.prepare(VORTEIL_UPDATE_SQL);
+    rows.forEach((r, i) => {
+      const id = idByUid.get(r.uid);
+      if (id !== undefined) upd.run(i, ...vorteilFields(r), id);
+      else ins.run(charId, i, r.uid, ...vorteilFields(r));
+    });
+  });
+  tx();
+}
+
 export interface AbilityLists {
   element: string[];
   kategorie: string[];
@@ -2987,6 +3140,195 @@ export function zauberAltReiterNachziehen(): void {
     });
     tx();
   }
+}
+
+// --- Vorteile & Nachteile: from the old dynamic tab to the built-in one ---
+//
+// The old locked tab „Vorteile & Nachteile" held free tables; its four topic
+// sections (plus a companion's „Unarten", which become Nachteile) move into
+// char_vorteile. Columns map by key or label; every other column and the row
+// note go into the entry's notiz as „Label: value" (no data loss). Moved
+// sections are deleted in the same transaction. Whatever is left (20+ Perks,
+// renamed or self-made sections) stays in the tab, renamed VORTEILE_ALT_TAB and
+// unlocked; a tab left without a single row is removed.
+
+const VORTEILE_ALT_TAB = 'Vorteile (alt)';
+
+const VORTEIL_SECTION_ART = new Map<string, VorteilArt>([
+  [abNorm('Professionsboni'), 'profession'],
+  [abNorm('Vorteile'), 'vorteil'],
+  [abNorm('Nachteile'), 'nachteil'],
+  [abNorm('Titel / Orden'), 'titel'],
+  [abNorm('Titel/Orden'), 'titel'],
+  [abNorm('Unarten'), 'nachteil'],
+]);
+const VORTEIL_NAME_KEYS = new Set(['name', 'bezeichnung']);
+const VORTEIL_NAME_LABELS = new Set(['name', 'profession', 'vorteil', 'nachteil', 'titel/orden', 'titel', 'unart'].map(abNorm));
+const VORTEIL_TEXT_KEYS = new Set(['beschreibung', 'effekt']);
+const VORTEIL_TEXT_LABELS = new Set(['beschreibung', 'effekt', 'wirkung'].map(abNorm));
+
+// One old row as a new entry, or null for an empty row.
+function vorteilAusAlterZeile(art: VorteilArt, cols: DynColumn[], row: Record<string, unknown>): VorteilRow | null {
+  const cell = (v: unknown): string => (v === undefined || v === null || v === false ? '' : String(v).trim());
+  let name = '';
+  let wert = '';
+  const texte: string[] = [];
+  const extras: string[] = [];
+  const seen = new Set<string>(['id', NOTIZ_KEY]);
+  for (const c of cols) {
+    if (c.key === NOTIZ_KEY) continue; // the row note, appended below
+    seen.add(c.key);
+    const val = cell(row[c.key]);
+    if (!val) continue;
+    const lbl = abNorm(c.label);
+    if (!name && (VORTEIL_NAME_KEYS.has(c.key) || VORTEIL_NAME_LABELS.has(lbl))) name = val;
+    else if (!wert && (c.key === 'wert' || lbl === 'wert')) wert = val;
+    else if (VORTEIL_TEXT_KEYS.has(c.key) || VORTEIL_TEXT_LABELS.has(lbl)) texte.push(val);
+    else extras.push(`${c.label || c.key}: ${val}`);
+  }
+  // Keys no column names any more (a deleted column) still carry text.
+  for (const [k, v] of Object.entries(row)) {
+    if (seen.has(k)) continue;
+    const val = cell(v);
+    if (val && val !== '0') extras.push(`(${k}): ${val}`);
+  }
+  const alteNotiz = cell(row[NOTIZ_KEY]);
+  const notiz = [...extras, alteNotiz].filter(Boolean).join('\n');
+  const beschreibung = texte.join('\n');
+  if (!name && !wert && !beschreibung && !notiz) return null;
+  return normalizeVorteil({ art, name, wert, beschreibung, notiz, boni: [] });
+}
+
+// Puts „Vorteile" into a stored tab order where the old tab's key stands
+// (before it, if the old tab stays). No stored order: nothing to do.
+function vorteileInReiterfolge(charId: number, oldTabId: number, oldTabStays: boolean): void {
+  const ord = db.prepare('SELECT keys FROM character_tab_order WHERE character_id = ?').get(charId) as { keys: string } | undefined;
+  if (!ord) return;
+  let keys: string[] = [];
+  try {
+    keys = JSON.parse(ord.keys) as string[];
+  } catch {
+    return;
+  }
+  if (keys.includes('Vorteile')) return;
+  const oldKey = dynTabKey(oldTabId);
+  const i = keys.indexOf(oldKey);
+  if (i < 0) return; // the client puts a missing key at the end
+  keys.splice(i, oldTabStays ? 0 : 1, 'Vorteile');
+  db.prepare('UPDATE character_tab_order SET keys = ? WHERE character_id = ?').run(JSON.stringify(keys), charId);
+}
+
+export interface VorteileUmzug {
+  eintraege: number;
+  reiterBleibt: boolean;
+}
+
+// Moves one old tab's topic sections into the list of the sheet that owns the
+// tab. Runs inside the caller's transaction. For a tab a form follows (linked),
+// only that form's own, dormant sections are read; the shared rows belong to
+// the base form's tab, which is moved on its own.
+function vorteileReiterUmziehen(tabId: number): VorteileUmzug {
+  const tab = db.prepare('SELECT character_id AS charId, linked, source_tab_id AS source FROM char_tabs WHERE id = ?').get(tabId) as
+    | { charId: number; linked: number; source: number | null }
+    | undefined;
+  if (!tab) return { eintraege: 0, reiterBleibt: false };
+  const sections = db.prepare('SELECT id, name, columns, visible FROM char_sections WHERE tab_id = ? ORDER BY pos, id').all(tabId) as {
+    id: number;
+    name: string;
+    columns: string;
+    visible: number;
+  }[];
+  const rowsOf = db.prepare('SELECT data FROM char_section_rows WHERE section_id = ? ORDER BY pos, id');
+  const neu: VorteilRow[] = [];
+  let sichtbar = false;
+  for (const sec of sections) {
+    const art = VORTEIL_SECTION_ART.get(abNorm(sec.name));
+    if (!art) continue;
+    let cols: DynColumn[] = [];
+    try {
+      cols = normalizeColumns(JSON.parse(sec.columns || '[]'));
+    } catch {
+      cols = [];
+    }
+    for (const r of rowsOf.all(sec.id) as { data: string }[]) {
+      let data: Record<string, unknown> = {};
+      try {
+        data = JSON.parse(r.data) as Record<string, unknown>;
+      } catch {
+        data = {};
+      }
+      const v = vorteilAusAlterZeile(art, cols, data);
+      if (v) neu.push(v);
+    }
+    if (sec.visible) sichtbar = true;
+    db.prepare('DELETE FROM char_sections WHERE id = ?').run(sec.id);
+  }
+
+  // Appended to the sheet's OWN rows (for a linked form that is its dormant
+  // copy), after whatever is there already.
+  if (neu.length) {
+    const start = (db.prepare('SELECT COALESCE(MAX(pos), -1) + 1 AS p FROM char_vorteile WHERE character_id = ?').get(tab.charId) as { p: number }).p;
+    const ins = db.prepare(VORTEIL_INSERT_SQL);
+    neu.forEach((r, i) => ins.run(tab.charId, start + i, r.uid, ...vorteilFields(r)));
+  }
+  if (sichtbar) {
+    db.prepare(
+      "INSERT INTO character_visibility (character_id, section, visible) VALUES (?, 'vorteile', 1) ON CONFLICT (character_id, section) DO UPDATE SET visible = 1",
+    ).run(tab.charId);
+  }
+  // A followed tab whose base tab was just removed has lost its source (ON
+  // DELETE SET NULL) but still marks a form that shared this part.
+  const follows = !!tab.linked;
+  if (follows) {
+    db.prepare("INSERT INTO sheet_domain_mode (character_id, domain, mode) VALUES (?, 'vorteile', 'linked') ON CONFLICT (character_id, domain) DO NOTHING").run(
+      tab.charId,
+    );
+  }
+
+  // What stays: rows of the remaining sections; for a followed tab also the
+  // base form's tab, as long as that one still exists.
+  const restRows = (
+    db
+      .prepare('SELECT COUNT(*) AS n FROM char_sections s JOIN char_section_rows r ON r.section_id = s.id WHERE s.tab_id = ?')
+      .get(follows ? (tab.source ?? -1) : tabId) as { n: number }
+  ).n;
+  const ownLeft = ownSectionCount(tabId) > 0;
+  const bleibt = restRows > 0 || (follows && ownLeft);
+  vorteileInReiterfolge(tab.charId, tabId, bleibt);
+  if (bleibt) db.prepare('UPDATE char_tabs SET name = ?, locked = 0 WHERE id = ?').run(VORTEILE_ALT_TAB, tabId);
+  else removeTab(tab.charId, tabId);
+  return { eintraege: neu.length, reiterBleibt: bleibt };
+}
+
+// Old tabs of one sheet (after an import of an older export file, or the
+// manual periphery migration). Own tabs first, so a followed tab sees whether
+// its base tab is still there.
+export function vorteileAltReiterFuer(sheetId: number): number {
+  const tabs = db
+    .prepare('SELECT id FROM char_tabs WHERE character_id = ? AND name = ? AND locked = 1 ORDER BY linked, id')
+    .all(sheetId, VORTEILE_TAB) as { id: number }[];
+  let n = 0;
+  const tx = db.transaction(() => {
+    for (const t of tabs) n += vorteileReiterUmziehen(t.id).eintraege;
+  });
+  tx();
+  return n;
+}
+
+// Boot pass over every sheet (characters, forms, companions). Only LOCKED tabs
+// of that name: the old tab was a Pflicht-Tab, so a tab a player names that
+// way later is left alone. Own tabs before followed ones (see above).
+export function vorteileAltReiterNachziehen(): void {
+  const tabs = db
+    .prepare('SELECT id, character_id AS charId FROM char_tabs WHERE name = ? AND locked = 1 ORDER BY linked, id')
+    .all(VORTEILE_TAB) as { id: number; charId: number }[];
+  let eintraege = 0;
+  for (const t of tabs) {
+    const tx = db.transaction(() => vorteileReiterUmziehen(t.id));
+    const r = tx();
+    eintraege += r.eintraege;
+  }
+  if (tabs.length) console.log(`Vorteile & Nachteile: ${tabs.length} alte Reiter umgezogen, ${eintraege} Einträge übernommen`);
 }
 
 // --- Porträt ---
@@ -3367,6 +3709,7 @@ export function writeSheetData(
       manageAbilityList(charId, 'element', { order: data.abilityLists.element ?? [] });
       manageAbilityList(charId, 'kategorie', { order: data.abilityLists.kategorie ?? [] });
     }
+    if (data.vorteile) saveVorteile(charId, data.vorteile);
     if (includeIdentity && data.pouches) savePouches(charId, data.pouches);
 
     // Beim Import bekommen die Reiter neue IDs. Die Zuordnung alt→neu wird
@@ -3382,6 +3725,10 @@ export function writeSheetData(
         if (section.visible) updateDynSection(secId, { visible: true });
       }
     }
+
+    // An export from before the built-in Vorteile tab brings the old dynamic
+    // one: move it right away, like the boot pass does for existing sheets.
+    if (!data.vorteile) vorteileAltReiterFuer(charId);
 
     if (data.visibility) saveVisibility(charId, data.visibility as Record<string, unknown>);
 
@@ -3505,6 +3852,8 @@ export function buildSummary(identityId: number) {
       .filter((l) => l.taw !== 0 || l.muttersprache)
       .map((l) => ({ ...byId.get(l.languageId), taw: l.taw, muttersprache: l.muttersprache }));
   }
+
+  if (visibility.vorteile) sections.vorteile = loadVorteile(charId);
 
   // Sichtbar geschaltete generische Sektionen (Probe-Spalten rechnet der Client)
   const dynSections = loadDynSections(charId).filter((s) => s.visible);

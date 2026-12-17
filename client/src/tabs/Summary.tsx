@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { RESOURCE_COLUMN_LABELS as RC, VISIBILITY_LABELS } from '@shared/types';
 import type { Attributes } from '@shared/types';
+import type { Vorteil } from '@shared/vorteile';
+import { VORTEIL_ART_LABELS, VORTEIL_ARTEN } from '@shared/vorteile';
 import { computeProbeCell, DYN_NOTIZ_KEY } from '@shared/dynamicSections';
 import { PortraitView } from '../components/PortraitView';
 import type { DynColumn, DynRow, DynSection } from '@shared/dynamicSections';
@@ -255,6 +257,38 @@ export default function SummaryView({ info, summary }: { info: Info; summary: Su
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {Array.isArray(s.vorteile) && (s.vorteile as Vorteil[]).length > 0 && (
+        <div className="panel">
+          <h3>{VISIBILITY_LABELS.vorteile}</h3>
+          {VORTEIL_ARTEN.map((art) => {
+            const rows = (s.vorteile as Vorteil[]).filter((v) => v.art === art);
+            if (rows.length === 0) return null;
+            return (
+              <div className="table-wrap" key={art}>
+                <table className="sheet">
+                  <thead>
+                    <tr>
+                      <th>{VORTEIL_ART_LABELS[art]}</th>
+                      <th>Wert</th>
+                      <th>Beschreibung</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((v) => (
+                      <tr key={v.uid}>
+                        <td>{v.name}</td>
+                        <td>{v.wert}</td>
+                        <td>{v.beschreibung}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })}
         </div>
       )}
 

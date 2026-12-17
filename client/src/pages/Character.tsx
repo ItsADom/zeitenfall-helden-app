@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { DynTab } from '@shared/dynamicSections';
-import { defaultTabKeys, dynTabId, orderTabKeys } from '@shared/tabOrder';
+import { BUILTIN_TAB_LABELS, defaultTabKeys, dynTabId, orderTabKeys } from '@shared/tabOrder';
 import { wikiSlug } from '@shared/wikiSlug';
 import { apiGet, apiPut } from '../api';
 import { useAuth } from '../App';
@@ -24,6 +24,7 @@ import TalenteTab from '../tabs/Talente';
 import WaffenNeuTab from '../tabs/WaffenNeu';
 import ZauberTab from '../tabs/Zauber';
 import FaehigkeitenTab from '../tabs/Faehigkeiten';
+import VorteileTab from '../tabs/Vorteile';
 import SprachenTab from '../tabs/Sprachen';
 import SummaryView from '../tabs/Summary';
 
@@ -40,11 +41,6 @@ import SummaryView from '../tabs/Summary';
 export { useChar };
 export type { Catalogs, FullData, LanguageCatalogRow, LanguageScriptLink, RaceCatalogRow, TalentCatalogRow };
 
-// Eingebaute Reiter, deren Anzeigetext vom Schlüssel abweicht (siehe
-// MOVABLE_BUILTIN_TAB_KEYS in tabOrder.ts).
-const BUILTIN_TAB_LABELS: Record<string, string> = {
-  WaffenNeu: 'Waffen',
-};
 
 export default function CharacterPage() {
   const { id } = useParams();
@@ -296,6 +292,7 @@ export default function CharacterPage() {
     : key === 'Fähigkeiten' ? <FaehigkeitenTab />
     : key === 'Inventar' ? <InventarTab />
     : key === 'Ausrüstung' ? <AusruestungTab />
+    : key === 'Vorteile' ? <VorteileTab />
     : null;
 
   // Reiter verwalten (umbenennen, umsortieren, hinzufügen, löschen, Sichtbarkeit)

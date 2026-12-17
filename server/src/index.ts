@@ -23,7 +23,7 @@ import { namensraeumeNachziehen } from './wiki/seiten.js';
 import { indexNachziehen } from './wiki/suche.js';
 import { seedSystemSeiten } from './wiki/seedSystemSeiten.js';
 import './seed.js';
-import { haeuserNachziehen, zauberAltReiterNachziehen } from './characterData.js';
+import { haeuserNachziehen, vorteileAltReiterNachziehen, zauberAltReiterNachziehen } from './characterData.js';
 
 // Namensräume nachziehen, BEVOR der Index gebaut wird: eine Spalte, die einer
 // bestehenden Datenbank hinzugefügt wird, steht auf ihrem Vorgabewert und nicht
@@ -43,6 +43,16 @@ try {
   zauberAltReiterNachziehen();
 } catch (e) {
   console.error('zauberAltReiterNachziehen failed', e);
+}
+
+// The old dynamic „Vorteile & Nachteile" tab: its topic tables move into the
+// built-in tab's list; leftovers stay as „Vorteile (alt)" (see
+// vorteileAltReiterNachziehen). Each tab in its own transaction; guarded like
+// the pass above.
+try {
+  vorteileAltReiterNachziehen();
+} catch (e) {
+  console.error('vorteileAltReiterNachziehen failed', e);
 }
 
 // Suchindex nachziehen, falls er hinter den Seiten hängt — nach einer

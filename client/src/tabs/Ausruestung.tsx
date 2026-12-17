@@ -24,43 +24,13 @@ import type { SpecialEnergyCatalogRow, TalentCatalogRow } from '../components/ch
 import { apiPost } from '../api';
 import { useAuth } from '../App';
 import { BonusWert } from '../components/BonusWert';
+import { bonusLabel } from '../components/bonusLabel';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
 import { useReadOnly } from '../components/displayMode';
 import { AddItemDialog, useMoveTargets } from '../components/itemDialogs';
 import type { MoveTarget } from '../components/itemDialogs';
 import { NumInput, TextInput } from '../components/inputs';
 import { useChar } from '../pages/Character';
-
-// Kurzbeschreibung eines Bonus fürs Chip-Tooltip (siehe .chip-bonus) — dieselbe
-// Zielraum-Aufschlüsselung wie im Bonus-Editor des Dialogs (itemDialogs.tsx),
-// nur als lesbarer Text statt als <select>.
-function bonusLabel(b: ItemBonus, talents: TalentCatalogRow[], specialEnergies: SpecialEnergyCatalogRow[]): string {
-  const sign = b.wert > 0 ? '+' : '';
-  switch (b.kind) {
-    case 'attr':
-      return `${ATTR_LABELS[b.code as AttrCode] ?? b.code} ${sign}${b.wert}`;
-    case 'baseValue':
-      return `${BASE_VALUE_LABELS[b.code as BaseValueKey]?.label ?? b.code} ${sign}${b.wert}`;
-    case 'resource':
-      return `${RESOURCE_LABELS[b.code as ResourceKey]?.label ?? b.code} ${sign}${b.wert}`;
-    case 'talent': {
-      const t = talents.find((x) => x.id === Number(b.code));
-      return `${t?.name ?? '?'}${b.feld ? ` (${b.feld.toUpperCase()})` : ''} ${sign}${b.wert}`;
-    }
-    case 'spezial': {
-      const e = specialEnergies.find((x) => x.id === Number(b.code));
-      return `${e?.name ?? '?'} ${sign}${b.wert}`;
-    }
-    case 'psyche':
-      return `Psyche ${sign}${b.wert}`;
-    case 'traglast':
-      return `Traglast ${sign}${b.wert} kg`;
-    case 'element': {
-      const ziel = b.feld === 'probe' ? 'Probe' : b.feld ? `Kosten: ${RESOURCE_LABELS[b.feld as ResourceKey]?.label ?? b.feld}` : '?';
-      return `${b.code || '?'} (${ziel}) ${sign}${b.wert}`;
-    }
-  }
-}
 
 // Ausrüstung (Cluster 5b): verfolgt, WAS der Charakter trägt — nicht das Inventar
 // gespiegelt. Körperzonen zeigen getragene Ausrüstung; Schnellzugriff-Behälter
@@ -295,7 +265,7 @@ export default function AusruestungTab() {
     </ItemChip>
   );
 
-  const load = lastInfo(items, data.attributes, data.meta.traglastBonus);
+  const load = lastInfo(items, data.attributes, data.meta.traglastBonus, stats);
   const pct = load.max > 0 ? Math.min(100, (load.getragen / load.max) * 100) : 0;
   // Natürlicher Rüstungsschutz je Zone (pro Bogen). Der Wert einer Zone und der Hand-Bonus aufs
   // Raufen nehmen jeweils den höchsten Wert aus getragenem Stück und natürlichem Schutz.
