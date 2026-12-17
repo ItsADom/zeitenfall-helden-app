@@ -1,20 +1,27 @@
 // Detail panel for the selected place: what this viewer knows about it, the
 // GM's reveal controls, and the group's notebook. With the GM's lens on
-// ("Gruppe im Blick"), what that group knows comes first and the rest is
-// dimmed below a divider; everything stays editable.
-import { Fragment, useState } from 'react';
+// ("Gruppe im Blick") the panel shows that group's world (phase 4, 2b):
+// entries in three bins (known, true but unknown, other timelines folded
+// away), and a GM place's type, position and name are edited in that
+// group's timeline only. Without the lens it shows the canon and lists each
+// group's deviations.
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { EINTRAG_KATEGORIEN, eintragBekannt, ORT_TYPEN, ortBekannt, ortNameFuer } from 'shared';
-import type { EintragKategorie, KartenEintrag, KartenOrt, OrtTyp } from 'shared';
+import { EINTRAG_KATEGORIEN, eintragFach, ORT_TYPEN, ortBekannt, ortInZeitlinieFuer, ortNameFuer } from 'shared';
+import type { EintragFach, EintragKategorie, KartenEintrag, KartenOrt, OrtTyp } from 'shared';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
+import { Dialog } from '../components/Dialog';
 import type { Ansicht, KarteInfo, KartenGruppe } from './api';
 import {
   aendereEintrag,
   aendereOrt,
+  aendereOrtInZeitlinie,
   deckeOrtAuf,
   legeEintragAn,
   loescheEintrag,
   loescheOrt,
+  ortZumKanon,
+  setzeEintraegeUngueltig,
   setzeEintragGruppen,
   uebernimmEintrag,
   verbergeOrt,
@@ -74,14 +81,44 @@ export function Detail(p: Props) {
   const gruppenName = (id: number | null) => gruppen.find((g) => g.id === id)?.name ?? 'Gruppe';
   // Lens: does the group in view know this place, and which entries on it?
   const blickKenntOrt = blick !== null && p.karteBekannt && ortBekannt(ort, blick);
-  const kenntEintrag = (e: KartenEintrag) => blick === null || (blickKenntOrt && eintragBekannt(e, blick));
   const blickName = blickKenntOrt ? ortNameFuer(ort, blick) : null;
+  // Which bin an entry goes into under the lens; without a lens all are "known".
+  const fachVon = (e: KartenEintrag): EintragFach => {
+    if (blick === null) return 'bekannt';
+    const f = eintragFach(e, ort, blick);
+    return f === 'bekannt' && !p.karteBekannt ? 'unbekannt' : f;
+  };
+  // Timelines: a GM place under the lens is edited in that group's world.
+  const zeitlinie = gmGesamt && blick !== null && ort.gruppeId === null ? blick : null;
+  const inZeitlinie = zeitlinie !== null ? ortInZeitlinieFuer(ort, zeitlinie) : null;
+  const abweichung = zeitlinie !== null ? ort.gm?.abweichungen.find((a) => a.gruppeId === zeitlinie) : undefined;
+  const typJetzt = inZeitlinie?.typ ?? ort.typ;
+  const istGmEintrag = (e: KartenEintrag) => !!e.gm && e.gm.gruppeId === null;
+  const ungueltigeZahl = zeitlinie !== null ? ort.eintraege.filter((e) => e.gm?.ungueltigFuer.includes(zeitlinie)).length : 0;
+  // The cleanup checklist: canon GM entries still true for the group.
+  const [aufraeumen, setAufraeumen] = useState(false);
+  const [abgehakt, setAbgehakt] = useState<ReadonlySet<number>>(new Set());
+  const pruefbar =
+    zeitlinie !== null ? ort.eintraege.filter((e) => istGmEintrag(e) && !e.gm!.ungueltigFuer.includes(zeitlinie)) : [];
+  const [andereOffen, setAndereOffen] = useState(false);
 
-  const ausfuehren = async (aufruf: () => Promise<KartenOrt | null>) => {
+  const ausfuehren = async (aufruf: () => Promise<KartenOrt | null>): Promise<boolean> => {
     try {
       p.onAktualisiert(await aufruf());
+      return true;
     } catch (e) {
       p.onFehler(e instanceof Error ? e.message : 'Das hat nicht geklappt.');
+      return false;
+    }
+  };
+  /** A type change in the group's world; then: which facts does it break? */
+  const typInZeitlinie = async (typ: OrtTyp, name?: string) => {
+    if (zeitlinie === null) return;
+    const vorher = typJetzt;
+    const ok = await ausfuehren(() => aendereOrtInZeitlinie(ort.id, zeitlinie, name === undefined ? { typ } : { typ, name }));
+    if (ok && typ !== vorher && pruefbar.length) {
+      setAbgehakt(new Set());
+      setAufraeumen(true);
     }
   };
 
@@ -93,10 +130,12 @@ export function Detail(p: Props) {
   const gefiltert = (p.dKategorien.size ? alleEintraege.filter((e) => p.dKategorien.has(e.kategorie)) : alleEintraege).filter(
     (e) => passtZu(e, eq),
   );
-  // Known to the group in view first, the rest after the divider.
-  const bekannte = gefiltert.filter(kenntEintrag);
-  const unbekannte = gefiltert.filter((e) => !kenntEintrag(e));
-  const gezeigt = [...bekannte, ...unbekannte];
+  // Under the lens: what the group knows, then what is true but unknown to
+  // it, then (folded) what belongs to other timelines.
+  const bekannte = gefiltert.filter((e) => fachVon(e) === 'bekannt');
+  const unbekannte = gefiltert.filter((e) => fachVon(e) === 'unbekannt');
+  const andere = gefiltert.filter((e) => fachVon(e) === 'andere');
+  const gezeigt = [...bekannte, ...unbekannte, ...(andereOffen ? andere : [])];
   const alleOffen = gezeigt.length > 0 && gezeigt.every((e) => offen.has(e.id));
   const umschalten = (id: number) =>
     setOffen((alt) => {
@@ -215,6 +254,40 @@ export function Detail(p: Props) {
     );
   };
 
+  // Canon view: how each group's world differs here, with the way back.
+  const abweichungsListe = () => {
+    if (!gmGesamt || blick !== null || !ort.gm || ort.gruppeId !== null) return null;
+    const zeilen = gruppen
+      .map((g) => {
+        const a = ort.gm!.abweichungen.find((x) => x.gruppeId === g.id);
+        const n = ort.eintraege.filter((e) => e.gm?.ungueltigFuer.includes(g.id)).length;
+        const teile = [
+          ...(a?.typ ? [typName(a.typ)] : []),
+          ...(a && a.x !== null ? ['verschoben'] : []),
+          ...(n ? [n === 1 ? '1 Eintrag ungültig' : `${n} Einträge ungültig`] : []),
+        ];
+        return { g, teile };
+      })
+      .filter((z) => z.teile.length);
+    if (!zeilen.length) return null;
+    return (
+      <>
+        <div className="wk-abschnitt">Abweichungen</div>
+        {zeilen.map(({ g, teile }) => (
+          <div key={g.id} className="wk-gruppenwissen-zeile wk-gruppenwissen-zeile--umbruch">
+            <span>
+              <i className="wk-gruppenpunkt" style={{ ['--c' as string]: gruppenFarbe(g.id) }} />
+              {g.name}: {teile.join(' · ')}
+            </span>
+            <button type="button" className="wk-linkknopf" title="Zurück zum Kanon" onClick={() => void ausfuehren(() => ortZumKanon(ort.id, g.id))}>
+              ↺ Kanon
+            </button>
+          </div>
+        ))}
+      </>
+    );
+  };
+
   const eintragSichtbarkeit = (e: KartenEintrag) => {
     if (gmGesamt && e.gm) {
       if (e.gm.gruppeId !== null) {
@@ -308,6 +381,115 @@ export function Detail(p: Props) {
     );
   };
 
+  // One entry. Under the lens an entry from another timeline is read-only;
+  // a GM entry can be marked „gilt nicht" for the group, or made valid again.
+  const eintragZeile = (e: KartenEintrag, fach: EintragFach) => {
+    const auf = offen.has(e.id);
+    const fremd = fach === 'andere';
+    const bearbeitbar = e.bearbeitbar && !fremd;
+    const ungueltigHier = blick !== null && !!e.gm?.ungueltigFuer.includes(blick);
+    const zeitlinienKnopf =
+      gmGesamt && blick !== null && istGmEintrag(e) ? (
+        <button
+          type="button"
+          className="wk-linkknopf"
+          onClick={() =>
+            void ausfuehren(() =>
+              setzeEintraegeUngueltig(ort.id, blick, ungueltigHier ? { gueltig: [e.id] } : { ungueltig: [e.id] }),
+            )
+          }
+        >
+          {ungueltigHier ? 'Gilt wieder' : 'Gilt nicht mehr'}
+        </button>
+      ) : null;
+    return (
+      <article
+        key={e.id}
+        className={`wk-eintrag${auf ? ' wk-eintrag--offen' : ''}${gmGesamt && e.sichtbarkeit === 'sl' ? ' wk-eintrag--sl' : ''}${fach === 'unbekannt' ? ' wk-eintrag--unbekannt' : ''}${fremd ? ' wk-eintrag--andere' : ''}`}
+      >
+        <div className="wk-eintrag-kopf">
+          <h3>
+            <button type="button" className="wk-eintrag-schalter" aria-expanded={auf} onClick={() => umschalten(e.id)}>
+              <span className="wk-eintrag-pfeil" aria-hidden="true">
+                ▸
+              </span>
+              {/* An untitled entry shows the start of its text instead. */}
+              <span className={`wk-eintrag-titel${e.titel ? '' : ' wk-eintrag-titel--ohne'}`}>{e.titel || e.text}</span>
+            </button>
+          </h3>
+          {bearbeitbar ? (
+            <label className="wk-kat-wahl">
+              <Glyphe k={e.kategorie} />
+              <select
+                value={e.kategorie}
+                aria-label="Kategorie"
+                onChange={(ev) => ausfuehren(() => aendereEintrag(e.id, ansicht, { kategorie: ev.target.value as EintragKategorie }))}
+              >
+                {EINTRAG_KATEGORIEN.map((k) => (
+                  <option key={k.key} value={k.key}>
+                    {k.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <span className="wk-kat">
+              <Glyphe k={e.kategorie} />
+              {kategorieName(e.kategorie)}
+            </span>
+          )}
+          {sichtPunkte(e)}
+        </div>
+        {auf && e.text && <p>{e.text}</p>}
+        {auf && (
+          <div className="wk-meta">
+            {fremd ? (
+              ungueltigHier ? (
+                <span className="wk-vis wk-vis--aus">Gilt hier nicht</span>
+              ) : (
+                e.gm?.gruppeId != null && (
+                  <span className="wk-vis" style={{ ['--c' as string]: gruppenFarbe(e.gm.gruppeId) }}>
+                    {gruppenName(e.gm.gruppeId)}
+                  </span>
+                )
+              )
+            ) : (
+              eintragSichtbarkeit(e)
+            )}
+            {gmGesamt && blick === null && !!e.gm?.ungueltigFuer.length && (
+              <span className="wk-ungueltig-fuer">gilt nicht für {e.gm.ungueltigFuer.map(gruppenName).join(', ')}</span>
+            )}
+            <span>· {e.autorName}</span>
+            {(bearbeitbar || zeitlinienKnopf) && (
+              <span className="wk-meta-aktionen">
+                {zeitlinienKnopf}
+                {bearbeitbar && gmGesamt && e.gm && e.gm.gruppeId !== null && (
+                  <button type="button" className="wk-linkknopf" onClick={() => setUebernehmen(e)}>
+                    Als SL-Wissen übernehmen
+                  </button>
+                )}
+                {bearbeitbar && (
+                  <>
+                    <button type="button" className="wk-linkknopf" onClick={() => setBearbeite(e)}>
+                      Bearbeiten
+                    </button>
+                    <ConfirmDeleteButton
+                      className="wk-linkknopf"
+                      title="Eintrag löschen"
+                      onConfirm={() => ausfuehren(() => loescheEintrag(e.id, ansicht))}
+                    >
+                      Löschen
+                    </ConfirmDeleteButton>
+                  </>
+                )}
+              </span>
+            )}
+          </div>
+        )}
+      </article>
+    );
+  };
+
   const herkunftText =
     ort.herkunft === 'gruppe'
       ? `Ort der Gruppe ${gruppenName(ort.gruppeId)}`
@@ -331,11 +513,15 @@ export function Detail(p: Props) {
         <div className="wk-art">
           {ort.bearbeitbar ? (
             <label className="wk-kat-wahl">
-              <Glyphe k={ort.typ} />
+              <Glyphe k={typJetzt} />
               <select
-                value={ort.typ}
+                value={typJetzt}
                 aria-label="Ortstyp"
-                onChange={(e) => ausfuehren(() => aendereOrt(ort.id, ansicht, { typ: e.target.value as OrtTyp }))}
+                onChange={(e) =>
+                  zeitlinie !== null
+                    ? void typInZeitlinie(e.target.value as OrtTyp)
+                    : void ausfuehren(() => aendereOrt(ort.id, ansicht, { typ: e.target.value as OrtTyp }))
+                }
               >
                 {ORT_TYPEN.map((t) => (
                   <option key={t.key} value={t.key}>
@@ -351,7 +537,28 @@ export function Detail(p: Props) {
             </span>
           )}
           {herkunftText && <span>{herkunftText}</span>}
+          {(inZeitlinie?.abweichend || ungueltigeZahl > 0) && <span className="wk-abweichung-marke">weicht ab</span>}
         </div>
+        {zeitlinie !== null && (abweichung?.typ || abweichung?.x != null) && (
+          <div className="wk-zeitlinie-abw">
+            {abweichung.typ && (
+              <span>
+                Typ, Kanon: {typName(ort.typ)}{' '}
+                <button type="button" className="wk-linkknopf" onClick={() => void ausfuehren(() => ortZumKanon(ort.id, zeitlinie, ['typ']))}>
+                  ↺ Kanon
+                </button>
+              </span>
+            )}
+            {abweichung.x != null && (
+              <span>
+                Verschoben{' '}
+                <button type="button" className="wk-linkknopf" onClick={() => void ausfuehren(() => ortZumKanon(ort.id, zeitlinie, ['lage']))}>
+                  ↺ Kanon
+                </button>
+              </span>
+            )}
+          </div>
+        )}
         {gmGesamt && ort.gm && ort.gm.aufgedeckt.some((a) => a.label) && (
           <div className="wk-bekannt-als">
             {ort.gm.aufgedeckt
@@ -390,6 +597,7 @@ export function Detail(p: Props) {
           </div>
         )}
         {ortSichtbarkeit()}
+        {abweichungsListe()}
         <OrtKarten
           ortId={ort.id}
           ortName={ort.name}
@@ -456,7 +664,7 @@ export function Detail(p: Props) {
             })}
           </div>
         )}
-        {gezeigt.length === 0 && (
+        {gezeigt.length === 0 && andere.length === 0 && (
           <p className="wk-leer">
             {!alleEintraege.length
               ? 'Noch keine Einträge.'
@@ -465,82 +673,20 @@ export function Detail(p: Props) {
                 : 'Keine Einträge in dieser Kategorie.'}
           </p>
         )}
-        {gezeigt.map((e, i) => {
-          const auf = offen.has(e.id);
-          const unbekannt = i >= bekannte.length;
-          return (
-            <Fragment key={e.id}>
-            {i === bekannte.length && blick !== null && (
-              <div className="wk-trennlinie">Für {gruppenName(blick)} unbekannt</div>
-            )}
-            <article
-              className={`wk-eintrag${auf ? ' wk-eintrag--offen' : ''}${gmGesamt && e.sichtbarkeit === 'sl' ? ' wk-eintrag--sl' : ''}${unbekannt ? ' wk-eintrag--unbekannt' : ''}`}
-            >
-              <div className="wk-eintrag-kopf">
-                <h3>
-                  <button type="button" className="wk-eintrag-schalter" aria-expanded={auf} onClick={() => umschalten(e.id)}>
-                    <span className="wk-eintrag-pfeil" aria-hidden="true">
-                      ▸
-                    </span>
-                    {/* An untitled entry shows the start of its text instead. */}
-                    <span className={`wk-eintrag-titel${e.titel ? '' : ' wk-eintrag-titel--ohne'}`}>{e.titel || e.text}</span>
-                  </button>
-                </h3>
-                {e.bearbeitbar ? (
-                  <label className="wk-kat-wahl">
-                    <Glyphe k={e.kategorie} />
-                    <select
-                      value={e.kategorie}
-                      aria-label="Kategorie"
-                      onChange={(ev) =>
-                        ausfuehren(() => aendereEintrag(e.id, ansicht, { kategorie: ev.target.value as EintragKategorie }))
-                      }
-                    >
-                      {EINTRAG_KATEGORIEN.map((k) => (
-                        <option key={k.key} value={k.key}>
-                          {k.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : (
-                  <span className="wk-kat">
-                    <Glyphe k={e.kategorie} />
-                    {kategorieName(e.kategorie)}
-                  </span>
-                )}
-                {sichtPunkte(e)}
-              </div>
-              {auf && e.text && <p>{e.text}</p>}
-              {auf && (
-                <div className="wk-meta">
-                  {eintragSichtbarkeit(e)}
-                  <span>· {e.autorName}</span>
-                  {e.bearbeitbar && (
-                    <span className="wk-meta-aktionen">
-                      {gmGesamt && e.gm && e.gm.gruppeId !== null && (
-                        <button type="button" className="wk-linkknopf" onClick={() => setUebernehmen(e)}>
-                          Als SL-Wissen übernehmen
-                        </button>
-                      )}
-                      <button type="button" className="wk-linkknopf" onClick={() => setBearbeite(e)}>
-                        Bearbeiten
-                      </button>
-                      <ConfirmDeleteButton
-                        className="wk-linkknopf"
-                        title="Eintrag löschen"
-                        onConfirm={() => ausfuehren(() => loescheEintrag(e.id, ansicht))}
-                      >
-                        Löschen
-                      </ConfirmDeleteButton>
-                    </span>
-                  )}
-                </div>
-              )}
-            </article>
-            </Fragment>
-          );
-        })}
+        {bekannte.map((e) => eintragZeile(e, 'bekannt'))}
+        {unbekannte.length > 0 && blick !== null && <div className="wk-trennlinie">Noch unbekannt</div>}
+        {unbekannte.map((e) => eintragZeile(e, 'unbekannt'))}
+        {andere.length > 0 && (
+          <button
+            type="button"
+            className="wk-trennlinie wk-trennlinie--knopf"
+            aria-expanded={andereOffen}
+            onClick={() => setAndereOffen(!andereOffen)}
+          >
+            {andereOffen ? '▾' : '▸'} Andere Zeitlinien ({andere.length})
+          </button>
+        )}
+        {andereOffen && andere.map((e) => eintragZeile(e, 'andere'))}
 
         <div className="wk-abschnitt">Neuer Eintrag</div>
         <form
@@ -599,6 +745,8 @@ export function Detail(p: Props) {
             <>
           <button type="button" className="small" onClick={() => setUmbenennen(true)}>Umbenennen</button>
           <button type="button" className="small" onClick={p.onVerschieben}>Verschieben</button>
+          {/* A place can't vanish from one timeline (its notes would go with it). */}
+          {zeitlinie === null && (
           <ConfirmDeleteButton
             className="danger"
             title="Ort löschen"
@@ -613,6 +761,7 @@ export function Detail(p: Props) {
           >
             Ort löschen
           </ConfirmDeleteButton>
+          )}
             </>
           )}
         </div>
@@ -673,14 +822,74 @@ export function Detail(p: Props) {
       />
       <OrtDialog
         offen={umbenennen}
-        titel="Ort bearbeiten"
-        start={{ name: ort.name, typ: ort.typ }}
+        titel={zeitlinie !== null ? `Ort für ${gruppenName(zeitlinie)}` : 'Ort bearbeiten'}
+        start={{ name: blickName ?? ort.name, typ: typJetzt }}
         onAbbrechen={() => setUmbenennen(false)}
         onSpeichern={async (d) => {
+          if (zeitlinie !== null) {
+            // The name is the group's label; unchanged, it isn't sent (an unknown place has none).
+            const name = d.name !== (blickName ?? ort.name) ? d.name : undefined;
+            const vorher = typJetzt;
+            p.onAktualisiert(await aendereOrtInZeitlinie(ort.id, zeitlinie, name === undefined ? { typ: d.typ } : { typ: d.typ, name }));
+            setUmbenennen(false);
+            if (d.typ !== vorher && pruefbar.length) {
+              setAbgehakt(new Set());
+              setAufraeumen(true);
+            }
+            return;
+          }
           p.onAktualisiert(await aendereOrt(ort.id, ansicht, d));
           setUmbenennen(false);
         }}
       />
+      <Dialog
+        open={aufraeumen}
+        onClose={() => setAufraeumen(false)}
+        title="Was gilt nicht mehr?"
+        footer={
+          <>
+            <button type="button" className="small" onClick={() => setAufraeumen(false)}>
+              Nichts
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={!abgehakt.size}
+              onClick={async () => {
+                if (zeitlinie !== null && (await ausfuehren(() => setzeEintraegeUngueltig(ort.id, zeitlinie, { ungueltig: [...abgehakt] })))) {
+                  setAufraeumen(false);
+                }
+              }}
+            >
+              Übernehmen
+            </button>
+          </>
+        }
+      >
+        <div className="wk-formular">
+          <p className="wk-hinweistext">Einträge der Spielleitung, die für {gruppenName(zeitlinie)} nicht mehr stimmen:</p>
+          <div className="wk-checkliste">
+            {pruefbar.map((e) => (
+              <label key={e.id} className="wk-checkliste-zeile">
+                <input
+                  type="checkbox"
+                  checked={abgehakt.has(e.id)}
+                  onChange={() =>
+                    setAbgehakt((alt) => {
+                      const n = new Set(alt);
+                      if (n.has(e.id)) n.delete(e.id);
+                      else n.add(e.id);
+                      return n;
+                    })
+                  }
+                />
+                <Glyphe k={e.kategorie} />
+                <span>{e.titel || e.text}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      </Dialog>
         </>,
         // The map area is its own stacking context (weltkarte.css); a dialog
         // rendered inside it would sit under the sidebar and map controls.

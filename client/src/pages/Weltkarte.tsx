@@ -9,14 +9,23 @@
 // full payload by the same shared rules the server filters with.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { darfEntwurfSetzen, darfKarteBearbeiten, EINTRAG_KATEGORIEN, massstabStufe, ORT_TYPEN, ortBekannt, ortNameFuer } from 'shared';
+import {
+  darfEntwurfSetzen,
+  darfKarteBearbeiten,
+  EINTRAG_KATEGORIEN,
+  massstabStufe,
+  ORT_TYPEN,
+  ortBekannt,
+  ortInZeitlinieFuer,
+  ortNameFuer,
+} from 'shared';
 import { flaecheKreuztSich, formenDerZeitlinie, kantenVerknuepfen, MIN_PUNKTE, naechsterTreffer, rasteEin, streckeInPx, streckeText, trefferTest } from 'shared';
 import type { GeoForm } from 'shared';
 import type { KartenEbene, KartenOrt, OrtTyp } from 'shared';
 import { useAuth } from '../App';
 import type { Ansicht, KarteInfo, KartenGruppe } from '../weltkarte/api';
-import { aendereFormen, aendereKarte, aendereOrt, erneuerePlanbild, fuehreOrtZusammen, ladeEbenen, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeEbeneAn, legeFormAn, legeKarteAn, legeLegendeAn, legeOrtAn, loescheKarte, loescheLegende, ordneHauptkarten } from '../weltkarte/api';
-import { farbeVon, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
+import { aendereFormen, aendereKarte, aendereOrt, aendereOrtInZeitlinie, erneuerePlanbild, fuehreOrtZusammen, ladeEbenen, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeEbeneAn, legeFormAn, legeKarteAn, legeLegendeAn, legeOrtAn, loescheKarte, loescheLegende, ordneHauptkarten } from '../weltkarte/api';
+import { farbeVon, gruppenFarbe, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
 import { Detail } from '../weltkarte/Detail';
 import { BestaetigenDialog, KartenbildDialog, MassstabDialog, NameDialog, OrtDialog } from '../weltkarte/Dialoge';
 import { Glyphe } from '../weltkarte/glyphen';
@@ -199,7 +208,37 @@ export default function Weltkarte() {
   // never listed it, so there is nothing to show (and nothing was sent).
   const karte = idParam === undefined ? weltkarte : (karten?.find((k) => k.id === karteIdAusUrl) ?? null);
   const schluessel = karte && ansicht !== undefined ? `${karte.id}:${ansicht}` : null;
-  const orte = geladen && geladen.schluessel === schluessel ? geladen.orte : null;
+  const orteKanon = geladen && geladen.schluessel === schluessel ? geladen.orte : null;
+  // Timelines (phase 4, 2b): under the lens the map, the list and the filters
+  // show the group's world, a GM place with that group's type and position.
+  // The place panel gets the canon place (orteKanon) and works out the rest.
+  const orte = useMemo(
+    () =>
+      blick === null || !orteKanon
+        ? orteKanon
+        : orteKanon.map((o) => {
+            const z = ortInZeitlinieFuer(o, blick);
+            return z && (z.x !== o.x || z.y !== o.y || z.typ !== o.typ) ? { ...o, x: z.x, y: z.y, typ: z.typ } : o;
+          }),
+    [orteKanon, blick],
+  );
+  // GM: places whose world differs, under the lens for that group, in the
+  // canon view for any group (type, position or entries „gilt nicht für").
+  const abweichendeOrte = useMemo(() => {
+    const s = new Set<number>();
+    for (const o of orteKanon ?? []) {
+      if (!o.gm || o.gruppeId !== null) continue;
+      const ungueltig = o.eintraege.some((e) =>
+        blick === null ? !!e.gm?.ungueltigFuer.length : !!e.gm?.ungueltigFuer.includes(blick),
+      );
+      const anders =
+        blick === null
+          ? o.gm.abweichungen.some((a) => a.typ !== null || a.x !== null)
+          : !!ortInZeitlinieFuer(o, blick)?.abweichend;
+      if (ungueltig || anders) s.add(o.id);
+    }
+    return s;
+  }, [orteKanon, blick]);
   const ebenen = ebenenGeladen && ebenenGeladen.schluessel === schluessel ? ebenenGeladen.ebenen : null;
   const gmGesamt = istGm && ansicht === null;
 
@@ -473,6 +512,7 @@ export default function Weltkarte() {
     return (orte ?? []).filter(passt).sort((a, b) => unbekannt(a) - unbekannt(b) || name(a).localeCompare(name(b), 'de'));
   }, [orte, passt, blickDaten]);
   const gewaehlterOrt = orte?.find((o) => o.id === gewaehlt) ?? null;
+  const gewaehlterOrtKanon = orteKanon?.find((o) => o.id === gewaehlt) ?? null;
   const aktiveFilter = fTypen.size + fHerkunft.size + fKategorien.size;
 
   const waehle = (id: number | null, fliegen = false) => {
@@ -523,7 +563,12 @@ export default function Weltkarte() {
     } else if (werkzeug === 'verschieben' && gewaehlterOrt) {
       setWerkzeug(null);
       try {
-        nachSchreiben(await aendereOrt(gewaehlterOrt.id, ansicht ?? null, { x: p.x, y: p.y }));
+        // Under the lens a GM place moves in that group's timeline only.
+        nachSchreiben(
+          gmGesamt && blick !== null && gewaehlterOrt.gruppeId === null
+            ? await aendereOrtInZeitlinie(gewaehlterOrt.id, blick, { x: p.x, y: p.y })
+            : await aendereOrt(gewaehlterOrt.id, ansicht ?? null, { x: p.x, y: p.y }),
+        );
       } catch (e) {
         setFehler(e instanceof Error ? e.message : 'Verschieben fehlgeschlagen.');
       }
@@ -917,6 +962,13 @@ export default function Weltkarte() {
           )}
         </div>
         {/* While drawing, the keys are in the shortcut legend on the map. */}
+        {/* Lens = a group's timeline: said in the hint slot whenever no tool hint is up
+            (the draw and edit hints name the timeline themselves). */}
+        {!hinweis && blick !== null && (
+          <div className="wk-hinweis wk-hinweis--zeitlinie" style={{ ['--wk-blick' as string]: gruppenFarbe(blick) }}>
+            <span>Zeitlinie</span> {gruppenName(blick)}
+          </div>
+        )}
         {hinweis && <div className="wk-hinweis">{werkzeug === 'zeichnen' || werkzeug === 'bearbeiten' ? hinweis : `${hinweis} (Esc bricht ab)`}</div>}
 
         <aside ref={leisteRef} className="wk-leiste" aria-label="Orte und Filter">
@@ -1152,8 +1204,10 @@ export default function Weltkarte() {
         </aside>
 
         <section
-          className={`wk-kartenbox${gewaehlterOrt || werkzeug === 'route' || gewaehlteZf ? ' wk-kartenbox--detail' : ''}`}
+          className={`wk-kartenbox${gewaehlterOrt || werkzeug === 'route' || gewaehlteZf ? ' wk-kartenbox--detail' : ''}${blick !== null ? ' wk-kartenbox--blick' : ''}`}
+          style={blick !== null ? { ['--wk-blick' as string]: gruppenFarbe(blick) } : undefined}
         >
+
           {karte.kachelVersion > 0 ? (
             <Karte
               ref={karteRef}
@@ -1167,6 +1221,7 @@ export default function Weltkarte() {
               onZoom={setZoom}
               unbekannt={blickDaten?.unbekannt}
               namen={blickDaten?.namen}
+              abweichend={gmGesamt ? abweichendeOrte : undefined}
               formen={formen}
               entwurf={entwurf}
               onEntwurfSchliessen={zeichnenFertig}
@@ -1245,7 +1300,7 @@ export default function Weltkarte() {
           {gewaehlterOrt && werkzeug !== 'route' && (
             <Detail
               key={gewaehlterOrt.id}
-              ort={gewaehlterOrt}
+              ort={gewaehlterOrtKanon ?? gewaehlterOrt}
               ansicht={ansicht ?? null}
               gmGesamt={gmGesamt}
               blick={blick}

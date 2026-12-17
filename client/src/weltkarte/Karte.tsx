@@ -62,6 +62,8 @@ export const Karte = forwardRef<
     unbekannt?: ReadonlySet<number>;
     /** GM lens: the name the group in view knows a place by, where it differs. */
     namen?: ReadonlyMap<number, string>;
+    /** GM: places whose world differs from the canon (lens: in that group's timeline). */
+    abweichend?: ReadonlySet<number>;
     /** Drawn layers (phase 4), already reduced to what is shown and how. */
     formen?: AnzeigeForm[];
     /** A shape being drawn; while set, place pins ignore clicks and double-click doesn't zoom. */
@@ -88,6 +90,7 @@ export const Karte = forwardRef<
     onZoom,
     unbekannt,
     namen,
+    abweichend,
     formen,
     entwurf,
     onEntwurfSchliessen,
@@ -225,11 +228,11 @@ export const Karte = forwardRef<
       const label = mitBeschriftung(o) || o.id === gewaehlt ? `<span class="wk-pin-label">${name}</span>` : '';
       const html =
         `<div class="wk-pin${istGeheim(o) ? ' wk-pin--geheim' : ''}${o.id === gewaehlt ? ' wk-pin--gewaehlt' : ''}` +
-        `${unbekannt?.has(o.id) ? ' wk-pin--unbekannt' : ''}"` +
+        `${unbekannt?.has(o.id) ? ' wk-pin--unbekannt' : ''}${abweichend?.has(o.id) ? ' wk-pin--abweichend' : ''}"` +
         ` style="--c:${farbeVon(o)}"><i></i><b>${glyphHtml(o.typ)}</b>${label}</div>`;
       const m = L.marker(zuLL(o), {
         icon: L.divIcon({ html, className: 'wk-pin-host', iconSize: [26, 26], iconAnchor: [13, 30] }),
-        title: `${roh} · ${typName(o.typ)}`,
+        title: `${roh} · ${typName(o.typ)}${abweichend?.has(o.id) ? ' (weicht vom Kanon ab)' : ''}`,
         keyboard: true,
         riseOnHover: true,
         zIndexOffset: o.id === gewaehlt ? 1000 : 0,
@@ -240,7 +243,7 @@ export const Karte = forwardRef<
       });
       m.addTo(layer);
     }
-  }, [orte, gewaehlt, karte.id, karte.kachelVersion, unbekannt, namen]);
+  }, [orte, gewaehlt, karte.id, karte.kachelVersion, unbekannt, namen, abweichend]);
 
   // Drawn layers. Shapes are hoverable (tooltip) but never catch a click:
   // regions may cover the whole map, and a click on "free space" must still

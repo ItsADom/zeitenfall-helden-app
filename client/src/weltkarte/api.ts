@@ -155,6 +155,22 @@ export const aendereOrt = (
 export const loescheOrt = (ortId: number, gruppe: Ansicht) => apiDelete<{ ok: true }>(mitGruppe(`${BASIS}/orte/${ortId}`, gruppe));
 
 /** GM only: reveal a place to a group, optionally under another name. */
+/**
+ * A GM place edit in one group's timeline (phase 4, 2b): type and position
+ * become that group's deviation, a name becomes its label. The canon stays.
+ */
+export const aendereOrtInZeitlinie = (
+  ortId: number,
+  zeitlinie: number,
+  daten: Partial<{ x: number; y: number; name: string; typ: OrtTyp }>,
+) => apiPatch<OrtAntwort>(`${BASIS}/orte/${ortId}`, { ...daten, zeitlinie }).then((r) => r.ort);
+export type OrtKanonFeld = 'typ' | 'lage' | 'eintraege' | 'name';
+/** „Zurück zum Kanon"; without `felder`: type, position and invalid entries. */
+export const ortZumKanon = (ortId: number, gruppeId: number, felder?: OrtKanonFeld[]) =>
+  apiDelete<OrtAntwort>(`${BASIS}/orte/${ortId}/zeitlinie/${gruppeId}`, felder ? { felder } : undefined).then((r) => r.ort);
+/** „Gilt nicht für": GM entries of the place that stop or start being true for the group. */
+export const setzeEintraegeUngueltig = (ortId: number, gruppeId: number, d: { ungueltig?: number[]; gueltig?: number[] }) =>
+  apiPut<OrtAntwort>(`${BASIS}/orte/${ortId}/zeitlinie/${gruppeId}/eintraege`, d).then((r) => r.ort);
 export const deckeOrtAuf = (ortId: number, gruppeId: number, label: string) =>
   apiPut<OrtAntwort>(`${BASIS}/orte/${ortId}/aufdeckung/${gruppeId}`, { label }).then((r) => r.ort);
 export const verbergeOrt = (ortId: number, gruppeId: number) =>

@@ -19,6 +19,7 @@ import {
   fuerBetrachter,
   istEintragKategorie,
   istOrtTyp,
+  ortSichtbar,
   KARTENBILD_MAX_MB,
   besitzerNeuerKarte,
   darfEntwurfSetzen,
@@ -444,6 +445,7 @@ weltkarteApi.patch('/orte/:id', requireAuth, (req, res) => {
   if (!karte) return nichtGefunden(res);
 
   const body = req.body ?? {};
+  if (body.zeitlinie !== undefined && body.zeitlinie !== null) return ortInZeitlinieAendern(req, res, ort, karte, b);
   const x = body.x === undefined ? ort.x : koordinate(body.x, karte.breite);
   const y = body.y === undefined ? ort.y : koordinate(body.y, karte.hoehe);
   const name = textFeld(body.name, GRENZEN.name, false);
@@ -460,6 +462,143 @@ weltkarteApi.patch('/orte/:id', requireAuth, (req, res) => {
     `UPDATE map_places SET x = ?, y = ?, typ = ?, name = ?, fuer_alle = ?, updated_at = datetime('now')
       WHERE id = ?`,
   ).run(x, y, typ, name ?? ort.name, fuerAlle ? 1 : 0, ort.id);
+  ortGeaendert(mapId, ort, ort.id);
+  res.json(ortAntwort(mapId, ort.id, b));
+});
+
+/**
+ * A place edit under the GM's lens (phase 4, 2b): type and position become
+ * the group's deviation (equal to the canon = none), a name becomes the
+ * group's label (which needs the group to know the place). Nothing in the
+ * canon changes. GM places only: a group place lives in its group's timeline
+ * alone and is edited directly.
+ */
+function ortInZeitlinieAendern(req: Request, res: Response, ort: KartenOrtVoll, karte: KarteZeile, b: KartenBetrachter): void {
+  if (!istGmGesamt(b)) return verboten(res);
+  const body = req.body ?? {};
+  const g = gruppeAusParam(req, res, body.zeitlinie);
+  if (g === undefined) return;
+  if (ort.gruppeId !== null) return ungueltig(res, 'Ein Gruppenort hat keine Zeitlinien.');
+  if (body.fuerAlle !== undefined) return ungueltig(res, 'Sichtbarkeit gilt nicht pro Zeitlinie.');
+  const alt = ort.abweichungen.find((a) => a.gruppeId === g);
+  let typ = alt?.typ ?? null;
+  let lx = alt?.x ?? null;
+  let ly = alt?.y ?? null;
+  if (body.typ !== undefined) {
+    if (!istOrtTyp(body.typ)) return ungueltig(res, 'Unbekannter Ortstyp.');
+    typ = body.typ === ort.typ ? null : body.typ;
+  }
+  if ((body.x === undefined) !== (body.y === undefined)) return ungueltig(res, 'Position braucht x und y.');
+  if (body.x !== undefined) {
+    const x = koordinate(body.x, karte.breite);
+    const y = koordinate(body.y, karte.hoehe);
+    if (x === null || y === null) return ungueltig(res, 'Position liegt außerhalb der Karte.');
+    const gleich = x === ort.x && y === ort.y;
+    lx = gleich ? null : x;
+    ly = gleich ? null : y;
+  }
+  let label: string | null | undefined;
+  if (body.name !== undefined) {
+    const name = textFeld(body.name, GRENZEN.label, false);
+    if (!name) return ungueltig(res, 'Name fehlt oder ist zu lang.');
+    if (!ortSichtbar(ort, g)) return ungueltig(res, 'Die Gruppe kennt den Ort noch nicht.');
+    label = name === ort.name ? null : name;
+  }
+  db.transaction(() => {
+    if (typ === null && lx === null) {
+      db.prepare('DELETE FROM map_place_deviations WHERE place_id = ? AND group_id = ?').run(ort.id, g);
+    } else {
+      db.prepare(
+        `INSERT INTO map_place_deviations (place_id, group_id, typ, x, y) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (place_id, group_id) DO UPDATE
+             SET typ = excluded.typ, x = excluded.x, y = excluded.y, updated_at = datetime('now')`,
+      ).run(ort.id, g, typ, lx, ly);
+    }
+    // The label lives on the reveal row; a place known through fuer_alle gets one here.
+    if (label !== undefined) {
+      db.prepare(
+        `INSERT INTO map_place_reveals (place_id, group_id, label) VALUES (?, ?, ?)
+           ON CONFLICT (place_id, group_id) DO UPDATE SET label = excluded.label`,
+      ).run(ort.id, g, label);
+    }
+    beruehreOrt(ort.id);
+  })();
+  const mapId = mapVonOrt(ort.id)!;
+  ortGeaendert(mapId, ort, ort.id);
+  res.json(ortAntwort(mapId, ort.id, b));
+}
+
+/** A fixed group from a request value; undefined = answered (404). */
+function gruppeAusParam(req: Request, res: Response, roh: unknown): number | undefined {
+  const n = typeof roh === 'string' && /^\d{1,10}$/.test(roh) ? Number(roh) : roh;
+  if (!Number.isInteger(n) || (n as number) <= 0 || !betrachterFuer(nutzer(req), n as number)) {
+    nichtGefunden(res, 'Gruppe nicht gefunden');
+    return undefined;
+  }
+  return n as number;
+}
+
+const ORT_KANON_FELDER = ['typ', 'lage', 'eintraege', 'name'] as const;
+type OrtKanonFeld = (typeof ORT_KANON_FELDER)[number];
+
+// „Zurück zum Kanon" for a place in one group's timeline. Body
+// { felder?: ('typ' | 'lage' | 'eintraege' | 'name')[] }; without it: type,
+// position and the entries marked „gilt nicht für" (the name is the group's
+// label, knowledge rather than state, and is only cleared when asked for).
+weltkarteApi.delete('/orte/:id/zeitlinie/:gruppeId', requireAuth, requireGm, (req, res) => {
+  const b: KartenBetrachter = { istGm: true, gruppeId: null };
+  const ort = ortFuerSchreiben(req, res, b);
+  if (!ort) return;
+  const g = gruppeAusParam(req, res, req.params.gruppeId);
+  if (g === undefined) return;
+  const roh: unknown = req.body?.felder;
+  const felder: OrtKanonFeld[] = roh === undefined ? ['typ', 'lage', 'eintraege'] : Array.isArray(roh) ? (roh as OrtKanonFeld[]) : [];
+  if (!felder.length || !felder.every((f) => (ORT_KANON_FELDER as readonly string[]).includes(f))) {
+    return ungueltig(res, 'Unbekannte Felder.');
+  }
+  db.transaction(() => {
+    const sets = [...(felder.includes('typ') ? ['typ = NULL'] : []), ...(felder.includes('lage') ? ['x = NULL', 'y = NULL'] : [])];
+    if (sets.length) {
+      db.prepare(`UPDATE map_place_deviations SET ${sets.join(', ')} WHERE place_id = ? AND group_id = ?`).run(ort.id, g);
+      db.prepare('DELETE FROM map_place_deviations WHERE place_id = ? AND group_id = ? AND typ IS NULL AND x IS NULL').run(ort.id, g);
+    }
+    if (felder.includes('eintraege')) {
+      db.prepare(
+        'DELETE FROM map_entry_invalid WHERE group_id = ? AND entry_id IN (SELECT id FROM map_entries WHERE place_id = ?)',
+      ).run(g, ort.id);
+    }
+    if (felder.includes('name')) db.prepare('UPDATE map_place_reveals SET label = NULL WHERE place_id = ? AND group_id = ?').run(ort.id, g);
+    beruehreOrt(ort.id);
+  })();
+  const mapId = mapVonOrt(ort.id)!;
+  ortGeaendert(mapId, ort, ort.id);
+  res.json(ortAntwort(mapId, ort.id, b));
+});
+
+// „Gilt nicht für": GM entries of this place that stop (or start again) being
+// true in one group's world. Body { ungueltig?: number[], gueltig?: number[] }.
+// One request for the cleanup checklist, so it lands as one change.
+weltkarteApi.put('/orte/:id/zeitlinie/:gruppeId/eintraege', requireAuth, requireGm, (req, res) => {
+  const b: KartenBetrachter = { istGm: true, gruppeId: null };
+  const ort = ortFuerSchreiben(req, res, b);
+  if (!ort) return;
+  const g = gruppeAusParam(req, res, req.params.gruppeId);
+  if (g === undefined) return;
+  const liste = (v: unknown): number[] | null =>
+    v === undefined ? [] : Array.isArray(v) && v.every((n) => Number.isInteger(n)) ? (v as number[]) : null;
+  const aus = liste(req.body?.ungueltig);
+  const an = liste(req.body?.gueltig);
+  if (!aus || !an || !aus.length && !an.length) return ungueltig(res, 'Keine Einträge angegeben.');
+  const gmEintraege = new Set(ort.eintraege.filter((e) => e.gruppeId === null).map((e) => e.id));
+  if (![...aus, ...an].every((id) => gmEintraege.has(id))) return ungueltig(res, 'Nur Einträge der Spielleitung an diesem Ort.');
+  db.transaction(() => {
+    const setze = db.prepare('INSERT INTO map_entry_invalid (entry_id, group_id) VALUES (?, ?) ON CONFLICT DO NOTHING');
+    const loesche = db.prepare('DELETE FROM map_entry_invalid WHERE entry_id = ? AND group_id = ?');
+    for (const id of aus) setze.run(id, g);
+    for (const id of an) loesche.run(id, g);
+    beruehreOrt(ort.id);
+  })();
+  const mapId = mapVonOrt(ort.id)!;
   ortGeaendert(mapId, ort, ort.id);
   res.json(ortAntwort(mapId, ort.id, b));
 });

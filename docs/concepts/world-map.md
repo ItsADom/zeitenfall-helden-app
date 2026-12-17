@@ -966,7 +966,30 @@ One commit per step on `develop`.
    lens frame (border + bar); the three bins; the cleanup checklist;
    deviation markers and the per-group deviation list in the canon view;
    „Zurück zum Kanon". Verified in the browser (GM lens on A, players of A
-   and B, light + dark).
+   and B, light + dark). *Built*:
+
+   | Route | Does |
+   |---|---|
+   | `PATCH /orte/:id` with `zeitlinie` | type and position as the group's deviation (equal to canon = none), a name as its label (refused if the group doesn't know the place); GM places only, no `fuerAlle` |
+   | `DELETE /orte/:id/zeitlinie/:gruppeId` | „Zurück zum Kanon", body `{ felder? }` of `typ`, `lage`, `eintraege`, `name`; default the first three (the label is knowledge) |
+   | `PUT /orte/:id/zeitlinie/:gruppeId/eintraege` | `{ ungueltig?, gueltig? }`: GM entries of the place that stop or start being true for the group, in one change |
+
+   Under the lens the page shows the group's world on the map, in the place
+   list and in the filters; the place panel gets the canon place and works
+   out the timeline itself. A GM place's type select, rename and
+   „Verschieben" write the group's timeline; „Ort löschen" is hidden (a
+   place can't vanish from one timeline). A type change opens the cleanup
+   checklist („Was gilt nicht mehr?") when the place has GM entries still
+   true for the group. Entries sit in three bins: known, „Noch unbekannt"
+   (dimmed), „Andere Zeitlinien (n)" (folded, grey, read-only); a GM entry
+   has „Gilt nicht mehr" / „Gilt wieder". The canon view lists each group's
+   deviations („Ruine · verschoben · 1 Eintrag ungültig", one ↺ for all) and
+   names, on an open entry, the groups it no longer applies to. Deviating
+   pins get a ≠ badge. The lens badge („Zeitlinie A") sits in the hint slot
+   under the toolbar whenever no tool hint is up (draw and edit hints name
+   the timeline themselves), with a frame in the group's colour.
+   Player payloads were checked through the API (`?gruppe=`, the same
+   `fuerBetrachter` path a player's request takes), not by logging in.
 3. **Client view**: render layers (fill, hatch, labels, hover), sidebar legend
    with toggles and highlight; lens shows the group's timeline. *Built*
    (`client/src/weltkarte/ebenen.ts` decides what is drawn and how,

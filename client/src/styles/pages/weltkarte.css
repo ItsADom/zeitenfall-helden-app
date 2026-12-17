@@ -167,6 +167,22 @@ button.wk-einklappen {
   flex: 1;
   border-top: 1px solid var(--border);
 }
+button.wk-trennlinie--knopf {
+  width: 100%;
+  min-height: 0;
+  padding: 0.2rem 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+button.wk-trennlinie--knopf:hover {
+  color: var(--text);
+  background: none;
+}
 .wk-trennlinie--liste {
   padding: 0.5rem 0.9rem 0.2rem;
 }
@@ -452,6 +468,16 @@ button.wk-zeile--unbekannt {
   position: relative;
   min-width: 0;
 }
+/* GM lens = a group's timeline: a frame in the group's colour and a badge,
+   shown the whole time the lens is on. */
+.wk-kartenbox--blick::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 550;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 3px var(--wk-blick);
+}
 .wk-leaflet {
   position: absolute;
   inset: 0;
@@ -603,6 +629,20 @@ button.wk-kartenwahl-name {
   max-width: calc(100% - 1.5rem);
   text-align: center;
 }
+.wk-hinweis--zeitlinie {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--wk-blick);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.wk-hinweis--zeitlinie span {
+  color: var(--muted);
+}
 .wk-fehlerleiste {
   position: absolute;
   left: 50%;
@@ -705,6 +745,25 @@ button.wk-griff {
 }
 .wk-pin--unbekannt.wk-pin--gewaehlt {
   opacity: 0.75;
+}
+/* GM: the place's world differs from the canon (lens: in that group's
+   timeline). A small badge; fixed colours, the map image is light in both modes. */
+.wk-pin--abweichend::after {
+  content: '≠';
+  position: absolute;
+  top: -0.35rem;
+  right: -0.45rem;
+  width: 0.85rem;
+  height: 0.85rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  color: #3a2f1c;
+  border: 1px solid #3a2f1c;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
 }
 /* Labels sit on the map image, which is light in both modes. */
 .wk-pin-label {
@@ -834,6 +893,15 @@ button.wk-x {
 }
 .wk-eintrag--unbekannt {
   opacity: 0.55;
+}
+/* Lens: an entry from another timeline (folded bin), read-only and grey. */
+.wk-eintrag--andere {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+.wk-eintrag--andere:hover,
+.wk-eintrag--andere:focus-within {
+  opacity: 0.8;
 }
 .wk-eintrag--unbekannt:hover,
 .wk-eintrag--unbekannt:focus-within {
@@ -1491,11 +1559,62 @@ button.wk-mini:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.wk-gruppenwissen-zeile--umbruch > span {
+  white-space: normal;
+}
+.wk-ungueltig-fuer {
+  color: var(--error-text);
+}
 .wk-formular .wk-gruppenwissen-zeile select {
   width: auto;
 }
 .wk-formpanel-fuss {
   margin-top: 0.4rem;
+}
+
+/* Place panel under the lens: the group's type/position deviations. */
+.wk-zeitlinie-abw {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin-top: 0.3rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.wk-gruppenpunkt {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--c);
+  vertical-align: baseline;
+}
+/* The cleanup checklist after a place changed in one timeline. */
+.wk-checkliste {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.wk-formular label.wk-checkliste-zeile,
+.wk-checkliste-zeile {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.875rem;
+  color: var(--text);
+}
+.wk-formular .wk-checkliste-zeile input {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+.wk-checkliste-zeile svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: none;
+  fill: var(--muted);
 }
 
 /* The shortcut legend, bottom left above the scale bar. */
