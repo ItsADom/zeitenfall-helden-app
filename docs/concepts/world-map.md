@@ -988,8 +988,9 @@ One commit per step on `develop`.
    pins get a ≠ badge. The lens badge („Zeitlinie A") sits in the hint slot
    under the toolbar whenever no tool hint is up (draw and edit hints name
    the timeline themselves), with a frame in the group's colour.
-   Player payloads were checked through the API (`?gruppe=`, the same
-   `fuerBetrachter` path a player's request takes), not by logging in.
+   Also checked logged in as a player of A and of B (testspieler): A sees
+   the moved ruin without the invalidated entry, B neither the ruin nor the
+   entry invalidated for B; no GM controls or markers in a player's view.
 3. **Client view**: render layers (fill, hatch, labels, hover), sidebar legend
    with toggles and highlight; lens shows the group's timeline. *Built*
    (`client/src/weltkarte/ebenen.ts` decides what is drawn and how,
