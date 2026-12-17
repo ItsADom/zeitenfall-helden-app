@@ -1391,6 +1391,113 @@ button.wk-legende-zeile--an:hover {
   opacity: 1;
 }
 
+/* The legend of a layer in edit mode: colour, name, order, delete. */
+.wk-legenden-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-left: 1.3rem;
+}
+.wk-legenden-editor-ebene {
+  display: flex;
+  gap: 0.8rem;
+  margin-bottom: 0.15rem;
+}
+button.wk-linkknopf--gefahr {
+  color: var(--error-text);
+}
+.wk-legenden-editor-zeile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 0.25rem;
+}
+input.wk-farbfeld-wahl {
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+.wk-farbfeld-wahl::-webkit-color-swatch-wrapper {
+  padding: 0.1rem;
+}
+.wk-farbfeld-wahl::-webkit-color-swatch {
+  border: 0;
+  border-radius: 2px;
+}
+input.wk-legende-namefeld {
+  min-width: 0;
+  padding: 0.15rem 0.35rem;
+  font-size: 0.8125rem;
+}
+button.wk-mini {
+  min-height: 0;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  background: none;
+  box-shadow: none;
+  border: 1px solid transparent;
+  color: var(--muted);
+}
+button.wk-mini:hover:not(:disabled) {
+  border-color: var(--border);
+  color: var(--text);
+}
+button.wk-mini:disabled {
+  opacity: 0.35;
+}
+
+/* GM: a shape that differs from the canon (lens) or in some timeline (canon view). */
+.wk-form--abweichend {
+  stroke-dasharray: 8 5;
+}
+/* The shape panel (edit mode), in the place panel's slot. */
+.wk-feldkopf {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.wk-feldkopf .wk-linkknopf {
+  font-size: 0.75rem;
+}
+.wk-abweichung-marke {
+  padding: 0 0.4rem;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--muted);
+  font-size: 0.75rem;
+}
+.wk-gruppenwissen {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.wk-formular .wk-gruppenwissen-zeile,
+.wk-gruppenwissen-zeile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--text);
+}
+.wk-gruppenwissen-zeile > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wk-formular .wk-gruppenwissen-zeile select {
+  width: auto;
+}
+.wk-formpanel-fuss {
+  margin-top: 0.4rem;
+}
+
 /* The shortcut legend, bottom left above the scale bar. */
 .wk-kuerzel {
   position: absolute;

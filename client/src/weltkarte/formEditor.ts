@@ -43,6 +43,7 @@ const zuLL = (p: Punkt) => L.latLng(-p.y, p.x);
 
 /** Modifier keys as they are right now (Leaflet's drag events don't carry them). */
 const tasten = { shift: false, alt: false };
+const TASTEN_EREIGNISSE = ['keyup', 'mousemove', 'mousedown', 'pointermove', 'pointerdown'] as const;
 function merkeTasten(e: KeyboardEvent | MouseEvent) {
   tasten.shift = e.shiftKey;
   tasten.alt = e.altKey;
@@ -68,16 +69,13 @@ export class FormEditor {
     this.ebene.addTo(map);
     this.vorschau.addTo(map);
     window.addEventListener('keydown', this.taste, true);
-    window.addEventListener('keyup', merkeTasten, true);
-    window.addEventListener('mousemove', merkeTasten, true);
-    window.addEventListener('mousedown', merkeTasten, true);
+    // Pointer events too: Leaflet may cancel pointerdown, which suppresses the mouse ones.
+    for (const t of TASTEN_EREIGNISSE) window.addEventListener(t, merkeTasten, true);
   }
 
   entfernen(): void {
     window.removeEventListener('keydown', this.taste, true);
-    window.removeEventListener('keyup', merkeTasten, true);
-    window.removeEventListener('mousemove', merkeTasten, true);
-    window.removeEventListener('mousedown', merkeTasten, true);
+    for (const t of TASTEN_EREIGNISSE) window.removeEventListener(t, merkeTasten, true);
     this.ebene.remove();
     this.vorschau.remove();
   }

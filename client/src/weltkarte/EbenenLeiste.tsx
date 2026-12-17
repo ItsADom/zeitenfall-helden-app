@@ -3,7 +3,8 @@
 // dims the rest of that layer, until clicked again. For the GM it is also
 // where drawing starts: a new layer, and per layer the draw modes (desktop
 // only, hidden for touch in CSS).
-import type { FormArt } from 'shared';
+import type { FormArt, KartenEbene } from 'shared';
+import { LegendenEditor } from './LegendenEditor';
 import type { EbenenUebersicht, Hervorhebung } from './ebenen';
 
 /** A layer's draw or edit mode. */
@@ -23,6 +24,9 @@ export function EbenenLeiste({
   zeichnen,
   onZeichnen,
   onNeueEbene,
+  onEbeneErsetzt,
+  onEbeneGeloescht,
+  onFehler,
 }: {
   uebersicht: EbenenUebersicht[];
   aus: ReadonlySet<number>;
@@ -36,6 +40,10 @@ export function EbenenLeiste({
   /** GM: start or stop a draw mode; given = the viewer may draw. */
   onZeichnen?: (m: Zeichenmodus | null) => void;
   onNeueEbene?: () => void;
+  /** GM, edit mode: a layer or legend change came back, or the layer is gone. */
+  onEbeneErsetzt?: (e: KartenEbene) => void;
+  onEbeneGeloescht?: () => void;
+  onFehler?: (text: string) => void;
 }) {
   if (!uebersicht.length && !onNeueEbene) return null;
   const an = uebersicht.filter((u) => !aus.has(u.ebene.id)).length;
@@ -90,7 +98,14 @@ export function EbenenLeiste({
                     })}
                   </div>
                 )}
-                {legende.length > 0 && (
+                {zeichnen?.ebeneId === ebene.id && zeichnen.art === 'bearbeiten' && onEbeneErsetzt ? (
+                  <LegendenEditor
+                    ebene={ebene}
+                    onErsetzt={onEbeneErsetzt}
+                    onGeloescht={() => onEbeneGeloescht?.()}
+                    onFehler={(t) => onFehler?.(t)}
+                  />
+                ) : legende.length > 0 && (
                   <div className="wk-legende">
                     {legende.map((l) => {
                       const aktiv = hervor?.ebeneId === ebene.id && hervor.schluessel === l.schluessel;

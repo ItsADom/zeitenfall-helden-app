@@ -982,7 +982,22 @@ One commit per step on `develop`.
 5. **Client editing**: selection, corner and midpoint handles, snapping to
    corners and edges, linked drag (within the shown timeline), Alt detach,
    delete corner, shape panel, legend editor; edits under the lens become
-   deviations, deviation markers, „Zurück zum Kanon".
+   deviations, deviation markers, „Zurück zum Kanon". *Built*: a third
+   mode per layer, „Bearbeiten". The handles and the drag live in
+   `client/src/weltkarte/formEditor.ts` (imperative Leaflet, own pane); the
+   geometry rules (snap, link, move, insert, hit test) are pure functions in
+   `shared/src/weltkarteBearbeiten.ts`. A drop saves every shape it touched
+   in one batch PATCH. The shape panel (`FormPanel.tsx`) takes the place
+   panel's slot: name, legend entry, „für alle" (canon only), per-group
+   knowledge, delete or „in dieser Zeitlinie entfernen", a „↺ Kanon" per
+   deviating field under the lens and the per-group deviation list in the
+   canon view. In edit mode the layer's legend turns into its editor
+   (`LegendenEditor.tsx`: colour, name, order, delete; layer rename and
+   delete). Deviating shapes get a dashed outline and a tooltip suffix.
+   Resetting only one field can unlink a shared corner (the neighbour keeps
+   its deviation); that is accepted, since the GM resets what they mean to.
+   Restoring a shape removed in a timeline goes through the deviation list
+   („↺ Kanon"), as the shape itself is no longer drawn there.
 6. **Verification** in the browser (GM drawing neighbouring regions; players
    of two groups with Verborgen/Umriss/Bekannt mixes and a shroud area; a
    border moved in one group's timeline only; light + dark; phone viewing)

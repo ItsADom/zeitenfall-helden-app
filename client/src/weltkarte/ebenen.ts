@@ -35,6 +35,8 @@ export interface AnzeigeForm {
   blass: boolean;
   /** Part of the highlighted legend entry. */
   betont: boolean;
+  /** GM: differs from the canon in the timeline shown (lens), or in some timeline (canon view). */
+  abweichend: boolean;
 }
 
 export interface LegendenZeile {
@@ -59,6 +61,8 @@ interface Eintrag {
   legendeId: number | null;
   /** null = the group in the GM's lens doesn't know it. */
   stufe: FormStufe | null;
+  /** GM only: canon view = the groups whose timelines differ; lens = [that group] if it differs. */
+  abweichendFuer: number[];
 }
 
 function eintraegeVon(e: KartenEbene, gmGesamt: boolean, blick: number | null): Eintrag[] {
@@ -70,9 +74,18 @@ function eintraegeVon(e: KartenEbene, gmGesamt: boolean, blick: number | null): 
       name: z.name,
       legendeId: z.legendeId,
       stufe: z.stufe,
+      abweichendFuer: z.abweichendFuer,
     }));
   }
-  return e.formen.map((f) => ({ id: f.id, art: f.art, punkte: f.punkte, name: f.name, legendeId: f.legendeId, stufe: f.stufe }));
+  return e.formen.map((f) => ({
+    id: f.id,
+    art: f.art,
+    punkte: f.punkte,
+    name: f.name,
+    legendeId: f.legendeId,
+    stufe: f.stufe,
+    abweichendFuer: [],
+  }));
 }
 
 /** Legend key of a shape: its entry, or 'ohne' when a player only knows the outline or there is none. */
@@ -143,6 +156,13 @@ export function anzeigeFormen(
       const { breite, hoehe } = rahmen(x.punkte);
       const label = x.art === 'flaeche' && !(nurUmriss && !gmGesamt) ? (x.name ?? l?.name ?? null) : null;
       const teile = [x.name, l?.name].filter((t): t is string => !!t);
+      const abweichend = x.abweichendFuer.length > 0;
+      // The marker's words: under the lens this world differs, in the canon some do.
+      const abweichung = !abweichend
+        ? ''
+        : blick !== null
+          ? ' (weicht vom Kanon ab)'
+          : ` (weicht ab in ${x.abweichendFuer.length} ${x.abweichendFuer.length === 1 ? 'Zeitlinie' : 'Zeitlinien'})`;
       ergebnis.push({
         id: x.id,
         ebeneId: e.id,
@@ -152,11 +172,12 @@ export function anzeigeFormen(
         labelBei: label ? labelPunkt(x.punkte, Math.max(1, Math.min(breite, hoehe) / 50)) : null,
         breite,
         hoehe,
-        titel: teile.length ? teile.join(' · ') : x.art === 'flaeche' ? 'Unbekanntes Gebiet' : 'Unbekannt',
+        titel: (teile.length ? teile.join(' · ') : x.art === 'flaeche' ? 'Unbekanntes Gebiet' : 'Unbekannt') + abweichung,
         farbe,
         schraffur: nurUmriss || (x.art === 'flaeche' && !l),
         blass: (gmGesamt && blick !== null && x.stufe === null) || (imFokus && !betont),
         betont,
+        abweichend,
       });
     }
   }

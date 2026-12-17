@@ -260,6 +260,7 @@ export const Karte = forwardRef<
         f.farbe ? '' : 'wk-form--ohne',
         f.blass ? 'wk-form--blass' : '',
         f.betont ? 'wk-form--betont' : '',
+        f.abweichend ? 'wk-form--abweichend' : '',
       ]
         .filter(Boolean)
         .join(' ');

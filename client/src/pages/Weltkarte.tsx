@@ -32,6 +32,7 @@ import type { Zeichenmodus } from '../weltkarte/EbenenLeiste';
 import type { FormDaten } from '../weltkarte/FormDialog';
 import { FormDialog } from '../weltkarte/FormDialog';
 import { KuerzelLegende } from '../weltkarte/KuerzelLegende';
+import { FormPanel } from '../weltkarte/FormPanel';
 import { anzeigeFormen, ebenenUebersicht } from '../weltkarte/ebenen';
 import type { Hervorhebung } from '../weltkarte/ebenen';
 
@@ -363,6 +364,14 @@ export default function Weltkarte() {
             .map((z) => ({ id: z.form.id, art: z.form.art, punkte: z.punkte }))
         : [],
     [gmGesamt, zeichenEbene, blick],
+  );
+  // The selected shape in the timeline shown, for its panel.
+  const gewaehlteZf = useMemo(
+    () =>
+      werkzeug === 'bearbeiten' && gmGesamt && zeichenEbene && gewaehlteForm !== null
+        ? (formenDerZeitlinie(zeichenEbene, blick).find((z) => z.form.id === gewaehlteForm) ?? null)
+        : null,
+    [werkzeug, gmGesamt, zeichenEbene, gewaehlteForm, blick],
   );
   const bearbeitung = useMemo<EditorDaten | null>(
     () =>
@@ -1004,6 +1013,13 @@ export default function Weltkarte() {
             zeichnen={werkzeug === 'zeichnen' || werkzeug === 'bearbeiten' ? zeichenModus : null}
             onZeichnen={gmGesamt && karte.kachelVersion > 0 ? zeichnenSetzen : undefined}
             onNeueEbene={gmGesamt ? () => setNeueEbene(true) : undefined}
+            onEbeneErsetzt={gmGesamt ? (e) => ebeneErsetzen(e) : undefined}
+            onEbeneGeloescht={() => {
+              setWerkzeug(null);
+              setHervor(null);
+              nachladen();
+            }}
+            onFehler={setFehler}
           />
 
           <section className={`wk-sektion${filterZu ? ' wk-sektion--zu' : ''}`}>
@@ -1135,7 +1151,9 @@ export default function Weltkarte() {
           </section>
         </aside>
 
-        <section className={`wk-kartenbox${gewaehlterOrt || werkzeug === 'route' ? ' wk-kartenbox--detail' : ''}`}>
+        <section
+          className={`wk-kartenbox${gewaehlterOrt || werkzeug === 'route' || gewaehlteZf ? ' wk-kartenbox--detail' : ''}`}
+        >
           {karte.kachelVersion > 0 ? (
             <Karte
               ref={karteRef}
@@ -1210,6 +1228,18 @@ export default function Weltkarte() {
               setRastAlle={setRastAlle}
               kmProPx={karte.kmProPx}
               onSchliessen={() => setWerkzeug(null)}
+            />
+          )}
+          {gewaehlteZf && zeichenEbene && (
+            <FormPanel
+              key={gewaehlteZf.form.id}
+              ebene={zeichenEbene}
+              zf={gewaehlteZf}
+              blick={blick}
+              gruppen={gruppen}
+              onAktualisiert={(e) => ebeneErsetzen(e)}
+              onFehler={setFehler}
+              onSchliessen={() => setGewaehlteForm(null)}
             />
           )}
           {gewaehlterOrt && werkzeug !== 'route' && (
