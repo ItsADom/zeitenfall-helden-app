@@ -3726,10 +3726,6 @@ export function writeSheetData(
       }
     }
 
-    // An export from before the built-in Vorteile tab brings the old dynamic
-    // one: move it right away, like the boot pass does for existing sheets.
-    if (!data.vorteile) vorteileAltReiterFuer(charId);
-
     if (data.visibility) saveVisibility(charId, data.visibility as Record<string, unknown>);
 
     // Spaltenbreiten aus der Datei übernehmen, damit ein importierter Charakter
@@ -3751,6 +3747,11 @@ export function writeSheetData(
       })
       .filter((key) => key !== '');
     if (order.length) saveTabOrder(charId, order);
+
+    // An export from before the built-in Vorteile tab brings the old dynamic
+    // one: move it right away, like the boot pass does for existing sheets.
+    // After the tab order, so „Vorteile" takes the old tab's place in it.
+    if (!data.vorteile) vorteileAltReiterFuer(charId);
     return tabIdMap;
   }
 }
