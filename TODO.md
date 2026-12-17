@@ -192,3 +192,18 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   rollback onto older code still shows portraits. Once a release has gone by
   without needing one, delete the table and the fallback branches in
   `assets/portraits.ts`. Not before: it is the only copy an older build can see.
+- **In-game calendar** — players see what in-game day it is and log what they
+  did on which day. Open questions for the concept:
+  - Shared or per group? The world map already treats every group as its own
+    timeline, which leans per group (each group's "today" advances on its
+    own); event groups and the planned meeting hub mix members of several
+    groups, so they need an answer too (whose date applies there?).
+  - Which calendar: months, weekdays and year count of the setting, or a plain
+    day counter at first?
+  - Who moves the date forward: GM only (fits "GM is always present"), and
+    should the existing „Neuer Spieltag" (Schicksalspunkte/training reset)
+    tie into it, or stay separate since a session can span several in-game days?
+  - What gets logged: free-text notes per day per group (shared notebook like
+    the map's group notes), per character, or both? GM-only entries?
+  - Links worth considering later: map places and routes (the travel
+    calculator already yields travel days), the wiki, the dice feed.
