@@ -120,10 +120,25 @@ describe('Wetter', () => {
     expect(naechsterWettermacher([], 1)).toBeNull();
   });
 
-  it('keeps the stored order, drops leavers, appends newcomers', () => {
+  it('keeps the stored order, drops leavers, puts newcomers where they belong', () => {
     expect(wetterReihenfolge([3, 1, 2], [1, 2, 3])).toEqual([3, 1, 2]);
     expect(wetterReihenfolge([3, 1, 2], [1, 3, 4])).toEqual([3, 1, 4]);
+    // Members given alphabetically (10 = Anna, 20 = Ben, 30 = Clara, 40 = Dora):
+    // a newcomer slots in alphabetically, not at the end.
+    expect(wetterReihenfolge([10, 30, 40], [10, 20, 30, 40])).toEqual([10, 20, 30, 40]);
+    expect(wetterReihenfolge([20, 30], [10, 20, 30])).toEqual([10, 20, 30]);
+    expect(wetterReihenfolge([10, 20], [10, 20, 30])).toEqual([10, 20, 30]);
     expect(wetterReihenfolge([], [5, 4])).toEqual([5, 4]);
     expect(wetterReihenfolge([2, 2, 1], [1, 2])).toEqual([2, 1]);
+  });
+
+  it('gives a newcomer a turn only when the rotation reaches them', () => {
+    // Ben is Wettermacher today; Clara joins (alphabetically after Ben): she is next.
+    const mitClara = wetterReihenfolge([10, 20, 40], [10, 20, 30, 40]);
+    expect(naechsterWettermacher(mitClara, 20)).toBe(30);
+    // Dora is Wettermacher today; Ben joins before her: the round goes on to Anna, Ben comes after.
+    const mitBen = wetterReihenfolge([10, 30, 40], [10, 20, 30, 40]);
+    expect(naechsterWettermacher(mitBen, 40)).toBe(10);
+    expect(naechsterWettermacher(mitBen, 10)).toBe(20);
   });
 });

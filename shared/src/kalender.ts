@@ -225,13 +225,25 @@ export function naechsterWettermacher(reihenfolge: number[], aktuell: number | n
 
 /**
  * The effective rotation: the stored order, minus characters that left the
- * group, plus new members (in the order given, i.e. by name) at the end.
+ * group, plus new members at the place they belong. `mitglieder` comes in the
+ * default order (alphabetical by player); a newcomer goes in front of the
+ * first stored member who sorts after them, so in an alphabetical rotation
+ * they land exactly where they belong. Today's Wettermacher is fixed on the
+ * day itself, so a newcomer only gets a turn once the rotation reaches them
+ * on a later day.
  */
 export function wetterReihenfolge(gespeichert: number[], mitglieder: number[]): number[] {
-  const da = new Set(mitglieder);
-  const rest = gespeichert.filter((id, i) => da.has(id) && gespeichert.indexOf(id) === i);
-  const drin = new Set(rest);
-  return [...rest, ...mitglieder.filter((id) => !drin.has(id))];
+  const rang = new Map(mitglieder.map((id, i) => [id, i]));
+  const reihe = gespeichert.filter((id, i) => rang.has(id) && gespeichert.indexOf(id) === i);
+  const drin = new Set(reihe);
+  for (const id of mitglieder) {
+    if (drin.has(id)) continue;
+    const r = rang.get(id)!;
+    const vor = reihe.findIndex((x) => rang.get(x)! > r);
+    reihe.splice(vor === -1 ? reihe.length : vor, 0, id);
+    drin.add(id);
+  }
+  return reihe;
 }
 
 // ---------------------------------------------------------------------------
