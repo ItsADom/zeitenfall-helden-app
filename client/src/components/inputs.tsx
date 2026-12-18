@@ -140,10 +140,14 @@ export function NumInput({
       {/* tabIndex -1: the field itself already steps with the arrow keys. */}
       <span className="num-step-btns">
         <button type="button" tabIndex={-1} title="+1" disabled={max !== undefined && safe >= max} onClick={() => step(1)}>
-          ▲
+          <svg viewBox="0 0 8 5" aria-hidden="true">
+            <path d="M0 5 4 0 8 5Z" />
+          </svg>
         </button>
         <button type="button" tabIndex={-1} title="−1" disabled={min !== undefined && safe <= min} onClick={() => step(-1)}>
-          ▼
+          <svg viewBox="0 0 8 5" aria-hidden="true">
+            <path d="M0 0 4 5 8 0Z" />
+          </svg>
         </button>
       </span>
     </span>

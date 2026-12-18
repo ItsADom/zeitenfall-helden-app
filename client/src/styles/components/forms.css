@@ -157,13 +157,14 @@ table.sheet input[type='number'] {
   -moz-appearance: textfield;
 }
 
-/* NumInput with `stepper`: the field plus a narrow column of ▲/▼ for ±1.
-   Replaces the native spinner, which is hidden in tables (above) because it
-   clips the digits; this one sits beside the number instead of over it. */
+/* NumInput with `stepper`: ▲/▼ for ±1 inside the field's right edge, styled
+   like the browser's own spinner (the money and Karma fields show that one),
+   so both kinds of number field look the same. The native one is hidden in
+   tables (above) because it overlays and clips the digits; this one reserves
+   its own room through the input's right padding instead. */
 .num-step {
+  position: relative;
   display: inline-flex;
-  align-items: stretch;
-  gap: 0.125rem;
   width: 100%;
   min-width: 0;
   /* The buttons only show where the cell leaves room for the number next to
@@ -177,31 +178,42 @@ table.sheet input[type='number'] {
   min-width: 0;
   width: auto;
 }
+table.sheet .num-step > input[type='number'],
+.num-step > input[type='number'] {
+  padding-right: 1.125rem;
+}
 .num-step-btns {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  right: 2px;
   display: flex;
   flex-direction: column;
-  flex: 0 0 auto;
+  width: 0.875rem;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
 }
 .num-step-btns button {
   flex: 1 1 0;
-  width: 0.875rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 3px;
+  border: none;
+  border-radius: 2px;
   background: transparent;
-  color: var(--muted);
-  font-size: 0.5rem;
-  line-height: 1;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
   cursor: pointer;
 }
-.num-step-btns button + button {
-  margin-top: 1px;
+.num-step-btns svg {
+  width: 0.4375rem;
+  height: auto;
+  fill: currentColor;
 }
 .num-step-btns button:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--input-bg);
+  color: var(--text);
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
 }
 .num-step-btns button:disabled {
   opacity: 0.35;
@@ -211,15 +223,29 @@ table.sheet input[type='number'] {
   .num-step-btns {
     display: none;
   }
+  table.sheet .num-step > input[type='number'],
+  .num-step > input[type='number'] {
+    padding-right: 0.375rem;
+  }
 }
 @media (pointer: coarse) {
-  .num-step-btns button {
-    width: 1.75rem;
-    font-size: 0.75rem;
+  .num-step-btns {
+    width: 1.5rem;
+  }
+  table.sheet .num-step > input[type='number'],
+  .num-step > input[type='number'] {
+    padding-right: 1.75rem;
+  }
+  .num-step-btns svg {
+    width: 0.625rem;
   }
   @container (max-width: 4.25rem) {
     .num-step-btns {
       display: none;
+    }
+    table.sheet .num-step > input[type='number'],
+    .num-step > input[type='number'] {
+      padding-right: 0.375rem;
     }
   }
 }
