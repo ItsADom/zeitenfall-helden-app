@@ -364,6 +364,7 @@ BACKUP_KEEP=14
 BACKUP_INTERVAL_HOURS=24
 BACKUP_ASSETS_KEEP=8
 BACKUP_ASSETS_INTERVAL_HOURS=168
+ASSETS_QUARANTAENE_TAGE=30
 SESSION_TTL_DAYS=30
 GM_PASSWORD=PLATZHALTER_GM
 ADMIN_USER=PLATZHALTER_ADMIN_NAME
@@ -1255,13 +1256,44 @@ dahin nicht löschen. Der Lauf ist wiederholbar: er füllt nur Lücken.
 journalctl -u helden-app | grep 'Porträt'
 ```
 
-Derselbe wöchentliche Takt räumt außerdem verwaiste Bilder weg — solche, deren
-Wiki-Seite oder Charakter gelöscht wurde. SQLite kann nicht über Dateigrenzen
-kaskadieren, deshalb gibt es diesen Durchlauf zusätzlich zu den Lösch-Haken im
-Code. Was er entfernt, steht im Journal:
+**Verwaiste Bilder.** Beim Start und danach im selben wöchentlichen Takt räumt der
+Server Bilder weg, deren Charakter, Wiki-Seite, Gruppe, Haus, Spieltisch oder Karte
+es in `helden.db` nicht mehr gibt. SQLite kann nicht über Dateigrenzen kaskadieren,
+deshalb gibt es diesen Durchlauf zusätzlich zu den Lösch-Haken im Code. Weil er sich
+dabei ganz auf `helden.db` verlässt, stehen drei Sicherungen davor:
+
+- **Paar-Kennung.** Beide Dateien tragen dieselbe zufällige Kennung (`helden.db` in
+  `app_meta`, `helden-assets.db` in ihrer Tabelle `meta`). Passen sie nicht
+  zusammen, etwa weil `HELDEN_DB` auf eine leere oder falsche Datei zeigt, räumt der
+  Server **nichts** auf. Eine fehlende Kennung wird nur dort von selbst ergänzt, wo
+  die Bilddatenbank leer ist; sonst bestätigt die Verwaltung das Paar unter
+  **Verwaltung → Wartung → Verwaiste Bilder**.
+- **Bremse.** Fehlen auf einmal mehr als ein Viertel aller Bild-Besitzer (und mehr
+  als fünf), passiert ebenfalls nichts. Gezählt werden Besitzer, nicht Bilder: Eine
+  gelöschte Karte mit Hunderten Kacheln zählt einmal. Ist es gewollt, lässt es sich
+  in der Wartung einmalig „trotzdem aufräumen".
+- **Quarantäne.** Auch ein regulärer Lauf löscht nicht, sondern verschiebt in die
+  Tabelle `assets_quarantaene`. Endgültig gelöscht wird erst nach
+  `ASSETS_QUARANTAENE_TAGE` Tagen (Vorgabe 30). Was dort liegt, zeigt die Wartung.
+
+Übersprungene Läufe, Verschiebungen und endgültige Löschungen stehen im Journal:
 
 ```bash
 journalctl -u helden-app | grep '\[assets\]'
+```
+
+**Bilder aus der Quarantäne zurückholen.** Erst prüfen, welcher Besitzer die Id
+**jetzt** in `helden.db` trägt: Nach dem Zurückspielen einer älteren Sicherung
+vergibt `helden.db` dieselben Ids neu, und die Bilder landeten sonst beim falschen
+Charakter. Gibt es den Besitzer gar nicht, verschiebt der nächste Lauf sie einfach
+wieder. Bilder, deren Name inzwischen neu vergeben ist, bleiben liegen (das Skript
+meldet sie).
+
+```bash
+sudo -H -u helden env PATH=/opt/node22/bin:/usr/bin:/bin \
+  sh -c "cd /srv/helden/app && npm run bilder:zurueck -- /srv/helden/data/helden-assets.db --liste"
+sudo -H -u helden env PATH=/opt/node22/bin:/usr/bin:/bin \
+  sh -c "cd /srv/helden/app && npm run bilder:zurueck -- /srv/helden/data/helden-assets.db character 18"
 ```
 
 **Jede Sicherung wird beim Anlegen geprüft.** Bevor eine neue Datei ihren
@@ -1321,15 +1353,16 @@ der Aufräum-Muster und bleibt liegen, bis es von Hand gelöscht wird. Zurück z
 Stand davor: Dienst stoppen, `/srv/helden/data` leeren, Archiv dorthin auspacken,
 Dienst starten.
 
-**Warum auch die Bilder?** Der Server räumt **gleich beim Start** verwaiste Bilder
-weg: alles in `helden-assets.db`, dessen Charakter, Wiki-Seite, Gruppe, Haus oder
-Karte in `helden.db` nicht (mehr) vorkommt. Nach dem Zurückspielen einer älteren
-`helden.db` trifft das jedes Bild, das nach dem Sicherungstag angelegt wurde, und
-es wird aus der **aktuellen** Bilddatenbank gelöscht. Ohne das Archiv oben wäre
-dieser Schritt nicht mehr rückgängig zu machen, etwa wenn sich das Zurückspielen
-als Irrtum herausstellt. Gehört ein Bilderstand zum selben Zeitraum, lässt er sich
-im selben Zug zurückspielen: vor dem Start nach `/srv/helden/data/helden-assets.db`
-kopieren und `helden-assets.db-wal`/`-shm` löschen, genau wie oben bei `helden.db`.
+**Was dabei mit den Bildern passiert.** Nach dem Zurückspielen einer älteren
+`helden.db` gehört jedes Bild, das nach dem Sicherungstag angelegt wurde, zu einem
+Besitzer, den es dort noch nicht gibt. Trägt die Sicherung schon die Paar-Kennung,
+verschiebt der erste Lauf nach dem Start diese Bilder in die Quarantäne; dort sind
+sie 30 Tage lang zu retten (siehe oben). Stammt die Sicherung von vor der Kennung,
+räumt der Server gar nichts auf, bis die Verwaltung das Paar in der Wartung
+bestätigt. Gehört ein Bilderstand zum selben Zeitraum, lässt er sich im selben Zug
+zurückspielen: vor dem Start nach `/srv/helden/data/helden-assets.db` kopieren und
+`helden-assets.db-wal`/`-shm` löschen, genau wie oben bei `helden.db`. Das Archiv
+`vor-restore-….tar.gz` bleibt in jedem Fall der Weg zurück zum Stand davor.
 
 ### Auslagerung nach OneDrive (täglich 00:00)
 

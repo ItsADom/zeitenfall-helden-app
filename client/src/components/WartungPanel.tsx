@@ -4,6 +4,7 @@ import { useThemeControls } from '../App';
 import { Dialog } from './Dialog';
 import { HoldButton } from './HoldButton';
 import { SicherungenStatus } from './SicherungenStatus';
+import { BilderAufraeumen } from './BilderAufraeumen';
 import { useWartung } from './wartung';
 
 // The "Wartung" tab of the Verwaltung: the one place from which an admin can
@@ -66,6 +67,7 @@ export function WartungPanel() {
           <code> HELDEN_DEPLOY_DIR</code>.
         </p>
         <SicherungenStatus />
+        <BilderAufraeumen />
       </>
     );
   }
@@ -152,6 +154,7 @@ export function WartungPanel() {
       </Dialog>
 
       <SicherungenStatus />
+      <BilderAufraeumen />
     </>
   );
 }

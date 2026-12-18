@@ -58,6 +58,40 @@ const SCHEMA = `
   -- Lookup by role: a world map has hundreds of tiles per owner, each one
   -- addressed as rolle 'kachel:<version>:<z>/<x>/<y>' (weltkarte/kacheln.ts).
   CREATE INDEX IF NOT EXISTS idx_assets_rolle ON assets (owner_type, owner_id, rolle);
+
+  -- Where the orphan sweep (assets/sweep.ts) puts an image instead of deleting
+  -- it: same columns as assets, plus the moment it arrived. A separate table on
+  -- purpose, not a flag: nothing that reads assets can see these rows, so an id
+  -- that helden.db hands out again later (after a restore, say) never inherits
+  -- somebody else's picture. Final delete after ASSETS_QUARANTAENE_TAGE days.
+  -- slug is NOT unique here: the same picture may come and go more than once.
+  CREATE TABLE IF NOT EXISTS assets_quarantaene (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL,
+    owner_type TEXT NOT NULL,
+    owner_id INTEGER NOT NULL,
+    rolle TEXT NOT NULL DEFAULT '',
+    titel TEXT NOT NULL DEFAULT '',
+    mime TEXT NOT NULL DEFAULT 'image/jpeg',
+    bytes INTEGER NOT NULL DEFAULT 0,
+    breite INTEGER NOT NULL DEFAULT 0,
+    hoehe INTEGER NOT NULL DEFAULT 0,
+    pos INTEGER NOT NULL DEFAULT 0,
+    gm_only INTEGER NOT NULL DEFAULT 0,
+    data BLOB NOT NULL,
+    uploader_user_id INTEGER,
+    uploader_name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    quarantaene_seit INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_assets_quarantaene_seit ON assets_quarantaene (quarantaene_seit);
+
+  -- Small key/value store of this file. Holds the pair marker that ties it to
+  -- one helden.db (see assets/sweep.ts).
+  CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT ''
+  );
 `;
 
 /**

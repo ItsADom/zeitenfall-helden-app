@@ -31,3 +31,52 @@ export interface SicherungsReihe {
 export interface SicherungsStatus {
   reihen: SicherungsReihe[];
 }
+
+// --- Orphan image sweep (server/src/assets/sweep.ts) ---
+
+/**
+ * How one sweep run ended:
+ *  - 'aufgeraeumt': ran; orphans (if any) went into quarantine
+ *  - 'paar':        skipped, helden.db and helden-assets.db do not belong together
+ *  - 'gebremst':    skipped, it would have orphaned implausibly many owners at once
+ *  - 'fehler':      threw; nothing was moved
+ */
+export type AufraeumArt = 'aufgeraeumt' | 'paar' | 'gebremst' | 'fehler';
+
+export interface AufraeumLauf {
+  /** Unix milliseconds. */
+  zeit: number;
+  art: AufraeumArt;
+  /** Owners whose images went into quarantine (or would have, when skipped). At most 50 listed. */
+  verwaist: { ownerType: string; ownerId: number }[];
+  /** All orphaned owners, even beyond the 50 listed. */
+  verwaistAnzahl: number;
+  /** Owners that have images at all, across every owner type. */
+  besitzerGesamt: number;
+  /** Images moved into quarantine by this run. */
+  bilderVerschoben: number;
+  /** Images deleted for good by this run (past the quarantine period). */
+  endgueltigGeloescht: number;
+  /** Why it was skipped or failed; '' otherwise. */
+  meldung: string;
+}
+
+export interface QuarantaeneEintrag {
+  ownerType: string;
+  ownerId: number;
+  bilder: number;
+  bytes: number;
+  /** Unix milliseconds: when these images went into quarantine. */
+  seit: number;
+}
+
+/** GET /api/admin/bilder-aufraeumen */
+export interface BilderAufraeumStatus {
+  /** Do the two database files belong together right now? null: image file not available. */
+  paarOk: boolean | null;
+  paarMeldung: string;
+  letzterLauf: AufraeumLauf | null;
+  bilder: number;
+  quarantaeneTage: number;
+  quarantaene: QuarantaeneEintrag[];
+}

@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import { ACCESS_DENIED, LIST_SECTION_IDS, MAX_TAB_KEYS, normalizeColumns, normalizeTabOrder, normalizeWidths, ohneVerborgeneItems } from 'shared';
-import type { CoinPouch, Item, ItemOwnerType, SicherungsStatus, UserInfo } from 'shared';
+import type { BilderAufraeumStatus, CoinPouch, Item, ItemOwnerType, SicherungsStatus, UserInfo } from 'shared';
 import { MAX_CHIME_BYTES, istWavKopf } from 'shared';
 import { instanceGate, mayEnter } from './accessGate.js';
 import {
@@ -72,6 +72,7 @@ import { listFavoriteProbes, listRollableProbes } from './diceSource.js';
 import { broadcastBoardImageCreated, broadcastWartung, pushSchicksalspunkte, pushWoundsBoardSync } from './ws.js';
 import { BOOT_ID, deployLaeuft, deployVerfuegbar, leseDeployStatus, stossDeployAn } from './deploy.js';
 import { sicherungsStatus } from './backup.js';
+import { aufraeumStatus, bestaetigePaar, fegeVerwaisteBilder } from './assets/sweep.js';
 import {
   MAX_TABLE_COLUMNS,
   MAX_TABLE_KEY,
@@ -3285,6 +3286,38 @@ api.get('/admin/deploy/status', requireAuth, requireAdmin, (_req, res) => {
 // this is operations. File names only, never the backup directory's path.
 api.get('/admin/backups', requireAuth, requireAdmin, (_req, res) => {
   const antwort: SicherungsStatus = { reihen: sicherungsStatus() };
+  res.json(antwort);
+});
+
+// The orphan image sweep (assets/sweep.ts): its last run, the quarantine, and
+// the two things only an admin may decide. Both actions are logged with who
+// asked, like the deploy: they lift a guard that exists to prevent data loss.
+api.get('/admin/bilder-aufraeumen', requireAuth, requireAdmin, (_req, res) => {
+  const antwort: BilderAufraeumStatus = aufraeumStatus();
+  res.json(antwort);
+});
+
+// "These two files belong together" — after the pair check refused them.
+// Runs the sweep right away, WITH the brake, so the answer shows what it did.
+api.post('/admin/bilder-aufraeumen/paar', requireAuth, requireAdmin, (req, res) => {
+  console.log(`[assets] Paar-Bestätigung angefordert von ${req.user!.username} (id ${req.user!.id})`);
+  try {
+    bestaetigePaar();
+  } catch (err) {
+    res.status(409).json({ error: err instanceof Error ? err.message : 'Paar ließ sich nicht bestätigen' });
+    return;
+  }
+  fegeVerwaisteBilder();
+  const antwort: BilderAufraeumStatus = aufraeumStatus();
+  res.json(antwort);
+});
+
+// One run past the brake. Still only into quarantine, never a final delete of
+// anything that was not already past its quarantine period.
+api.post('/admin/bilder-aufraeumen/ohne-bremse', requireAuth, requireAdmin, (req, res) => {
+  console.log(`[assets] Aufräumen ohne Bremse angefordert von ${req.user!.username} (id ${req.user!.id})`);
+  fegeVerwaisteBilder({ ohneBremse: true });
+  const antwort: BilderAufraeumStatus = aufraeumStatus();
   res.json(antwort);
 });
 

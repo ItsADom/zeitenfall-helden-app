@@ -256,32 +256,88 @@ export function loescheAssetsFuer(ownerType: OwnerTyp, ownerId: number): number 
   return db.prepare('DELETE FROM assets WHERE owner_type = ? AND owner_id = ?').run(ownerType, ownerId).changes;
 }
 
-/**
- * The safety net under that hook, because hooks get missed — a delete path
- * added later, a crash between the two databases, a row written by hand.
- * Removes assets whose owner no longer exists in helden.db.
- *
- * The live id set is passed IN rather than queried here: this module must not
- * know about the other database, and the caller does.
- */
-export function fegeVerwaisteAssets(ownerType: OwnerTyp, lebendeIds: ReadonlySet<number>): number {
-  const db = assetsDb();
-  if (!db) return 0;
-  const besitzer = db
-    .prepare('SELECT DISTINCT owner_id AS id FROM assets WHERE owner_type = ?')
-    .all(ownerType) as { id: number }[];
-  const verwaist = besitzer.map((b) => b.id).filter((id) => !lebendeIds.has(id));
-  if (verwaist.length === 0) return 0;
+// --- Orphan sweep building blocks (the decisions live in assets/sweep.ts) ---
+//
+// The sweep never deletes an image outright: it moves it into
+// assets_quarantaene, where nothing else can see it, and only empties that
+// table after a grace period. This module knows nothing about helden.db; the
+// sweep hands in the owner ids that still exist.
 
-  const loeschen = db.transaction(() => {
+/** Every distinct owner id of one owner type that has at least one image. */
+export function besitzerMitBildern(ownerType: OwnerTyp): number[] {
+  const db = assetsDb();
+  if (!db) return [];
+  return (db.prepare('SELECT DISTINCT owner_id AS id FROM assets WHERE owner_type = ?').all(ownerType) as { id: number }[]).map(
+    (r) => r.id,
+  );
+}
+
+const QUARANTAENE_SPALTEN =
+  'slug, owner_type, owner_id, rolle, titel, mime, bytes, breite, hoehe, pos, gm_only, data, uploader_user_id, uploader_name, created_at';
+
+/** Moves every image of these owners into quarantine. Returns the number of images moved. */
+export function stelleUnterQuarantaene(ownerType: OwnerTyp, ownerIds: readonly number[], jetzt = Date.now()): number {
+  const db = assetsDb();
+  if (!db || ownerIds.length === 0) return 0;
+  const verschieben = db.transaction(() => {
+    const kopiere = db.prepare(
+      `INSERT INTO assets_quarantaene (${QUARANTAENE_SPALTEN}, quarantaene_seit)
+       SELECT ${QUARANTAENE_SPALTEN}, ? FROM assets WHERE owner_type = ? AND owner_id = ?`,
+    );
+    const entferne = db.prepare('DELETE FROM assets WHERE owner_type = ? AND owner_id = ?');
     let n = 0;
-    const stmt = db.prepare('DELETE FROM assets WHERE owner_type = ? AND owner_id = ?');
-    for (const id of verwaist) n += stmt.run(ownerType, id).changes;
+    for (const id of ownerIds) {
+      kopiere.run(jetzt, ownerType, id);
+      n += entferne.run(ownerType, id).changes;
+    }
     return n;
   });
-  const anzahl = loeschen();
-  // Loud on purpose: a sweeper that quietly deletes things is indistinguishable
-  // from a bug that quietly deletes things.
-  console.log(`[assets] ${anzahl} verwaiste Bild(er) entfernt (${ownerType}: ${verwaist.join(', ')})`);
-  return anzahl;
+  return verschieben();
+}
+
+/** Final delete of everything that has been in quarantine since before `vor` (Unix ms). */
+export function leereQuarantaene(vor: number): number {
+  const db = assetsDb();
+  if (!db) return 0;
+  return db.prepare('DELETE FROM assets_quarantaene WHERE quarantaene_seit < ?').run(vor).changes;
+}
+
+export interface QuarantaeneGruppe {
+  ownerType: string;
+  ownerId: number;
+  bilder: number;
+  bytes: number;
+  seit: number;
+}
+
+/** What is in quarantine, one line per former owner, newest first. */
+export function quarantaeneInhalt(): QuarantaeneGruppe[] {
+  const db = assetsDb();
+  if (!db) return [];
+  return db
+    .prepare(
+      `SELECT owner_type AS ownerType, owner_id AS ownerId, COUNT(*) AS bilder, SUM(bytes) AS bytes, MIN(quarantaene_seit) AS seit
+       FROM assets_quarantaene GROUP BY owner_type, owner_id ORDER BY seit DESC, owner_type, owner_id`,
+    )
+    .all() as QuarantaeneGruppe[];
+}
+
+/** Images and quarantined images in this file; 0/0 when it could not be opened. */
+export function bilderAnzahl(): { aktiv: number; quarantaene: number } {
+  const db = assetsDb();
+  if (!db) return { aktiv: 0, quarantaene: 0 };
+  const n = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
+  return { aktiv: n('SELECT COUNT(*) AS n FROM assets'), quarantaene: n('SELECT COUNT(*) AS n FROM assets_quarantaene') };
+}
+
+export function leseAssetsMeta(key: string): string | null {
+  const db = assetsDb();
+  if (!db) return null;
+  return (db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined)?.value ?? null;
+}
+
+export function schreibeAssetsMeta(key: string, value: string): void {
+  assetsDb()
+    ?.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run(key, value);
 }

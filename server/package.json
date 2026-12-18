@@ -11,7 +11,8 @@
     "seed:wiki": "tsx src/seedWikiDemo.ts",
     "seed:testuser": "tsx src/seedTestUser.ts",
     "test": "vitest run",
-    "backup:probe": "tsx src/sicherungsprobe.ts"
+    "backup:probe": "tsx src/sicherungsprobe.ts",
+    "bilder:zurueck": "tsx src/quarantaeneZurueck.ts"
   },
   "dependencies": {
     "better-sqlite3": "^12.2.0",
