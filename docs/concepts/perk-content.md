@@ -1477,24 +1477,33 @@ The code of each perk stands in its header line („Auto: …“).
   the global rules: roll resolved, failed (and not a confirmed Patzer, for
   overrides), not yet re-rolled, a use left. The feed names the perk used.
 - **Thresholds (`P`) are automatic.** The server checks the roll's
-  `ProbeSource` against the perk's check list (below) and resolves with
+  `ProbeSource` against the perk's check group (below) and resolves with
   `kritAb` 9|10 / `patzerAb` 10|11 instead of the fixed 10 in `dice.ts`. Both
   are stored on the roll like `modifier`, so a later `roll.confirm` resolves
   against the same values. Free formula rolls get no threshold perks.
-- **Which checks a perk covers is set on a setup page** (Verwaltung, next to
-  the catalogs), one list per perk with check effects; a one-time setup, not a
-  hidden second category on talents (that would end up as one category per
-  perk anyway, and one field breaks when a talent belongs to two perks). A
-  list holds any mix of:
+- **Which checks a perk covers is set through named check groups** on a
+  setup page (Verwaltung, next to the catalogs): Kampf, Wahrnehmung,
+  Gesellschaft, the *Goldene Finger* set, … A perk points at a group (usually
+  one). Not a hidden second category on talents: that would end up as one
+  category per perk anyway, and one field breaks when a talent belongs to two
+  perks. A group holds any mix of:
   - single talents (*Goldene Finger*: Taschendiebstahl, Schlösserknacken,
     Falschspiel, Gaukeleien, Feinmechanik),
   - whole talent categories, so talents added to the catalog later join
-    automatically (*Glückliche Fügung*: Gesellschaft),
+    automatically (Gesellschaft),
   - attribute checks (*Glückliche Fügung* also on a plain CH check).
 
-  „Kampfproben“ stay a fixed rule in code, since weapons and Ausweichen are
-  not talents: AT/PA/BL/FK, Raufen/Ringen, Ausweichen and the `kampf`
-  talents. *Lieblingswaffe* uses the weapon stored on its pick.
+  The Kampf group additionally has weapon rolls built in (AT/PA/BL/FK,
+  Raufen/Ringen, Ausweichen), since those are not talents.
+  *Lieblingswaffe* uses the weapon stored on its pick.
+- **Spells and Fähigkeiten** are free per-character entries, not a catalog,
+  so the setup page cannot list them:
+  - an ability whose probe has a weapon term (`probeExprHasWeaponTerm`)
+    counts as Kampf automatically;
+  - otherwise the ability carries an optional „Zählt als“ multi-select of
+    check groups (attack spell → Kampf, perception spell → Wahrnehmung), set
+    in its dialog by the player, visible to the GM. New `Ability` field, so it
+    goes through the ability ops; existing abilities start untagged.
 - **Re-roll (`N`)** is a new action on a feed entry. The first attempt stays
   visible on the entry. *Schicksalsgunst* re-rolls a confirmation die
   instead; it counts as that roll's one re-roll. Halved Erschwernis on the
