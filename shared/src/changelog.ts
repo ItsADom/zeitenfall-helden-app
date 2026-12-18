@@ -220,7 +220,7 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Mehrere Karten: Über die Kartenauswahl in der Werkzeugleiste lässt sich zwischen Kontinenten, Ebenen oder anderen Welten wechseln, jede mit eigenen Orten. Beim nächsten Öffnen erscheint die zuletzt gezeigte Karte.',
           'Eingezeichnete Gebiete und Linien: Die Karte zeigt Ebenen wie Reviere, Reiche, Grenzen oder Wege, jeweils mit Legende in der Seitenleiste. Ebenen lassen sich ein- und ausblenden, ein Klick auf einen Legendeneintrag hebt dessen Gebiete hervor.',
           'Von manchen Gebieten ist nur der Umriss bekannt: Sie erscheinen schraffiert und ohne Namen.',
-          'Man berichet von einem seltsamen Mann, der mit einem Otter durch die Lande reist.',
+          'Man berichet von einem seltsamen Krieger, der mit einem Otterwesen durch die Lande reist.',
           'Jede Gruppe sieht die Welt so, wie sie durch ihre eigenen Taten geworden ist. Was eine Gruppe verändert, etwa ein erobertes Gebiet oder ein zerstörtes Dorf, ändert sich nur auf ihrer Karte.',
         ],
         admin: [
@@ -252,7 +252,6 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         title: 'Bildergalerie für Häuser',
         added: [
-          'Der Server merkt sich jetzt, wie oft F5 gedrückt wird, sagt aber nichts dazu.',
           'Jedes Haus im Gruppeninventar hat eine eigene Bildergalerie, etwa für Grundrisse und Referenzfotos. Sie öffnet sich über „Galerie“ neben „Häuser verwalten“; das Haus wird im Dialog gewählt. Hochladen, ansehen, umbenennen und löschen können alle Gruppenmitglieder.',
           'Ein Klick auf ein Bild öffnet die Großansicht mit Vor- und Zurück-Wechsel (Pfeiltasten oder Knöpfe), Zoom (Mausrad, Fingergeste oder Knöpfe) und Verschieben.',
           'In der Großansicht legt „Auf den Tisch legen“ eine Kopie des Bildes auf die aktuelle Szene des Virtuellen Tisches, wo es sich wie jedes andere Tischbild verschieben und skalieren lässt. Wer Bilder auf dem Tisch ablegen darf, richtet sich nach den Tisch-Rechten. Die Spielleitung kann das Bild verborgen ablegen.',
@@ -309,6 +308,17 @@ export const CHANGELOG: ChangelogEntry[] = [
           '(Spielleiter) Auf dem Bogen eines Begleiters wird unter „Würfe“ festgelegt, ob die Spielleitung oder der Spieler würfelt, etwa für einen Knappen, den der Spieler selbst führt. Würfelt der Spieler, erscheint der Wurf unter dem Namen des Begleiters.',
           '(Spielleiter) Gruppenübersicht und Gruppenleiste am Tisch zeigen Begleiter direkt unter ihrem Charakter. „Begleiter aufstellen“ stellt alle Begleiter eines Charakters auf einmal auf den Tisch. „Neuer Spieltag“ setzt auch das Training der Begleiter zurück.',
           '(Spielleiter) Ein Begleiter lässt sich auf seinem Bogen über „Besitzer ändern“ einem anderen Charakter übergeben. Wird ein Charakter gelöscht, gehen seine Begleiter an die Spielleitung und erscheinen in der Charakterübersicht unter „Begleiter ohne Besitzer“.',
+        ],
+      },
+      {
+        title: 'Körper',
+        added: [
+          'Neuer Reiter „Körper“: eine Körperansicht von vorne und hinten, auf der Wunden, Narben, Brandmale, Tätowierungen, Muttermale und magische Male an der Stelle eingetragen werden, an der sie sitzen. Ein Klick setzt einen Punkt, Ziehen zeichnet einen Strich, etwa für eine lange Narbe. Markierungen lassen sich verschieben, und jeder Eintrag hat Bezeichnung, Herkunft und Notiz.',
+          'Zur Wahl stehen die Körperformen schlank, kräftig, klein & stämmig und Vierbeiner (mit Ansicht von links und rechts). Neu angelegte Tierbegleiter beginnen als Vierbeiner; bei bestehenden lässt sich die Körperform im Reiter umstellen. Beim Wechsel bleiben die Markierungen am selben Körperteil.',
+          'Unter dem Körper stehen zwei Listen: Wunden sowie Narben & Male. Wer einen Bogen ansehen darf, sieht auch dessen Körper. Jede Form eines Gestaltwandlers hat ihren eigenen Körper.',
+        ],
+        changed: [
+          'Die Wundzähler in der Seitenleiste und an der Marke am Tisch zählen jetzt die Wunden aus dem Reiter Körper. „+“ trägt eine Wunde ohne Ort ein, deren Stelle sich später festlegen lässt. „−“ fragt, welche Wunde verheilt und ob sie eine Narbe hinterlässt. Bereits eingetragene Wunden erscheinen als Wunden ohne Ort.',
         ],
       },
     ],

@@ -13,8 +13,6 @@
 // eingestreut.
 
 export const funFacts: string[] = [
-  'Die Würfel zeigen jetzt diskreter öfter 20er als alles andere.',
-  'Der Speichern-Button wurde weicher gepolstert, damit hektisches Klicken weniger wehtut.',
   'Kritische Fehlschläge fühlen sich ab sofort spürbar persönlicher an.',
   'Die Wiki-Suche findet jetzt gelegentlich auch Dinge, nach denen niemand gesucht hat.',
   'Der Charakterbogen zwinkert jetzt kurz, wenn ein Wurf ungewöhnlich gut ausfällt.',
@@ -22,7 +20,6 @@ export const funFacts: string[] = [
   'Der Ladebildschirm zeigt jetzt zufällige, frei erfundene Ladehinweise an.',
   'Eine neue Funktion erlaubt es, dem Würfel im Stillen Vorwürfe zu machen.',
   'Lange nicht benutzte Items setzen jetzt gelegentlich sichtbaren Staub an.',
-  'Die Werteanzeige blinzelt jetzt kurz, wenn ein Wert kritisch niedrig wird.',
   'Tippfehler im Chat treten jetzt bevorzugt genau dann auf, wenn es besonders peinlich ist.',
   'Der Mauszeiger zögert jetzt eine Winzigkeit, bevor er auf „Speichern" klicken lässt.',
   'Die App merkt sich jetzt, wer am längsten für seinen Zug braucht — sagt aber nichts dazu.',
@@ -39,8 +36,6 @@ export const funFacts: string[] = [
   'Notizen werden jetzt automatisch gespeichert, kurz bevor man sie eigentlich löschen wollte.',
   'Die Änderungsprotokoll-Seite scrollt sich jetzt minimal widerständiger, wenn zu schnell gescrollt wird.',
   'Die Undo-Funktion wurde eingeführt, denkt sich aber ihren Teil.',
-  'Der Support-Hinweis wurde eine Idee größer, weil er zu oft übersehen wurde.',
   'Pflichtfelder wirken jetzt kurz beleidigt, wenn sie übersprungen werden.',
-  'Die Fehlerseite wurde freundlicher formuliert, meint es aber nicht wirklich ernster.',
   'Der Server merkt sich jetzt, wie oft F5 gedrückt wird, sagt aber nichts dazu.',
 ];
