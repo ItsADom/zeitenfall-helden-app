@@ -71,10 +71,10 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   - **Code, once the content is signed off:** every perk carries an automation
     code (`W`/`P`/`B+`/`B−`/`N`/`E`/`Z`/`T`, appendix of `perk-content.md`).
     `W` perks reuse the item-bonus plumbing (`StatBoni`/`wornBoni` in
-    `shared/src/items.ts`) instead of a second aggregator. New pieces needed:
-    re-roll and result override on feed entries (global limits: one re-roll per
-    roll, threshold shifts never stack), use counters (per fight via the board,
-    daily via „Neuer Spieltag“, weekly manual), and a server-side reveal state:
+    `shared/src/items.ts`) instead of a second aggregator. The dice-side design
+    (per-perk handlers, automatic thresholds, re-roll/override on feed entries,
+    ally re-roll requests, calendar-windowed use log) is decided in the
+    "Build decisions" section of `perk-content.md`. Also needed: a server-side reveal state:
     34+/60 perks must not be sent before the GM unveils them, same rule as the
     wiki's ` ```gm ` regions.
   - **Presentation:** player and GM pages exist as private claude.ai artifacts,

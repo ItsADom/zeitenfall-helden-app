@@ -1459,8 +1459,44 @@ build plan.
 | `B−` | Bedingung, App kennt sie nicht | Modifier under a condition only the table knows (target lied, place observed, darkness, GM-set penalty halved) | manual through the existing `modifier` field |
 | `N` | Neuwurf | Re-roll a resolved roll, at most once per roll | new feature: re-roll action on a feed entry |
 | `E` | Ergebnis überschreiben | Perk changes a computed result („gilt als gelungen“) | new feature: a visible override on the feed entry; without it the feed contradicts the table |
-| `Z` | Zähler | Limited uses (pro Kampf, täglich, wöchentlich) | new feature. *Pro Kampf* could reset with the board's combat, *täglich* with „Neuer Spieltag“; *wöchentlich* has no hook yet and stays manual |
+| `Z` | Zähler | Limited uses (pro Kampf, täglich, wöchentlich) | new feature: a use log windowed by board combat and in-game calendar date, see "Build decisions" |
 | `T` | Nur Text | GM adjudication or narrative; the app only shows the text | display only |
 
-The code of each perk stands in its header line („Auto: …“). How these
-mechanics get built is decided once all perks are written.
+The code of each perk stands in its header line („Auto: …“).
+
+### Build decisions (developer, 2026-12-18)
+
+- **No generic effect engine.** The perk list is fixed, so each perk gets its
+  own hard-coded handler keyed by a stable perk id. A pick is
+  `{ perkId, stufe, param? }`; `param` carries the chosen weapon (item uid) or
+  talent for *Lieblingswaffe* / *Zweite Natur*. Stored per character as a uid
+  list with ops (`diffNachUid`), never a whole-list replace.
+- **Conditions belong to the table.** The app never checks whether a
+  situation qualifies (illusion, Beeinflussung, new place, Glücksspiel); the
+  players clarify that with the GM before using a perk. The server checks only
+  the global rules: roll resolved, failed (and not a confirmed Patzer, for
+  overrides), not yet re-rolled, a use left. The feed names the perk used.
+- **Thresholds (`P`) are automatic.** The server derives the check's group
+  from its `ProbeSource` (talent `kategorie`, Sinnesschärfe for Wahrnehmung,
+  `pa`/`bl`/`ausweichen` for Verteidigung, the chosen weapon) and resolves with
+  `kritAb` 9|10 / `patzerAb` 10|11 instead of the fixed 10 in `dice.ts`. Both
+  are stored on the roll like `modifier`, so a later `roll.confirm` resolves
+  against the same values. Free formula rolls get no threshold perks.
+- **Re-roll (`N`)** is a new action on a feed entry. The first attempt stays
+  visible on the entry. *Schicksalsgunst* re-rolls a confirmation die
+  instead; it counts as that roll's one re-roll. Halved Erschwernis on the
+  repeat (stage 3 of *Geistesblitz* / *Zweiter Blick*) re-resolves with half
+  the positive modifier.
+- **Override (`E`)** sets the stored result to „knapp gelungen“, so pooled
+  verdicts (coop, competitive) follow it.
+- **Ally re-rolls (*Warnruf*, *Beistand*):** the perk owner sends a re-roll
+  request on the ally's failed entry. Only if the ally accepts is the roll
+  repeated and the owner's use spent; a decline changes nothing.
+- **Uses are a log, windowed by the calendar.** One row per use (character,
+  perk, in-game date, board combat, feed entry). Available = limit minus uses
+  in the current window: same in-game day (*täglich*), same in-game week
+  (*wöchentlich*), same board combat (*pro Kampf*). „Neuer Spieltag“ needs no
+  reset step. The window looks only at the current date, so a backwards date
+  jump does not lock uses. Event groups have no calendar and need a GM
+  fallback (clear the log). *Pro Spiel* / *pro Gespräch* get no counter; the
+  table decides, the feed records it.
