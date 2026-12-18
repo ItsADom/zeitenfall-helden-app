@@ -1,0 +1,331 @@
+/* Körper tab (tabs/Koerper.tsx, components/koerper.tsx): body figure with
+   wounds, scars and marks. Colours: --body-* and --mk-* in base/tokens.css
+   (light) and base/themes.css (dark, Schattenlande). SVG sizes inside the
+   figure are viewBox units and scale with it. */
+
+.koerper-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 1rem;
+  align-items: start;
+  margin-bottom: 1rem;
+}
+.koerper-layout > .panel,
+.koerper-seite > .panel {
+  margin: 0;
+}
+.koerper-seite {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  min-width: 0;
+}
+@media (max-width: 960px) {
+  .koerper-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.koerper-werkzeuge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin-bottom: 0.6rem;
+  font-size: 0.8125rem;
+}
+.koerper-filter {
+  margin: 0.5rem 0 0;
+}
+.koerper-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.koerper-chip:hover {
+  background: var(--surface-hover);
+}
+.koerper-chip--an {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+.koerper-chip--aus {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.koerper-sw {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  flex: none;
+}
+
+.koerper-platzieren {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+.koerper-hinweis {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.koerper-views {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+.koerper-view {
+  flex: 1 1 13rem;
+  min-width: 0;
+  max-width: 24rem;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.koerper-views--breit .koerper-view {
+  flex-basis: 20rem;
+  max-width: 36rem;
+}
+.koerper-view-label {
+  text-align: center;
+  font-family: Georgia, serif;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+.koerper-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(72vh, 40rem);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Drawing and dragging need the pointer to themselves — only where that is
+   possible, so a read-only figure never blocks scrolling on a phone. */
+.koerper-svg--edit {
+  touch-action: none;
+}
+.koerper-figur-panel--platzieren .koerper-svg {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+.koerper-teil {
+  fill: var(--body-fill);
+  stroke: var(--body-line);
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+  transition: fill 0.12s;
+}
+.koerper-teil--fern {
+  fill: var(--body-far);
+}
+.koerper-svg--edit .koerper-teil {
+  cursor: crosshair;
+}
+.koerper-svg--edit .koerper-teil:hover {
+  fill: color-mix(in srgb, var(--accent) 14%, var(--body-fill));
+}
+.koerper-svg--zonen .koerper-teil {
+  stroke-dasharray: 3 2;
+  fill: color-mix(in srgb, var(--accent) var(--koerper-heat, 0%), var(--body-fill));
+}
+.koerper-detail {
+  fill: none;
+  stroke: var(--body-detail);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.koerper-zone-label {
+  font-size: 7.5px;
+  font-weight: 600;
+  fill: var(--text);
+  text-anchor: middle;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: var(--surface-sunken);
+  stroke-width: 2.5px;
+}
+
+/* marks */
+.koerper-mk {
+  cursor: pointer;
+  outline: none;
+}
+.koerper-mk-treffer {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 10;
+}
+.koerper-mk-form {
+  stroke: var(--mk-outline);
+  stroke-width: 1.2;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.12s;
+}
+.koerper-mk-kern {
+  fill: var(--mk-outline);
+  pointer-events: none;
+}
+.koerper-mk-unter {
+  stroke: var(--mk-outline);
+  stroke-linecap: round;
+  fill: none;
+}
+.koerper-mk-linie {
+  stroke-linecap: round;
+  fill: none;
+}
+.koerper-mk--hl .koerper-mk-form,
+.koerper-mk:focus-visible .koerper-mk-form {
+  transform: scale(1.6);
+}
+.koerper-mk--hl .koerper-mk-linie,
+.koerper-mk:focus-visible .koerper-mk-linie {
+  filter: drop-shadow(0 0 1.5px var(--accent));
+}
+.koerper-mk--zug {
+  opacity: 0.7;
+}
+.koerper-mk-ring {
+  fill: none;
+  stroke: var(--mk-wunde);
+  stroke-width: 1;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: koerper-puls 1.8s ease-out infinite;
+}
+@keyframes koerper-puls {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .koerper-mk-ring {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+.koerper-vorschau {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+/* list, dialogs */
+.koerper-icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  vertical-align: -0.2rem;
+  flex: none;
+}
+.koerper-icon-zelle {
+  width: 2rem;
+}
+.koerper-tab tr.koerper-zeile--hl td {
+  background: var(--accent-soft);
+}
+.koerper-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  color: var(--muted);
+}
+.koerper-badge--frisch {
+  color: var(--mk-wunde);
+}
+.koerper-badge--offen {
+  color: var(--accent);
+  border-style: dashed;
+}
+.koerper-ort-knopf {
+  margin-left: 0.35rem;
+}
+.koerper-wunden {
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.koerper-wunden .side-wound-row {
+  font-size: 0.875rem;
+  gap: 0.4rem;
+}
+.koerper-ohne-ort {
+  font-size: 0.75rem;
+}
+.koerper-check {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.35rem 0;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.koerper-dlg-kopf {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+.koerper-dlg-kopf .koerper-icon {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.koerper-heilfrage {
+  font-weight: 600;
+}
+.koerper-heil-liste {
+  display: grid;
+  gap: 0.35rem;
+}
+.koerper-heil-liste label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+/* The dialog's own input rule stretches every input; a radio stays small. */
+.koerper-heil-liste input {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+
+@media (pointer: coarse) {
+  .koerper-chip {
+    padding: 0.35rem 0.8rem;
+  }
+}

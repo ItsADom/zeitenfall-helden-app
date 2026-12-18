@@ -100,5 +100,20 @@
      Standard = Khôm: sanfte Wüsten-Dünen. */
   --banner-motif: none; /* Khôm: Effekt kommt aus dem Canvas (BannerFx) */
   --banner-drift: 45s;
+  /* Körper tab (styles/sheet/koerper.css): body outline and mark colours. */
+  --body-fill: #efe6d3;
+  --body-hi: #fbf6ea;
+  --body-lo: #d9cbb0;
+  --body-line: #6b5a45;
+  --body-detail: #a8977c;
+  --body-far: #ddd0b8;
+  --mk-outline: #fffdf8;
+  --mk-wunde: #c0262d;
+  --mk-narbe: #a0714f;
+  --mk-brand: #d9771e;
+  --mk-tattoo: #2f5db0;
+  --mk-mutter: #5a3b22;
+  --mk-mal: #7a4fb8;
+  --mk-sonst: #6f6a60;
 }
 

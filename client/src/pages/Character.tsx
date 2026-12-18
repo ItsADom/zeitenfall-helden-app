@@ -25,6 +25,7 @@ import WaffenNeuTab from '../tabs/WaffenNeu';
 import ZauberTab from '../tabs/Zauber';
 import FaehigkeitenTab from '../tabs/Faehigkeiten';
 import VorteileTab from '../tabs/Vorteile';
+import KoerperTab from '../tabs/Koerper';
 import SprachenTab from '../tabs/Sprachen';
 import SummaryView from '../tabs/Summary';
 
@@ -293,6 +294,7 @@ export default function CharacterPage() {
     : key === 'Inventar' ? <InventarTab />
     : key === 'Ausrüstung' ? <AusruestungTab />
     : key === 'Vorteile' ? <VorteileTab />
+    : key === 'Körper' ? <KoerperTab />
     : null;
 
   // Reiter verwalten (umbenennen, umsortieren, hinzufügen, löschen, Sichtbarkeit)

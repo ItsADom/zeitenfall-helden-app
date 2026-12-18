@@ -28,7 +28,8 @@ export const FIXED_TAB_KEYS = ['Heldenbrief'] as const;
 // Schlüssel selbst bleiben unangetastet in der Datenbank liegen.
 // „Vorteile" (shown as „Vorteile & Nachteile") replaced the dynamic tab of that
 // name; it sits last, where that tab (the first custom one) used to appear.
-export const MOVABLE_BUILTIN_TAB_KEYS = ['Talente', 'WaffenNeu', 'Zauber', 'Fähigkeiten', 'Inventar', 'Ausrüstung', 'Sprachen', 'Vorteile'] as const;
+// „Körper" (wounds, scars and marks on a body outline, koerper.ts) came after it.
+export const MOVABLE_BUILTIN_TAB_KEYS = ['Talente', 'WaffenNeu', 'Zauber', 'Fähigkeiten', 'Inventar', 'Ausrüstung', 'Sprachen', 'Vorteile', 'Körper'] as const;
 export const SICHTBARKEIT_TAB_KEY = 'Sichtbarkeit';
 
 // Built-in tabs whose shown name differs from their key.

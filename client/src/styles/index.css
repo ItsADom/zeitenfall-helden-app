@@ -19,6 +19,7 @@
 @import './components/gallery.css';
 @import './pages/settings.css';
 @import './sheet/abilities.css';
+@import './sheet/koerper.css';
 @import './pages/group-members.css';
 @import './dice/chat.css';
 @import './print.css';

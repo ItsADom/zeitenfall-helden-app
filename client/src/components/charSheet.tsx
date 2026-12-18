@@ -18,6 +18,8 @@ import type { Ability } from '@shared/abilities';
 import { diffAbilities } from '@shared/abilities';
 import type { Vorteil } from '@shared/vorteile';
 import { bogenBoni, diffVorteile } from '@shared/vorteile';
+import type { KoerperEintrag, KoerperForm } from '@shared/koerper';
+import { diffKoerper } from '@shared/koerper';
 import type { CoinPouch, CurrencySystem } from '@shared/currency';
 import { apiGet, apiPost, apiPut } from '../api';
 import { useAuth, useThemeControls } from '../App';
@@ -70,6 +72,12 @@ export interface FullData {
   // Vorteile & Nachteile (built-in tab), saved incrementally through
   // /vorteile/ops (see diffVorteile). Their bonuses count in `stats`.
   vorteile: Vorteil[];
+  // Körper tab: wounds, scars and marks of this sheet, saved incrementally
+  // through /koerper/ops (diffKoerper). The wound entries ARE the wound
+  // counters (sidebar, VTT token). koerperform saves through its own route
+  // (PUT /koerperform, section 'koerperform' in flush).
+  koerper: KoerperEintrag[];
+  koerperform: KoerperForm;
   // Geldbeutel (Geld-Umbau): eine Liste, jeder Beutel an ein Katalog-
   // Währungssystem gebunden. Speichert über eine eigene Route, nicht /section/:s.
   pouches: CoinPouch[];
@@ -300,6 +308,12 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
       const q = params.size ? `?${params}` : '';
       return apiGet<{ character: CharacterInfo; access: Access; data?: FullData; summary?: unknown }>(`/api/characters/${charId}${q}`)
         .then((res) => {
+          // A quiet reload (window focus) checks for own unsaved changes only
+          // when it starts; one made while it was in flight (the first click
+          // after focusing the window, e.g. placing a mark on the Körper
+          // figure) would be overwritten by this older answer. Drop it then;
+          // the next focus loads again.
+          if (quiet && (dirty.current.size > 0 || saving.current || dynDirty.current)) return;
           setInfo(res.character);
           sheetRef.current = res.character.sheetId ?? charId;
           setAccess(res.access);
@@ -314,6 +328,7 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
           itemsBaseline.current = res.data?.items ?? null;
           abilitiesBaseline.current = res.data?.abilities ?? null;
           vorteileBaseline.current = res.data?.vorteile ?? null;
+          koerperBaseline.current = res.data?.koerper ?? null;
           if (quiet) setReloadTick((t) => t + 1);
         })
         .catch((e) => {
@@ -359,6 +374,8 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
   const abilitiesBaseline = useRef<Ability[] | null>(null);
   // Same for Vorteile & Nachteile (diffVorteile).
   const vorteileBaseline = useRef<Vorteil[] | null>(null);
+  // Same for the Körper list (diffKoerper).
+  const koerperBaseline = useRef<KoerperEintrag[] | null>(null);
 
   const flush = useCallback(async () => {
     const sections = [...dirty.current];
@@ -418,6 +435,22 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
             });
           }
         }
+        else if (s === 'koerper') {
+          const ops = diffKoerper(koerperBaseline.current ?? [], d.koerper);
+          if (ops.length > 0) {
+            const res = await apiPost<{ koerper: KoerperEintrag[] }>(`/api/characters/${charId}/koerper/ops${sq}`, ops);
+            koerperBaseline.current = res.koerper;
+            // Same as abilities: keep a newer local list, only take over ids.
+            // The answer may also carry wounds added meanwhile from the VTT.
+            setData((prev) => {
+              if (!prev) return prev;
+              if (!dirty.current.has('koerper')) return { ...prev, koerper: res.koerper };
+              const idByUid = new Map(res.koerper.map((e) => [e.uid, e.id]));
+              return { ...prev, koerper: prev.koerper.map((e) => ({ ...e, id: idByUid.get(e.uid) ?? e.id })) };
+            });
+          }
+        }
+        else if (s === 'koerperform') await apiPut(`/api/characters/${charId}/koerperform${sq}`, { koerperform: d.koerperform });
         else if (s === 'pouches') await apiPut(`/api/characters/${charId}/pouches`, d.pouches);
         else {
           const value =
@@ -462,6 +495,8 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
         if (section === 'equipmentPresets') return { ...prev, equipmentPresets: value as EquipmentPreset[] };
         if (section === 'abilities') return { ...prev, abilities: value as Ability[] };
         if (section === 'vorteile') return { ...prev, vorteile: value as Vorteil[] };
+        if (section === 'koerper') return { ...prev, koerper: value as KoerperEintrag[] };
+        if (section === 'koerperform') return { ...prev, koerperform: value as KoerperForm };
         if (section === 'pouches') return { ...prev, pouches: value as CoinPouch[] };
         return { ...prev, lists: { ...prev.lists, [section]: value as Row[] } };
       });
