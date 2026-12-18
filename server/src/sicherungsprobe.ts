@@ -20,7 +20,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { pruefeSicherung } from './backup.js';
+// Static imports run BEFORE the env below is set, so none of them may open a
+// database: sicherungPruefen.ts imports nothing that does. Everything that
+// touches db.js comes in through the dynamic imports further down.
+import { pruefeSicherung } from './sicherungPruefen.js';
 
 interface Zaehlung {
   userVersion: number;
@@ -122,6 +125,17 @@ async function main(): Promise<number> {
     let db: Database.Database;
     try {
       ({ db } = await import('./db.js'));
+      // Tripwire: if anything had loaded db.js / assets/db.js before the env
+      // was set, these would name the REAL files. Stop before any migration runs.
+      const { ASSETS_PFAD } = await import('./assets/db.js');
+      if (path.resolve(db.name) !== path.resolve(kopie) || path.resolve(ASSETS_PFAD) !== path.resolve(bilderKopie)) {
+        console.error(
+          `\n✗ Abgebrochen: die Datenbank zeigt nicht auf die Arbeitskopie (${db.name}, ${ASSETS_PFAD}). ` +
+            'Das ist ein Fehler im Skript. Seed und Nachziehen liefen nicht; db.ts hat beim Laden aber schon ' +
+            'sein Schema auf diese Datei angewendet, so wie es jeder Serverstart tut.',
+        );
+        return 1;
+      }
       await import('./schema.js');
       await import('./seed.js');
       const { datenNachziehen } = await import('./nachziehen.js');

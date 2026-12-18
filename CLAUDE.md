@@ -262,6 +262,15 @@ and a table basis that all assumed one width), so:
   database, and an edit made under that code updates the text while leaving the
   derived column stale. A `user_version` step would catch neither that nor a
   restore from an older backup.
+- **Boot passes live in `server/src/nachziehen.ts`, not in `index.ts`.** A new
+  re-derive or "move old data" pass goes into `datenNachziehen()`, because the
+  restore drill (`npm run backup:probe`, `server/src/sicherungsprobe.ts`) runs
+  exactly that function against a copy of a backup; a pass written into
+  `index.ts` is never exercised by it. The drill's own static imports must not
+  reach `db.js` or `assets/db.js` (directly or through another module): those
+  open their file on import, before the drill can point `HELDEN_DB` at its
+  copy. That happened once (through `backup.ts`); a tripwire now aborts if
+  `db.name` is not the copy.
 - **Async state read during render must carry the identity of what it describes.**
   Clearing it in an effect is TOO LATE — the render that reads it has already run
   and returned. The wiki page view kept `kanonisch` (the canonical slug of the

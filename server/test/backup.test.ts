@@ -7,6 +7,7 @@ import Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Database as DatenbankTyp } from 'better-sqlite3';
 import type * as BackupModul from '../src/backup.js';
+import { pruefeSicherung } from '../src/sicherungPruefen.js';
 
 // BACKUP_DIR is read when backup.ts is imported, so it is set first and the
 // module is imported dynamically (static imports would be hoisted above this).
@@ -52,7 +53,7 @@ describe('pruefeSicherung', () => {
   it('passes an intact file and leaves no sidecars behind', async () => {
     const datei = path.join(ordner, 'pruef-ok.db');
     await quellDatenbank().backup(datei);
-    expect(b.pruefeSicherung(datei)).toEqual({ ok: true, meldung: '', fkVerstoesse: 0 });
+    expect(pruefeSicherung(datei)).toEqual({ ok: true, meldung: '', fkVerstoesse: 0 });
     expect(fs.existsSync(datei + '-wal') || fs.existsSync(datei + '-shm')).toBe(false);
     leeren();
   });
@@ -60,7 +61,7 @@ describe('pruefeSicherung', () => {
   it('fails a damaged file and says why', () => {
     const datei = path.join(ordner, 'pruef-kaputt.db');
     beschaedigteDatei(datei);
-    const r = b.pruefeSicherung(datei);
+    const r = pruefeSicherung(datei);
     expect(r.ok).toBe(false);
     expect(r.meldung).not.toBe('');
     leeren();
@@ -70,7 +71,7 @@ describe('pruefeSicherung', () => {
     const datei = path.join(ordner, 'pruef-live.db');
     await quellDatenbank().backup(datei);
     fs.writeFileSync(datei + '-wal', '');
-    b.pruefeSicherung(datei);
+    pruefeSicherung(datei);
     expect(fs.existsSync(datei + '-wal')).toBe(true);
     leeren();
   });
@@ -78,7 +79,7 @@ describe('pruefeSicherung', () => {
   it('fails a file that is not a database at all', () => {
     const datei = path.join(ordner, 'pruef-text.db');
     fs.writeFileSync(datei, 'das ist keine Datenbank, sondern nur Text '.repeat(200));
-    expect(b.pruefeSicherung(datei).ok).toBe(false);
+    expect(pruefeSicherung(datei).ok).toBe(false);
     leeren();
   });
 });
