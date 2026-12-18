@@ -1,24 +1,14 @@
-import express from 'express';
 import http from 'node:http';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { attachUser, cleanupSessions } from './auth.js';
-import { api } from './routes.js';
+import { cleanupSessions } from './auth.js';
+import { createApp } from './app.js';
 import { startBackupSchedule } from './backup.js';
 import { startAssetSweep } from './assets/sweep.js';
 import { migrierePortraits } from './assets/portraits.js';
 import { mirrorChangelog } from './discord.js';
 import { attachWsServer } from './ws.js';
 import { seedWikiDemo } from './seedWikiDemo.js';
-import './db.js';
-// Nach db.js: das Wiki-Schema greift auf denselben `db` zu und darf erst laufen,
-// wenn die Grundtabellen und ihre Migrationen durch sind.
-import './wiki/schema.js';
-// World map: same reason, same place (after db.js).
-import './weltkarte/schema.js';
-// Calendar: after the map schema (diary entries link to map places).
-import './kalender/schema.js';
+// db.js and every schema after it, in boot order (shared with the tests).
+import './schema.js';
 import { namensraeumeNachziehen } from './wiki/seiten.js';
 import { indexNachziehen } from './wiki/suche.js';
 import { seedSystemSeiten } from './wiki/seedSystemSeiten.js';
@@ -101,56 +91,9 @@ startAssetSweep();
 // ist). Bewusst nicht blockierend: der Server startet auch, wenn Discord klemmt.
 mirrorChangelog().catch((err) => console.error('[discord] Changelog-Spiegel fehlgeschlagen:', err));
 
-const app = express();
-
-// Hinter genau einem Reverse-Proxy (nginx): die echte Client-IP aus
-// X-Forwarded-For übernehmen, damit die Login-Bremse pro IP greift und nicht
-// alle hinter der Proxy-Adresse zusammenfasst.
-app.set('trust proxy', 1);
-// Kein „X-Powered-By: Express" — verrät nur die Technik, nützt niemandem.
-app.disable('x-powered-by');
-
-// HSTS nur, wenn wir hinter HTTPS laufen (gleiches Signal wie das Secure-Cookie):
-// weist den Browser an, die Domain künftig ausschließlich über https anzusteuern.
-const SECURE = /^(1|true)$/i.test(process.env.SECURE_COOKIES ?? '');
-if (SECURE) {
-  app.use((_req, res, next) => {
-    res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
-    next();
-  });
-}
-
-app.use(express.json({ limit: '2mb' }));
-app.use(attachUser);
-app.use('/api', api);
-
-// Produktionsmodus: gebauten Client ausliefern (client/dist), SPA-Fallback auf index.html
-const clientDist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'client', 'dist');
-if (fs.existsSync(clientDist)) {
-  // Vite content-hashes everything it emits under /assets (a changed file gets a
-  // new name), so those can be cached for good. Everything else (index.html,
-  // favicons, tiles) keeps a revalidating cache. A missing /assets file falls
-  // through to the SPA fallback below, which is NOT static and so never gets the
-  // immutable header (a stale tab after a redeploy must not cache an HTML 200 as a script).
-  app.use(
-    express.static(clientDist, {
-      setHeaders(res, filePath) {
-        const rel = path.relative(clientDist, filePath).split(path.sep);
-        if (rel[0] === 'assets') res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        else if (rel[0] === 'index.html') res.setHeader('Cache-Control', 'no-cache');
-      },
-    }),
-  );
-  app.use((req, res, next) => {
-    if (req.method === 'GET' && !req.path.startsWith('/api')) {
-      res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(path.join(clientDist, 'index.html'));
-    } else {
-      next();
-    }
-  });
-  console.log('Liefere gebauten Client aus client/dist aus');
-}
+// The HTTP app itself (middleware, API, built client) lives in app.ts, so the
+// tests can build it without this file's boot work and listen().
+const app = createApp();
 
 const server = http.createServer(app);
 attachWsServer(server);

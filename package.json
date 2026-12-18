@@ -16,7 +16,7 @@
     "build": "npm run build -w client",
     "start": "npm run build -w client && npm run start -w server",
     "start:secure": "cross-env SECURE_COOKIES=1 npm run start",
-    "test": "npm run test -w shared",
+    "test": "npm run test -w shared && npm run test -w server",
     "seed": "npm run seed -w server",
     "seed:dummy": "npm run seed:dummy -w server",
     "seed:wiki": "npm run seed:wiki -w server",
