@@ -1264,14 +1264,72 @@ Code. Was er entfernt, steht im Journal:
 journalctl -u helden-app | grep '\[assets\]'
 ```
 
-**Wiederherstellen:**
+**Jede Sicherung wird beim Anlegen geprüft.** Bevor eine neue Datei ihren
+endgültigen Namen bekommt, öffnet der Server sie schreibgeschützt und lässt
+`PRAGMA integrity_check` laufen. Erst danach werden ältere Sicherungen
+aufgeräumt. Fällt die Prüfung durch, wird die Datei als `<name>.db.defekt`
+beiseitegelegt, die alten Stände bleiben **alle** stehen, und der nächste Lauf
+versucht es erneut. Ohne diese Reihenfolge würde eine still beschädigte Datenbank
+die letzten guten Kopien binnen `BACKUP_KEEP` Tagen verdrängen. `.defekt`-Dateien
+passen nicht auf das Muster `helden-*.db`: Sie werden weder gezählt noch
+aufgeräumt noch nach OneDrive kopiert. Das Ergebnis der letzten Prüfung je Reihe
+steht in der App unter **Verwaltung → Wartung → Sicherungen**, Fehlschläge
+zusätzlich im Journal:
+
+```bash
+journalctl -u helden-app | grep -i 'sicherung'
+```
+
+**Probelauf vor dem Wiederherstellen.** `backup:probe` arbeitet auf einer Kopie in
+einem frischen Ordner unter `/tmp`, nie auf der angegebenen Datei: Es prüft die
+Datei, startet die Datenbank-Seite des Servers darauf (alle Migrationen, Seed,
+Nachzieh-Läufe, genau wie ein echter Start) und zeigt die Zeilenzahl jeder
+Tabelle vorher und nachher. Damit ist es zugleich ein Test, ob der **aktuelle**
+Code mit dieser alten Sicherung zurechtkommt. Die Bilddatenbank ist dabei eine
+Wegwerf-Kopie; das Aufräumen verwaister Bilder läuft im Probelauf nicht.
+
+```bash
+sudo -H -u helden env PATH=/opt/node22/bin:/usr/bin:/bin \
+  sh -c "cd /srv/helden/app && npm run backup:probe -- \
+    /srv/helden/backups/helden-2026-08-01.db \
+    --bilder /srv/helden/backups/helden-assets-2026-07-27.db"
+```
+
+Endet er mit „✓ Die Sicherung lässt sich mit dem aktuellen Stand starten", ist sie
+brauchbar (Rückgabewert 0). Zeilen mit „← weniger" sind kein Fehler für sich: Eine
+Migration darf Zeilen zusammenlegen (ein alter Reiter wandert in eine Liste). Sie
+sind aber das, worauf man schauen sollte. Der Probelauf taugt auch als
+regelmäßige Übung: Eine Sicherung ist erst eine Sicherung, wenn sie sich einmal
+hat zurückspielen lassen.
+
+**Wiederherstellen.** Immer zuerst den **ganzen** aktuellen Datenordner
+beiseitelegen, beide Datenbanken samt ihrer `-wal`-Dateien:
 
 ```bash
 sudo systemctl stop helden-app
+STAMP=$(date +%Y%m%d-%H%M%S)
+sudo -u helden tar -czf /srv/helden/backups/vor-restore-$STAMP.tar.gz -C /srv/helden/data .
 sudo -u helden cp /srv/helden/backups/helden-2026-08-01.db /srv/helden/data/helden.db
 sudo rm -f /srv/helden/data/helden.db-wal /srv/helden/data/helden.db-shm
 sudo systemctl start helden-app
 ```
+
+Das Archiv statt einer Kopie von `helden.db` allein: Der Dienst schreibt beim
+Beenden nicht zwingend alles aus der `-wal` in die Hauptdatei, die letzten
+Änderungen können also noch dort stehen. `vor-restore-….tar.gz` passt auf keines
+der Aufräum-Muster und bleibt liegen, bis es von Hand gelöscht wird. Zurück zum
+Stand davor: Dienst stoppen, `/srv/helden/data` leeren, Archiv dorthin auspacken,
+Dienst starten.
+
+**Warum auch die Bilder?** Der Server räumt **gleich beim Start** verwaiste Bilder
+weg: alles in `helden-assets.db`, dessen Charakter, Wiki-Seite, Gruppe, Haus oder
+Karte in `helden.db` nicht (mehr) vorkommt. Nach dem Zurückspielen einer älteren
+`helden.db` trifft das jedes Bild, das nach dem Sicherungstag angelegt wurde, und
+es wird aus der **aktuellen** Bilddatenbank gelöscht. Ohne das Archiv oben wäre
+dieser Schritt nicht mehr rückgängig zu machen, etwa wenn sich das Zurückspielen
+als Irrtum herausstellt. Gehört ein Bilderstand zum selben Zeitraum, lässt er sich
+im selben Zug zurückspielen: vor dem Start nach `/srv/helden/data/helden-assets.db`
+kopieren und `helden-assets.db-wal`/`-shm` löschen, genau wie oben bei `helden.db`.
 
 ### Auslagerung nach OneDrive (täglich 00:00)
 

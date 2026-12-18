@@ -10,7 +10,8 @@
     "seed:dummy": "tsx src/seedDummy.ts",
     "seed:wiki": "tsx src/seedWikiDemo.ts",
     "seed:testuser": "tsx src/seedTestUser.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "backup:probe": "tsx src/sicherungsprobe.ts"
   },
   "dependencies": {
     "better-sqlite3": "^12.2.0",
