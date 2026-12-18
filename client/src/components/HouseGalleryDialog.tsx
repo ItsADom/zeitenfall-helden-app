@@ -4,13 +4,15 @@ import { apiDelete, apiGet, apiPost, apiPut } from '../api';
 import { skaliereBild } from '../wiki/bildUpload';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
-import { useReadOnly } from './displayMode';
 import { ImageLightbox } from './ImageLightbox';
 
 // Haus-Galerie: mehrere Bilder pro Haus (Grundrisse, Referenzfotos). Gleiche
 // flache Rechte wie die Häuser selbst: jedes Gruppenmitglied lädt hoch, sieht
 // und löscht. Hochladen wie im Wiki (skaliereBild, 1600 px, JPEG) — nur die
-// Adresse ist eine andere.
+// Adresse ist eine andere. Hängt bewusst NICHT am Anzeigemodus: der Dialog ist
+// schon die bewusste Handlung, ein zusätzliches Aufschließen bringt nichts.
+// Geöffnet über „Galerie" neben „Häuser verwalten" (Group.tsx); welches Haus,
+// wählt der Dialog selbst, Vorgabe ist das im Gruppeninventar betrachtete.
 
 interface HausBild {
   slug: string;
@@ -37,18 +39,22 @@ export function HouseGalleryDialog({
   open,
   onClose,
   groupId,
-  houseId,
-  houseName,
+  houseIds,
+  initialHouse,
   isGm = false,
 }: {
   open: boolean;
   onClose: () => void;
   groupId: number;
-  houseId: number;
-  houseName: string;
+  /** Haus-Name -> group_houses.id; nur Häuser mit id haben eine Galerie. */
+  houseIds: Record<string, number>;
+  initialHouse?: string | null;
   isGm?: boolean;
 }) {
-  const ro = useReadOnly();
+  const hausNamen = Object.keys(houseIds).sort((a, b) => a.localeCompare(b, 'de'));
+  const [hausWahl, setHausWahl] = useState(initialHouse ?? '');
+  const houseName = hausWahl in houseIds ? hausWahl : (hausNamen[0] ?? '');
+  const houseId = houseIds[houseName];
   const [bilder, setBilder] = useState<HausBild[]>([]);
   const [geladen, setGeladen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,7 +67,7 @@ export function HouseGalleryDialog({
   const [tischHinweis, setTischHinweis] = useState<{ slug: string; text: string; fehler: boolean; link?: boolean } | null>(null);
   const [tischVerborgen, setTischVerborgen] = useState(false);
   const dateiRef = useRef<HTMLInputElement>(null);
-  const basis = `/api/groups/${groupId}/houses/${houseId}/images`;
+  const basis = `/api/groups/${groupId}/houses/${houseId ?? 0}/images`;
 
   const laden = useCallback(() => {
     return apiGet<{ bilder: HausBild[] }>(basis)
@@ -73,7 +79,7 @@ export function HouseGalleryDialog({
   // Antwort gehört zu (groupId, houseId): beim Wechsel oder Schließen wird eine
   // späte Antwort des alten Hauses verworfen.
   useEffect(() => {
-    if (!open) return;
+    if (!open || houseId === undefined) return;
     let aktuell = true;
     setGeladen(false);
     setBilder([]);
@@ -87,7 +93,7 @@ export function HouseGalleryDialog({
     return () => {
       aktuell = false;
     };
-  }, [open, basis]);
+  }, [open, basis, houseId]);
 
   const hochladen = async (dateien: File[]) => {
     setFehler('');
@@ -152,11 +158,11 @@ export function HouseGalleryDialog({
       <Dialog
         open={open}
         onClose={onClose}
-        title={`Bilder: ${houseName}`}
+        title={houseName ? `Galerie: ${houseName}` : 'Galerie'}
         wide
         footer={
           <>
-            {!ro && (
+            {houseId !== undefined && (
               <button type="button" className="small" disabled={busy} onClick={() => dateiRef.current?.click()}>
                 {busy ? 'Lade hoch…' : '+ Bild hochladen'}
               </button>
@@ -178,8 +184,19 @@ export function HouseGalleryDialog({
           </>
         }
       >
+        {hausNamen.length > 1 && (
+          <select className="house-gallery-haus" value={houseName} onChange={(e) => setHausWahl(e.target.value)} title="Haus wählen">
+            {hausNamen.map((h) => (
+              <option key={h} value={h}>
+                {h}
+              </option>
+            ))}
+          </select>
+        )}
         {fehler && <p className="error">{fehler}</p>}
-        {geladen && bilder.length === 0 ? (
+        {houseId === undefined ? (
+          <p className="muted">Noch kein Haus angelegt. Häuser lassen sich über „Häuser verwalten“ anlegen.</p>
+        ) : geladen && bilder.length === 0 ? (
           <p className="muted">Noch keine Bilder bei diesem Haus. Grundrisse und Referenzfotos lassen sich hier ablegen.</p>
         ) : (
           <ul className="house-gallery">
@@ -208,7 +225,7 @@ export function HouseGalleryDialog({
                       {b.titel}
                     </span>
                   )}
-                  {!ro && benenne?.slug !== b.slug && (
+                  {benenne?.slug !== b.slug && (
                     <button
                       type="button"
                       className="small house-gallery-edit"
@@ -218,7 +235,7 @@ export function HouseGalleryDialog({
                       ✎
                     </button>
                   )}
-                  {!ro && <ConfirmDeleteButton title="Bild löschen" onConfirm={() => void entfernen(b)} />}
+                  <ConfirmDeleteButton title="Bild löschen" onConfirm={() => void entfernen(b)} />
                 </div>
                 <button type="button" className="house-gallery-thumb" onClick={() => setGross(i)} title="Vergrößern">
                   <img src={`${basis}/${encodeURIComponent(b.slug)}`} alt={b.titel} loading="lazy" />
@@ -236,7 +253,7 @@ export function HouseGalleryDialog({
           onClose={() => setGross(null)}
           aktionen={(i) => {
             const b = bilder[i];
-            if (!b || ro) return null;
+            if (!b) return null;
             const hinweis = tischHinweis?.slug === b.slug ? tischHinweis : null;
             return (
               <>

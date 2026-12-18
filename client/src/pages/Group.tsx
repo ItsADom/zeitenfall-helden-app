@@ -12,8 +12,8 @@ import { applyCategoryCascade, CategoryManagerDialog } from '../components/Categ
 import CharacterCard from '../components/CharacterCard';
 import type { Catalogs } from '../components/charSheet';
 import { Dialog } from '../components/Dialog';
-import { DisplayModeProvider } from '../components/displayMode';
 import { GeldPanel } from '../components/GeldPanel';
+import { HouseGalleryDialog } from '../components/HouseGalleryDialog';
 import { applyHouseCascade, HouseManagerDialog } from '../components/HouseManagerDialog';
 import PoolInventory from '../components/PoolInventory';
 import { useGroupPouch } from '../components/useGroupPouch';
@@ -151,9 +151,12 @@ export default function GroupPage() {
   const [data, setData] = useState<GroupData | null>(null);
   const [error, setError] = useState('');
   const [activeKey, setActiveKey] = useState<string>(POOL_TAB_KEY);
-  // Nur-Lesen ist der Normalfall für das Gruppeninventar, wie beim Charakterbogen —
-  // absichtlich NICHT gemerkt, jedes Öffnen fängt wieder geschützt an.
-  const [poolEditing, setPoolEditing] = useState(false);
+  // Kein Bearbeiten-Schalter mehr für das Gruppeninventar (Entwickler-Entscheidung
+  // 2026-12-18): wie der SL-Vorrat immer bearbeitbar, die Hinzufügen-Knöpfe sind
+  // immer da.
+  const [galerieOpen, setGalerieOpen] = useState(false);
+  // Das im Gruppeninventar gerade betrachtete Haus — Vorgabe für die Galerie.
+  const [poolHaus, setPoolHaus] = useState<string | null>(null);
   const [catDialogOpen, setCatDialogOpen] = useState(false);
   const [houseDialogOpen, setHouseDialogOpen] = useState(false);
   const [moveLogOpen, setMoveLogOpen] = useState(false);
@@ -355,27 +358,19 @@ export default function GroupPage() {
           </div>
 
           {activeKey === POOL_TAB_KEY ? (
-            <DisplayModeProvider mode={poolEditing ? 'edit' : 'readonly'}>
+            <>
               <div className="panel">
                 <p className="muted" style={{ marginTop: 0 }}>
                   Gemeinsamer Besitz der Gruppe — gewichtslos, an Charaktere oder den Spielleiter-Vorrat verschiebbar.
                 </p>
-                <button
-                  className={poolEditing ? 'btn-action' : 'primary'}
-                  onClick={() => setPoolEditing((v) => !v)}
-                  title={
-                    poolEditing ?
-                      'Bearbeiten beenden — der Pool ist danach wieder geschützt'
-                    : 'Pool bearbeiten. Verschieben und Anzahl ändern gehen auch ohne das.'
-                  }
-                >
-                  {poolEditing ? '🔓 Fertig' : '🔒 Bearbeiten'}
-                </button>
                 <button className="small" onClick={() => setCatDialogOpen(true)}>
                   Kategorien verwalten
                 </button>
                 <button className="small" onClick={() => setHouseDialogOpen(true)}>
                   Häuser verwalten
+                </button>
+                <button className="small" onClick={() => setGalerieOpen(true)} title="Bilder zu den Häusern (Grundrisse, Fotos)">
+                  Galerie
                 </button>
                 {user.isGm && (
                   <button className="small" onClick={() => setMoveLogOpen(true)}>
@@ -404,6 +399,16 @@ export default function GroupPage() {
                   setItemPool(applyHouseCascade(itemPool, cascade));
                 }}
               />
+              {galerieOpen && (
+                <HouseGalleryDialog
+                  open
+                  onClose={() => setGalerieOpen(false)}
+                  groupId={groupId}
+                  houseIds={data.houseIds}
+                  initialHouse={poolHaus}
+                  isGm={user.isGm}
+                />
+              )}
               {moveLogOpen && <ItemMoveLogDialog groupId={groupId} onClose={() => setMoveLogOpen(false)} />}
               {catalogs ? (
                 <PoolInventory
@@ -411,9 +416,8 @@ export default function GroupPage() {
                   items={itemPool}
                   categories={poolCatOptions}
                   houses={data.houses}
-                  houseIds={data.houseIds}
-                  groupId={groupId}
                   roomsByHaus={data.roomsByHaus}
+                  onActiveHausChange={setPoolHaus}
                   talents={catalogs.talents}
                   specialEnergies={catalogs.specialEnergies}
                   isGm={user.isGm}
@@ -442,7 +446,7 @@ export default function GroupPage() {
               {catalogs && (
                 <GeldPanel pouches={[pouch]} systems={catalogs.currencies} setPouches={(next) => setPouch(next[0])} fixed />
               )}
-            </DisplayModeProvider>
+            </>
           ) : current ? (
             <ContentTabView
               key={`${current.id}:${reloadTick}`}

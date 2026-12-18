@@ -1,4 +1,8 @@
 /* ---------- Haus-Galerie (HouseGalleryDialog.tsx) + Großansicht (ImageLightbox.tsx) ---------- */
+.house-gallery-haus {
+  max-width: 100%;
+  margin-bottom: 0.75rem;
+}
 .house-gallery {
   list-style: none;
   margin: 0;

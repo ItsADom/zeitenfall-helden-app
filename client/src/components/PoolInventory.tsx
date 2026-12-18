@@ -1,11 +1,10 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { Item, ItemLocation, KapazitaetArt } from '@shared/items';
 import { itemGewicht, itemsInContainer } from '@shared/items';
 import type { MoveTarget } from './itemDialogs';
 import { AddContainerDialog, AddItemDialog } from './itemDialogs';
 import type { SpecialEnergyCatalogRow, TalentCatalogRow } from './charSheet';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
-import { HouseGalleryDialog } from './HouseGalleryDialog';
 import { useReadOnly } from './displayMode';
 import { Field, NumInput } from './inputs';
 import { CollapsedText } from './notes';
@@ -65,9 +64,8 @@ export default function PoolInventory({
   items,
   categories,
   houses,
-  houseIds,
-  groupId,
   roomsByHaus,
+  onActiveHausChange,
   talents,
   specialEnergies,
   isGm,
@@ -90,13 +88,13 @@ export default function PoolInventory({
    * den Raum-Filter ein. Der SL-Vorrat lässt beide weg, keine Häuser dort
    * (siehe AddItemDialog.houses). */
   houses?: string[];
-  /** Haus-Name -> group_houses.id: nur Häuser mit id haben eine Bilder-Galerie. */
-  houseIds?: Record<string, number>;
-  groupId?: number;
   roomsByHaus?: Record<string, string[]>;
   talents: TalentCatalogRow[];
   specialEnergies: SpecialEnergyCatalogRow[];
   isGm: boolean;
+  /** Meldet das gerade betrachtete Haus (null = „Ohne Haus“) nach oben: die
+   * Galerie öffnet Group.tsx neben „Häuser verwalten“ und beginnt bei diesem Haus. */
+  onActiveHausChange?: (haus: string | null) => void;
   moveTargets: MoveTarget[];
   onAdd: (fields: Partial<Item>) => void;
   onSave: (uid: string, patch: Partial<Item>) => void;
@@ -115,7 +113,6 @@ export default function PoolInventory({
 }) {
   const ro = useReadOnly();
   const byUid = new Map(items.map((it) => [it.uid, it]));
-  const [galerie, setGalerie] = useState<{ id: number; name: string } | null>(null);
   const [addContainerOpen, setAddContainerOpen] = useState(false);
   const [addLooseOpen, setAddLooseOpen] = useState(false);
   const [addItemFor, setAddItemFor] = useState<string | null>(null);
@@ -235,9 +232,10 @@ export default function PoolInventory({
   // Wie availableHouses: verwaltete Räume (roomsByHaus) VEREINIGT mit
   // tatsächlich benutzten (raeumeVon) — ein frisch angelegter, noch leerer
   // Raum soll sofort anwählbar sein, nicht erst, wenn ein Item darin liegt.
-  // Die Galerie hängt an der Zeilen-id des Hauses; „Ohne Haus" hat keine, und ein
-  // eben erst benanntes Haus bekommt sie mit der Antwort des Speicherns.
-  const galerieHausId = availableHouses && activeHaus !== OHNE_HAUS ? houseIds?.[activeHaus] : undefined;
+  const gemeldetesHaus = availableHouses && activeHaus !== OHNE_HAUS ? activeHaus : null;
+  useEffect(() => {
+    onActiveHausChange?.(gemeldetesHaus);
+  }, [gemeldetesHaus, onActiveHausChange]);
   const raumHausKey = activeHaus === OHNE_HAUS ? '' : activeHaus;
   const raumInUse = availableHouses ? raeumeVon([...allLoose, ...allStorageConts], raumHausKey) : [];
   const raumNamed = [...new Set([...(activeHaus === OHNE_HAUS ? [] : (roomsByHaus?.[activeHaus] ?? [])), ...raumInUse.filter(Boolean)])].sort(
@@ -376,7 +374,7 @@ export default function PoolInventory({
           </button>
         )}
       </div>
-      {availableHouses && (availableHouses.length > 1 || raumOptions.length > 0 || galerieHausId !== undefined) && (
+      {availableHouses && (availableHouses.length > 1 || raumOptions.length > 0) && (
         <div className="panel inv-toolbar">
           {activeHaus && availableHouses.length > 1 && (
             <select value={activeHaus} onChange={(e) => setActiveHaus(e.target.value)}>
@@ -386,28 +384,6 @@ export default function PoolInventory({
                 </option>
               ))}
             </select>
-          )}
-          {galerieHausId !== undefined && groupId !== undefined && (
-            <>
-              <button
-                type="button"
-                className="small"
-                onClick={() => setGalerie({ id: galerieHausId, name: activeHaus })}
-                title={`Bilder zu „${activeHaus}“ (Grundrisse, Fotos)`}
-              >
-                Bilder
-              </button>
-              {galerie && (
-                <HouseGalleryDialog
-                  open
-                  onClose={() => setGalerie(null)}
-                  groupId={groupId}
-                  houseId={galerie.id}
-                  houseName={galerie.name}
-                  isGm={isGm}
-                />
-              )}
-            </>
           )}
           {raumOptions.length > 0 && (
             <select value={activeRaum} onChange={(e) => setActiveRaum(e.target.value)} title="Auf einen Raum eingrenzen">

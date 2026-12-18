@@ -253,7 +253,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         title: 'Bildergalerie für Häuser',
         added: [
           'Der Server merkt sich jetzt, wie oft F5 gedrückt wird, sagt aber nichts dazu.',
-          'Jedes Haus im Gruppeninventar hat eine eigene Bildergalerie, etwa für Grundrisse und Referenzfotos. Hochladen, ansehen, umbenennen und löschen können alle Gruppenmitglieder.',
+          'Jedes Haus im Gruppeninventar hat eine eigene Bildergalerie, etwa für Grundrisse und Referenzfotos. Sie öffnet sich über „Galerie“ neben „Häuser verwalten“; das Haus wird im Dialog gewählt. Hochladen, ansehen, umbenennen und löschen können alle Gruppenmitglieder.',
           'Ein Klick auf ein Bild öffnet die Großansicht mit Vor- und Zurück-Wechsel (Pfeiltasten oder Knöpfe), Zoom (Mausrad, Fingergeste oder Knöpfe) und Verschieben.',
           'In der Großansicht legt „Auf den Tisch legen“ eine Kopie des Bildes auf die aktuelle Szene des Virtuellen Tisches, wo es sich wie jedes andere Tischbild verschieben und skalieren lässt. Wer Bilder auf dem Tisch ablegen darf, richtet sich nach den Tisch-Rechten. Die Spielleitung kann das Bild verborgen ablegen.',
         ],
@@ -263,6 +263,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         changed: [
           'Haus und Raum eines Gegenstands im Gruppeninventar werden jetzt aus einer Liste gewählt statt frei getippt. Über „+ Neues Haus…“ und „+ Neuer Raum…“ lassen sich neue Einträge direkt im Dialog anlegen. Ein getippter Name, der einem vorhandenen bis auf Groß- und Kleinschreibung gleicht, wird auf den vorhandenen gesetzt.',
           'Bisher nur an Gegenständen getippte Häuser und Räume erscheinen automatisch auch unter „Häuser verwalten“.',
+          'Das Gruppeninventar hat keinen eigenen Bearbeiten-Schalter mehr: „+ Behälter“ und „+ Gegenstand“ stehen immer bereit, und Behälter lassen sich direkt bearbeiten.',
         ],
       },
       {
