@@ -1522,3 +1522,29 @@ The code of each perk stands in its header line („Auto: …“).
   jump does not lock uses. Event groups have no calendar and need a GM
   fallback (clear the log). *Pro Spiel* / *pro Gespräch* get no counter; the
   table decides, the feed records it.
+- **Triggers: one Perk button on the feed entry, after the roll** (variant B
+  of the trigger mockup; chosen over dock checkboxes before the roll and
+  over tagging the Erschwernis with a source). Players trigger every perk
+  that has a choice in it; nothing with a use fires on its own.
+  - The button appears only on the character's **latest** roll, only once it
+    is resolved and failed (or a confirmed Patzer, for *Schicksalsgunst*), and
+    only if at least one perk could change it. A successful roll shows
+    nothing; most rolls look exactly as today. Once the character rolls
+    again, the chance has passed (this is the time limit).
+  - The menu lists perks whose check group matches first, with their
+    remaining uses („Zweiter Blick · 1/2 heute“); other perks with uses left
+    sit behind „Weitere …“; used-up perks are not listed.
+  - „Erschwernis halbieren / aufheben“ perks (*Schmerzgrenze*, *Gewinnende
+    Art*, *Notbehelf*, *Trotz*, …) live in the same menu: the stored modifier
+    is re-resolved at half (or 0) against the same dice. They have no uses,
+    so applying them only after a failure gives the same result as ticking
+    them before every roll. Only a positive modifier is affected. The entry
+    shows „Erschwernis 8 → 4 · Schmerzgrenze“.
+  - The dice dock does not change.
+  - Ally perks (*Warnruf*, *Beistand*): the same button on the ally's latest
+    failed entry sends the re-roll request.
+  - Automatic threshold shifts get no button; the entry notes them only when
+    they decided the result („kritisch ab 9 · Sicherer Instinkt“).
+  - Perks without dice (*Spurt*, *Sammelruf*, the Heldenkräfte) get an
+    „Einsetzen“ button on the sheet's perk list, which logs the use and posts
+    a short feed line.
