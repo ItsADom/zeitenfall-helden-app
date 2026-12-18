@@ -124,6 +124,19 @@ describe('quarantine', () => {
   });
 });
 
+describe('quarantine period', () => {
+  it('an empty or zero ASSETS_QUARANTAENE_TAGE falls back to 30 days instead of switching quarantine off', async () => {
+    const { quarantaeneTage } = await import('../src/assets/sweep.js');
+    for (const wert of ['', '0', 'abc', '-3']) {
+      process.env.ASSETS_QUARANTAENE_TAGE = wert;
+      expect(quarantaeneTage()).toBe(30);
+    }
+    process.env.ASSETS_QUARANTAENE_TAGE = '7';
+    expect(quarantaeneTage()).toBe(7);
+    delete process.env.ASSETS_QUARANTAENE_TAGE;
+  });
+});
+
 describe('brake', () => {
   it('refuses a run that would orphan implausibly many owners at once', () => {
     lebendigeHelden(5);

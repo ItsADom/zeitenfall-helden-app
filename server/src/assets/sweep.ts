@@ -57,9 +57,11 @@ const BREMSE_MIN = 5;
 const MAX_GELISTET = 50;
 const TAG_MS = 24 * 60 * 60 * 1000;
 
+// `|| 30` like the other env reads: an empty or broken value must never turn
+// into 0, which would switch the quarantine off without anyone noticing.
 export const quarantaeneTage = (): number => {
   const n = Number(process.env.ASSETS_QUARANTAENE_TAGE);
-  return Number.isFinite(n) && n >= 0 ? n : 30;
+  return Number.isFinite(n) && n > 0 ? n : 30;
 };
 
 const ids = (sql: string): Set<number> =>
