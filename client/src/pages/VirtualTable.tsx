@@ -6,11 +6,13 @@ import { activeTurnOrder, cellKey, gridDistance, parseCellKey, parseTileValue, t
 import { TILE_MATERIALS } from '@shared/boardTiles';
 import { TOKEN_ICONS, TOKEN_ICON_BY_KEY, TOKEN_ICON_CATEGORIES, type TokenIcon } from '@shared/tokenIcons';
 import { detectTripleEvent, diceSidesForExpression, type TripleEvent } from '@shared/dice';
-import { apiGet } from '../api';
+import { diffKoerper, type KoerperEintrag, type WundSchwere } from '@shared/koerper';
+import { apiGet, apiPost } from '../api';
 import { useAuth } from '../App';
 import { CharSheetProvider } from '../components/charSheet';
 import CharacterSidebar from '../components/CharacterSidebar';
 import { useCollapsed } from '../components/collapse';
+import { HeilDialog, heilen } from '../components/koerper';
 import { ColorPicker } from '../components/ColorPicker';
 import { useDicePanel } from '../components/dice/DicePanelProvider';
 import { tinteFuer } from '../components/dice/cinematic/kontrast';
@@ -585,6 +587,22 @@ function TokenEditor({
   onClose: () => void;
 }) {
   const { updateToken, deleteToken, setTokenWounds } = useDicePanel();
+  // "−" on a character token asks which wound heals, like the sheet does
+  // (HeilDialog): the wounds are entries of the character's Körper list. The
+  // list is loaded on demand; the change goes through /koerper/ops, whose
+  // board push updates the token. Markers have no list and keep plain counts.
+  const [heilAnfrage, setHeilAnfrage] = useState<{ schwere: WundSchwere; liste: KoerperEintrag[] } | null>(null);
+  const heilenFragen = (schwere: WundSchwere, fallback: () => void) => {
+    if (token.characterId == null) return fallback();
+    apiGet<{ koerper: KoerperEintrag[] }>(`/api/characters/${token.characterId}/koerper`)
+      .then((r) => setHeilAnfrage({ schwere, liste: r.koerper }))
+      .catch(fallback);
+  };
+  const heilenAnwenden = (uid: string, wie: 'narbe' | 'weg') => {
+    if (!heilAnfrage || token.characterId == null) return;
+    const ops = diffKoerper(heilAnfrage.liste, heilen(heilAnfrage.liste, uid, wie));
+    void apiPost(`/api/characters/${token.characterId}/koerper/ops`, ops).catch(() => {});
+  };
   const [name, setName] = useState(token.name);
   const [icon, setIcon] = useState(token.icon);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
@@ -843,11 +861,15 @@ function TokenEditor({
           {(() => {
             const editable = token.kind === 'character' || canEdit;
             const w = token.wounds;
-            const row = (label: string, value: number, set: (v: number) => void) => (
+            const row = (label: string, value: number, set: (v: number) => void, schwere: WundSchwere) => (
               <div className="vtt-wound-row">
                 <span>{label}</span>
                 {editable && (
-                  <button className="small" onClick={() => set(Math.max(0, value - 1))}>
+                  <button
+                    className="small"
+                    disabled={value === 0}
+                    onClick={() => heilenFragen(schwere, () => set(Math.max(0, value - 1)))}
+                  >
                     −
                   </button>
                 )}
@@ -861,8 +883,15 @@ function TokenEditor({
             );
             return (
               <>
-                {row('Leichte Wunden', w.small, (v) => setTokenWounds(token.id, v, w.big))}
-                {row('Schwere Wunden', w.big, (v) => setTokenWounds(token.id, w.small, v))}
+                {row('Leichte Wunden', w.small, (v) => setTokenWounds(token.id, v, w.big), 'leicht')}
+                {row('Schwere Wunden', w.big, (v) => setTokenWounds(token.id, w.small, v), 'schwer')}
+                <HeilDialog
+                  open={heilAnfrage !== null}
+                  schwere={heilAnfrage?.schwere ?? 'leicht'}
+                  wunden={(heilAnfrage?.liste ?? []).filter((e) => e.art === 'wunde' && e.schwere === heilAnfrage?.schwere)}
+                  onClose={() => setHeilAnfrage(null)}
+                  onHeilen={heilenAnwenden}
+                />
               </>
             );
           })()}

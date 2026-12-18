@@ -1916,6 +1916,17 @@ api.post('/characters/:id/vorteile/ops', requireAuth, (req, res) => {
 // Körper tab (shared/src/koerper.ts): incremental like Vorteile. The wound
 // entries ARE the wound counters, so a change of their counts refreshes open
 // VTT views (same push as PUT .../wounds).
+// The body list alone, for the VTT token editor: its "−" asks which wound
+// heals (same dialog as the sheet) without loading the whole sheet. No
+// ?sheet = the active sheet, i.e. the form the token stands for.
+api.get('/characters/:id/koerper', requireAuth, (req, res) => {
+  const char = editableChar(req, res);
+  if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  res.json({ koerper: loadKoerper(sheetId) });
+});
+
 api.post('/characters/:id/koerper/ops', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
