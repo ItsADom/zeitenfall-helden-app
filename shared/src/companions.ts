@@ -18,6 +18,8 @@ export interface CompanionTemplate {
   label: string;
   hint: string;
   kategorien: string[];
+  /** Body type the Körper tab starts with (koerper.ts); omitted = the humanoid default. */
+  koerperform?: 'vierbeiner';
 }
 
 export const COMPANION_TEMPLATES: readonly CompanionTemplate[] = [
@@ -26,6 +28,7 @@ export const COMPANION_TEMPLATES: readonly CompanionTemplate[] = [
     label: 'Tier',
     hint: 'Reittier, Hund, Falke … mit Ausbildung, Fertigkeiten und Unarten',
     kategorien: ['Ausbildung', 'Fertigkeit', 'Kampffertigkeit'],
+    koerperform: 'vierbeiner',
   },
   {
     key: 'vertrauter',

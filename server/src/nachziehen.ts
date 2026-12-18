@@ -5,7 +5,7 @@
 import { namensraeumeNachziehen } from './wiki/seiten.js';
 import { indexNachziehen } from './wiki/suche.js';
 import { seedSystemSeiten } from './wiki/seedSystemSeiten.js';
-import { haeuserNachziehen, vorteileAltReiterNachziehen, zauberAltReiterNachziehen } from './characterData.js';
+import { haeuserNachziehen, vorteileAltReiterNachziehen, wundenNachziehen, zauberAltReiterNachziehen } from './characterData.js';
 
 export function datenNachziehen(): void {
   // Namensräume nachziehen, BEVOR der Index gebaut wird: eine Spalte, die einer
@@ -36,6 +36,16 @@ export function datenNachziehen(): void {
     vorteileAltReiterNachziehen();
   } catch (e) {
     console.error('vorteileAltReiterNachziehen failed', e);
+  }
+
+  // Wound counters (char_meta.small_wounds/big_wounds) are a cache of the
+  // Körper list: on the first start after the tab arrived every counted wound
+  // becomes an entry without a place; later it repairs a cache that drifted
+  // (rollback, restore). See wundenNachziehen. Guarded like the passes above.
+  try {
+    wundenNachziehen();
+  } catch (e) {
+    console.error('wundenNachziehen failed', e);
   }
 
   // Suchindex nachziehen, falls er hinter den Seiten hängt — nach einer

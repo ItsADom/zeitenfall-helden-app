@@ -122,6 +122,9 @@ import {
   applyAbilityOps,
   applyVorteilOps,
   loadVorteile,
+  applyKoerperOps,
+  loadKoerper,
+  saveKoerperform,
   vorteileAltReiterFuer,
   saveEquipmentPresets,
   saveItemCategories,
@@ -925,8 +928,10 @@ api.put('/characters/:id/schicksalspunkte', requireAuth, (req, res) => {
 // während /section/meta die GANZE char_meta-Zeile aus dem zuletzt geladenen
 // Bogen-Snapshot zurückschreibt — ein veralteter Bogen-Tab würde damit einen
 // frischen Marken-Eintrag stillschweigend wieder überschreiben (dieselbe
-// Klasse Bug wie beim alten Items-Voll-Save, siehe CLAUDE.md). saveWounds
-// klemmt bereits auf [0, 20].
+// Klasse Bug wie beim alten Items-Voll-Save, siehe CLAUDE.md). Since the
+// Körper tab the counters are derived from its list: saveWounds turns the
+// counts into entries (wundenAngleichen). The sheet's own sidebar now edits
+// the list through /koerper/ops; this route stays for older clients.
 api.put('/characters/:id/wounds', requireAuth, (req, res) => {
   const char = getChar(Number(req.params.id));
   if (!char || characterAccess(req.user!, char) !== 'edit') {
@@ -1906,6 +1911,29 @@ api.post('/characters/:id/vorteile/ops', requireAuth, (req, res) => {
   if (sheetId === null) return;
   applyVorteilOps(sheetId, req.body);
   res.json({ vorteile: loadVorteile(sheetId) });
+});
+
+// Körper tab (shared/src/koerper.ts): incremental like Vorteile. The wound
+// entries ARE the wound counters, so a change of their counts refreshes open
+// VTT views (same push as PUT .../wounds).
+api.post('/characters/:id/koerper/ops', requireAuth, (req, res) => {
+  const char = editableChar(req, res);
+  if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  const countsChanged = applyKoerperOps(sheetId, req.body);
+  if (countsChanged && char.group_id != null) pushWoundsBoardSync(char.group_id, char.id);
+  res.json({ koerper: loadKoerper(sheetId) });
+});
+
+// Body type of the viewed sheet. Own route, not /section/meta (see
+// saveKoerperform); unknown values fall back to the default.
+api.put('/characters/:id/koerperform', requireAuth, (req, res) => {
+  const char = editableChar(req, res);
+  if (!char) return;
+  const sheetId = sheetOr400(req, res, char);
+  if (sheetId === null) return;
+  res.json({ koerperform: saveKoerperform(sheetId, (req.body ?? {}).koerperform) });
 });
 
 // Nur lesen, nur für die Spielleitung: die Gruppenübersicht bietet damit einen

@@ -706,6 +706,37 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS char_vorteile_char ON char_vorteile (character_id, pos);
 
+  -- Körper tab (shared/src/koerper.ts): wounds, scars and marks per sheet
+  -- (form), each placed on a body part (teil) at a position relative to that
+  -- part (u, v; u2/v2 = end of a line, NULL for a point). ansicht = '' means
+  -- no place yet. The wound entries are the source of char_meta.small_wounds/
+  -- big_wounds, which are only a cache kept in step (wundSpaltenSetzen).
+  CREATE TABLE IF NOT EXISTS char_koerper (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    pos INTEGER NOT NULL DEFAULT 0,
+    uid TEXT NOT NULL DEFAULT '',
+    art TEXT NOT NULL DEFAULT 'narbe',
+    schwere TEXT NOT NULL DEFAULT 'leicht',
+    zustand TEXT NOT NULL DEFAULT 'frisch',
+    ansicht TEXT NOT NULL DEFAULT '',
+    teil TEXT NOT NULL DEFAULT '',
+    u REAL NOT NULL DEFAULT 0.5,
+    v REAL NOT NULL DEFAULT 0.5,
+    u2 REAL,
+    v2 REAL,
+    titel TEXT NOT NULL DEFAULT '',
+    herkunft TEXT NOT NULL DEFAULT '',
+    notiz TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS char_koerper_char ON char_koerper (character_id, pos);
+  -- Body type of a sheet (KoerperForm). Own table, not a char_meta column:
+  -- /section/meta writes every char_meta column through num().
+  CREATE TABLE IF NOT EXISTS char_koerperform (
+    character_id INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+    form TEXT NOT NULL DEFAULT 'schlank'
+  );
+
   -- Kleiner Schlüssel/Wert-Speicher für App-weite Merker (kein Charakterbezug).
   -- Aktuell: Wasserstand des Changelog→Discord-Spiegels (server/discord.ts).
   CREATE TABLE IF NOT EXISTS app_meta (

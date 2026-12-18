@@ -94,6 +94,18 @@ import type {
   VorteilArt,
 } from 'shared';
 import { cleanNaturalArmor, domainOwnerId, sectionDomain } from 'shared';
+import {
+  KOERPER_PATCH_KEYS,
+  MAX_KOERPER_EINTRAEGE,
+  MAX_WUNDEN,
+  STANDARD_KOERPERFORM,
+  diffKoerper,
+  isKoerperForm,
+  normalizeKoerperEintrag,
+  wundZahlen,
+  wundenAngleichen,
+} from 'shared';
+import type { KoerperEintrag, KoerperForm } from 'shared';
 import type { NaturalArmor } from 'shared';
 import type { DomainMode, SheetDomain } from 'shared';
 import { loescheAssetsFuer } from './assets/store.js';
@@ -1087,6 +1099,8 @@ export function loadFullCharacter(charId: number, requesterIsGm: boolean) {
     abilities: loadAbilities(charId),
     abilityLists: loadAbilityLists(charId),
     vorteile: loadVorteile(charId),
+    koerper: loadKoerper(charId),
+    koerperform: loadKoerperform(charId),
     pouches: loadPouches(identityId),
     equipmentPresets: loadEquipmentPresets(identityId),
   };
@@ -3376,17 +3390,137 @@ export function deleteTokenImage(charId: number): void {
   loescheMarkenBild(charId);
 }
 
-// --- VTT-Wundverfolgung ---
+// --- Körper: wounds, scars and marks (shared/src/koerper.ts) ---
 //
-// Hausregel-Mechanik neben der LE-Ressource (TODO.md "Wound tracking /
-// count-display on VTT tokens") — kein Bogen-Bezug, nur die zwei rohen
-// Zähler in char_meta, rein manuell von der VTT-Marke aus gepflegt (siehe
-// board.ts's woundsVisibleTo/setTokenWounds).
+// One list per sheet (form), never shared with the base form: a new form
+// starts with an unmarked body (shapeshifting proposal in the mockup notes).
+// Saved incrementally through applyKoerperOps; saveKoerper replaces the whole
+// list and is only for a list created from scratch (import).
+//
+// The wound counters (sidebar, VTT token) are derived from this list. The two
+// char_meta columns small_wounds/big_wounds are a CACHE of wundZahlen(),
+// written by wundSpaltenSetzen() after every change of the list, so board.ts
+// and the VTT keep reading two integers. A counter set from outside the tab
+// (VTT, PUT .../wounds) goes through saveWounds, which changes the LIST
+// (wundenAngleichen) and then the cache. The boot pass wundenNachziehen()
+// repairs a cache that drifted (first upgrade, rollback, restore).
+
+const MAX_KOERPER_OPS = 1000;
+
 export interface Wounds {
   small: number;
   big: number;
 }
 
+const KOERPER_COLS = 'uid, art, schwere, zustand, ansicht, teil, u, v, u2, v2, titel, herkunft, notiz';
+
+export function loadKoerper(sheetId: number): KoerperEintrag[] {
+  const rows = db
+    .prepare(`SELECT id, ${KOERPER_COLS} FROM char_koerper WHERE character_id = ? ORDER BY pos, id`)
+    .all(sheetId) as Record<string, unknown>[];
+  return rows.map((r) => ({ id: Number(r.id), ...normalizeKoerperEintrag(r) }));
+}
+
+const KOERPER_INSERT_SQL = `INSERT INTO char_koerper (character_id, pos, ${KOERPER_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+const KOERPER_UPDATE_SQL =
+  'UPDATE char_koerper SET pos=?, art=?, schwere=?, zustand=?, ansicht=?, teil=?, u=?, v=?, u2=?, v2=?, titel=?, herkunft=?, notiz=? WHERE id=?';
+type KoerperRow = ReturnType<typeof normalizeKoerperEintrag>;
+const koerperFields = (r: KoerperRow) =>
+  [r.art, r.schwere, r.zustand, r.ansicht, r.teil, r.u, r.v, r.u2, r.v2, r.titel, r.herkunft, r.notiz] as const;
+
+/** Writes the cache columns from the list; returns the counts. Runs in the caller's transaction. */
+function wundSpaltenSetzen(sheetId: number): Wounds {
+  const z = wundZahlen(loadKoerper(sheetId));
+  db.prepare('UPDATE char_meta SET small_wounds = ?, big_wounds = ? WHERE character_id = ?').run(z.small, z.big, sheetId);
+  return z;
+}
+
+// Whole-list replace: only for a list created from scratch (import).
+export function saveKoerper(sheetId: number, raw: unknown): void {
+  const rows = (Array.isArray(raw) ? raw.slice(0, MAX_KOERPER_EINTRAEGE) : []).map(normalizeKoerperEintrag);
+  const tx = db.transaction(() => {
+    db.prepare('DELETE FROM char_koerper WHERE character_id = ?').run(sheetId);
+    const ins = db.prepare(KOERPER_INSERT_SQL);
+    rows.forEach((r, i) => ins.run(sheetId, i, r.uid, ...koerperFields(r)));
+    wundSpaltenSetzen(sheetId);
+  });
+  tx();
+}
+
+/**
+ * Applies a batch of KoerperOps to the CURRENT stored list (same model as
+ * applyVorteilOps: rows updated in place, ids stable, an entry no op names
+ * keeps its stored values) and brings the wound cache in step. Returns
+ * whether the wound counts changed, so the caller can refresh open VTT views.
+ */
+export function applyKoerperOps(sheetId: number, raw: unknown): boolean {
+  const ops = (Array.isArray(raw) ? raw.slice(0, MAX_KOERPER_OPS) : []) as Record<string, unknown>[];
+  if (ops.length === 0) return false;
+  const tx = db.transaction(() => {
+    const vorher = loadWounds(sheetId);
+    const stored = loadKoerper(sheetId);
+    const idByUid = new Map(stored.map((e) => [e.uid, e.id]));
+    let list: Record<string, unknown>[] = stored.map((e) => ({ ...e }));
+
+    for (const o of ops) {
+      const kind = String(o?.op ?? '');
+      if (kind === 'add') {
+        const e = (o.eintrag ?? {}) as Record<string, unknown>;
+        const uid = String(e.uid ?? '').slice(0, 64) || makeUid();
+        const existing = list.find((x) => x.uid === uid);
+        if (existing) {
+          for (const k of KOERPER_PATCH_KEYS) if (k in e) existing[k] = e[k];
+        } else if (list.length < MAX_KOERPER_EINTRAEGE) {
+          list.push({ ...e, uid });
+        }
+      } else if (kind === 'patch') {
+        const existing = list.find((x) => x.uid === String(o.uid ?? ''));
+        if (!existing) continue; // deleted meanwhile by someone else
+        const patch = (o.patch ?? {}) as Record<string, unknown>;
+        for (const k of KOERPER_PATCH_KEYS) if (k in patch) existing[k] = patch[k];
+      } else if (kind === 'remove') {
+        const uid = String(o.uid ?? '');
+        list = list.filter((x) => x.uid !== uid);
+      } else if (kind === 'reorder') {
+        const uids = Array.isArray(o.uids) ? (o.uids as unknown[]).map(String) : [];
+        const byUid = new Map(list.map((x) => [String(x.uid), x]));
+        const named = uids.map((u) => byUid.get(u)).filter((x): x is Record<string, unknown> => !!x);
+        const namedSet = new Set(named);
+        list = [...new Set([...named, ...list.filter((x) => !namedSet.has(x))])];
+      }
+    }
+
+    const rows = list.map(normalizeKoerperEintrag);
+    const keep = new Set(rows.map((r) => r.uid));
+    const del = db.prepare('DELETE FROM char_koerper WHERE id = ?');
+    for (const [uid, id] of idByUid) if (!keep.has(uid)) del.run(id);
+    const ins = db.prepare(KOERPER_INSERT_SQL);
+    const upd = db.prepare(KOERPER_UPDATE_SQL);
+    rows.forEach((r, i) => {
+      const id = idByUid.get(r.uid);
+      if (id !== undefined) upd.run(i, ...koerperFields(r), id);
+      else ins.run(sheetId, i, r.uid, ...koerperFields(r));
+    });
+    const nachher = wundSpaltenSetzen(sheetId);
+    return nachher.small !== vorher.small || nachher.big !== vorher.big;
+  });
+  return tx();
+}
+
+export function loadKoerperform(sheetId: number): KoerperForm {
+  const row = db.prepare('SELECT form FROM char_koerperform WHERE character_id = ?').get(sheetId) as { form: string } | undefined;
+  return row && isKoerperForm(row.form) ? row.form : STANDARD_KOERPERFORM;
+}
+
+export function saveKoerperform(sheetId: number, raw: unknown): KoerperForm {
+  const form = isKoerperForm(raw) ? raw : STANDARD_KOERPERFORM;
+  db.prepare(
+    'INSERT INTO char_koerperform (character_id, form) VALUES (?, ?) ON CONFLICT (character_id) DO UPDATE SET form = excluded.form',
+  ).run(sheetId, form);
+  return form;
+}
+
+/** The cache (char_meta), kept equal to wundZahlen(loadKoerper(sheetId)). */
 export function loadWounds(charId: number): Wounds {
   const row = db.prepare('SELECT small_wounds AS small, big_wounds AS big FROM char_meta WHERE character_id = ?').get(charId) as
     | Wounds
@@ -3394,7 +3528,7 @@ export function loadWounds(charId: number): Wounds {
   return row ?? { small: 0, big: 0 };
 }
 
-/** Clamped to [0, 20] — a hand-crafted WS message shouldn't be able to plant garbage; floors at 0 like the round tracker, no auto-removal at any count. */
+/** Clamped to [0, 20] — a hand-crafted WS message shouldn't be able to plant garbage. Marker (monster) tokens only; a sheet's counters go through saveWounds. */
 export function clampWounds(wounds: Wounds): Wounds {
   return {
     small: Math.max(0, Math.min(20, Math.round(wounds.small))),
@@ -3402,10 +3536,53 @@ export function clampWounds(wounds: Wounds): Wounds {
   };
 }
 
-export function saveWounds(charId: number, wounds: Wounds): Wounds {
-  const { small, big } = clampWounds(wounds);
-  db.prepare('UPDATE char_meta SET small_wounds = ?, big_wounds = ? WHERE character_id = ?').run(small, big, charId);
-  return { small, big };
+/**
+ * Sets a sheet's wound counters from outside the Körper tab (VTT token,
+ * PUT .../wounds): the LIST is brought to the counts (wundenAngleichen — more
+ * adds wounds without a place, fewer heals the newest, keeping anything with
+ * a place or text as a scar), then the cache. Returns the new counts.
+ */
+export function saveWounds(sheetId: number, wounds: Wounds): Wounds {
+  const ziel = {
+    small: Math.max(0, Math.min(MAX_WUNDEN, Math.round(Number(wounds.small) || 0))),
+    big: Math.max(0, Math.min(MAX_WUNDEN, Math.round(Number(wounds.big) || 0))),
+  };
+  const tx = db.transaction(() => {
+    const list = loadKoerper(sheetId);
+    const ops = diffKoerper(list, wundenAngleichen(list, ziel));
+    if (ops.length) applyKoerperOps(sheetId, ops);
+    return wundSpaltenSetzen(sheetId);
+  });
+  return tx();
+}
+
+/**
+ * Boot pass (nachziehen.ts): brings every sheet's cache and list together.
+ * Cache higher than the list (first upgrade: the old counters had no
+ * entries; or a rollback where old code raised the counter) → the list is
+ * brought to the cache's counts, i.e. wounds without a place are added. Cache
+ * lower (old code lowered it) → the same, healing the newest as described at
+ * saveWounds. Either way the counter a player last saw wins and no entry text
+ * is lost. Costs one grouped query when everything already matches.
+ */
+export function wundenNachziehen(): number {
+  const rows = db
+    .prepare(
+      `SELECT m.character_id AS id, m.small_wounds AS small, m.big_wounds AS big,
+              COALESCE(SUM(CASE WHEN k.art = 'wunde' AND k.schwere <> 'schwer' THEN 1 ELSE 0 END), 0) AS ls,
+              COALESCE(SUM(CASE WHEN k.art = 'wunde' AND k.schwere = 'schwer' THEN 1 ELSE 0 END), 0) AS lb
+         FROM char_meta m LEFT JOIN char_koerper k ON k.character_id = m.character_id
+        GROUP BY m.character_id`,
+    )
+    .all() as { id: number; small: number; big: number; ls: number; lb: number }[];
+  let n = 0;
+  for (const r of rows) {
+    if (r.small === r.ls && r.big === r.lb) continue;
+    saveWounds(r.id, { small: r.small, big: r.big });
+    n++;
+  }
+  if (n) console.log(`Wunden: ${n} Bögen zwischen Zähler und Körper-Liste angeglichen`);
+  return n;
 }
 
 export function deletePortrait(charId: number): void {
@@ -3440,10 +3617,14 @@ export function saveSection(sheetId: number, section: string, data: unknown): vo
       // würde ein normales Meta-Speichern sie auf 0 zurücksetzen, weil `body`
       // diese Schlüssel gar nicht mehr enthält).
       const LEGACY_GELD_COLS = new Set(['geldD', 'geldS', 'geldH', 'geldK', 'bank']);
+      // The wound counters are a cache of the Körper list (wundSpaltenSetzen)
+      // with their own write paths; a meta save carries the client's possibly
+      // stale snapshot of them and must not write them back.
+      const OWN_ROUTE_COLS = new Set(['small_wounds', 'big_wounds']);
       // Eine weitere Form schreibt die Schicksalspunkte nie (sie gehören zur Grundform).
       const formRow = section === 'meta' && isForm(charId);
       const cols = Object.keys(existing).filter(
-        (k) => k !== 'character_id' && !LEGACY_GELD_COLS.has(k) && !(formRow && SCHICKSALS_COLS.has(k)),
+        (k) => k !== 'character_id' && !LEGACY_GELD_COLS.has(k) && !OWN_ROUTE_COLS.has(k) && !(formRow && SCHICKSALS_COLS.has(k)),
       );
       const assignments = cols.map((c) => `${c} = ?`).join(', ');
       // rasseId ist die einzige nicht-textuelle char_bio-Spalte (Verweis in
@@ -3711,6 +3892,17 @@ export function writeSheetData(
     }
     if (data.vorteile) saveVorteile(charId, data.vorteile);
     if (includeIdentity && data.pouches) savePouches(charId, data.pouches);
+    if (data.koerperform) saveKoerperform(charId, data.koerperform);
+    // The Körper list carries the wounds. An export from before the tab has
+    // only the two counters in meta (which saveSection no longer writes):
+    // they become wounds without a place.
+    if (Array.isArray(data.koerper)) saveKoerper(charId, data.koerper);
+    else if (data.meta) {
+      const m = data.meta as Record<string, unknown>;
+      if (Number(m.small_wounds) > 0 || Number(m.big_wounds) > 0) {
+        saveWounds(charId, { small: Number(m.small_wounds) || 0, big: Number(m.big_wounds) || 0 });
+      }
+    }
 
     // Beim Import bekommen die Reiter neue IDs. Die Zuordnung alt→neu wird
     // mitgeschrieben, damit die gespeicherte Reihenfolge (die Reiter über ihre
