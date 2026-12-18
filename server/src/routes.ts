@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import { ACCESS_DENIED, LIST_SECTION_IDS, MAX_TAB_KEYS, normalizeColumns, normalizeTabOrder, normalizeWidths, ohneVerborgeneItems } from 'shared';
-import type { CoinPouch, Item, ItemOwnerType, UserInfo } from 'shared';
+import type { CoinPouch, Item, ItemOwnerType, SicherungsStatus, UserInfo } from 'shared';
 import { MAX_CHIME_BYTES, istWavKopf } from 'shared';
 import { instanceGate, mayEnter } from './accessGate.js';
 import {
@@ -71,6 +71,7 @@ import { createImage as createBoardImage, getBoard, getImageByAssetSlug, getOrCr
 import { listFavoriteProbes, listRollableProbes } from './diceSource.js';
 import { broadcastBoardImageCreated, broadcastWartung, pushSchicksalspunkte, pushWoundsBoardSync } from './ws.js';
 import { BOOT_ID, deployLaeuft, deployVerfuegbar, leseDeployStatus, stossDeployAn } from './deploy.js';
+import { sicherungsStatus } from './backup.js';
 import {
   MAX_TABLE_COLUMNS,
   MAX_TABLE_KEY,
@@ -3277,6 +3278,14 @@ api.get('/admin/deploy/status', requireAuth, requireAdmin, (_req, res) => {
   // reply, without having to observe a connection drop that a fast restart may
   // never give it a chance to see.
   res.json({ verfuegbar: deployVerfuegbar(), boot: BOOT_ID, status: leseDeployStatus() });
+});
+
+// The server's own backups and the check each one got when it was written
+// (backup.ts). Read-only, admin only for the same reason as the deploy routes:
+// this is operations. File names only, never the backup directory's path.
+api.get('/admin/backups', requireAuth, requireAdmin, (_req, res) => {
+  const antwort: SicherungsStatus = { reihen: sicherungsStatus() };
+  res.json(antwort);
 });
 
 api.post('/admin/deploy', requireAuth, requireAdmin, (req, res) => {

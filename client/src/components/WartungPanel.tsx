@@ -3,6 +3,7 @@ import { ApiError, apiPost } from '../api';
 import { useThemeControls } from '../App';
 import { Dialog } from './Dialog';
 import { HoldButton } from './HoldButton';
+import { SicherungenStatus } from './SicherungenStatus';
 import { useWartung } from './wartung';
 
 // The "Wartung" tab of the Verwaltung: the one place from which an admin can
@@ -64,6 +65,7 @@ export function WartungPanel() {
           Normalfall auf einem Entwicklungsrechner — auf dem Server fehlt dann die Einstellung
           <code> HELDEN_DEPLOY_DIR</code>.
         </p>
+        <SicherungenStatus />
       </>
     );
   }
@@ -148,6 +150,8 @@ export function WartungPanel() {
           unterbricht sie kurz und alle offenen, ungespeicherten Eingaben gehen verloren.
         </p>
       </Dialog>
+
+      <SicherungenStatus />
     </>
   );
 }

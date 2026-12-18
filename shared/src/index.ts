@@ -14,6 +14,7 @@ export * from './changelog.js';
 export * from './funFacts.js';
 export * from './accessGate.js';
 export * from './deployStatus.js';
+export * from './backupStatus.js';
 export * from './wikiTypen.js';
 export * from './wikiSlug.js';
 export * from './wikiMarkup.js';
