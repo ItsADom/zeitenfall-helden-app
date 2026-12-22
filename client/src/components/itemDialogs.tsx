@@ -776,8 +776,10 @@ export function AddItemDialog({
       ladungPortion,
     };
     // Texts are GM-only: a player's dialog must not send the list it was opened
-    // with, which may predate a reveal. Emptied rows are dropped.
-    if (isGm) patch.texte = texte.filter((t) => t.text.trim());
+    // with, which may predate a reveal. Emptied rows are dropped, but not ones
+    // that arrived empty: in the dev "Ansehen als" view a GM holds the player's
+    // stripped teaser, and dropping that would delete the real text.
+    if (isGm) patch.texte = texte.filter((t) => t.text.trim() || item?.texte.some((o) => o.uid === t.uid && !o.text));
     // Houses: nur einbeziehen, wenn die Felder auch
     // sichtbar waren (houses gesetzt) — Charakter-/SL-Vorrat sollen ein
     // Bearbeiten sonst nie stillschweigend auf '' zurücksetzen.
