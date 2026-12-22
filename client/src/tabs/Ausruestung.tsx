@@ -14,6 +14,7 @@ import {
   verwendeLadung,
   zoneRs,
   zoneView,
+  itemNotizGesamt,
 } from '@shared/items';
 import type { BodyZone } from '@shared/items';
 import type { EquipmentPreset, EquipmentPresetItem } from '@shared/equipmentPresets';
@@ -537,6 +538,7 @@ function ItemChip({
     : item.rs > 0
       ? `RS ${item.rs}`
       : '';
+  const notizText = itemNotizGesamt(item);
   return (
     <span className="chip-wrap">
       <span
@@ -550,7 +552,7 @@ function ItemChip({
         onDragLeave={reorderDrop.onDragLeave}
         onDrop={reorderDrop.onDrop}
         onClick={onEdit}
-        title={`Klicken zum Bearbeiten, Ziehen zum Verschieben/Sortieren${rsTitle ? ` — ${rsTitle}` : ''}${item.notiz ? ` — ${item.notiz}` : ''}`}
+        title={`Klicken zum Bearbeiten, Ziehen zum Verschieben/Sortieren${rsTitle ? ` — ${rsTitle}` : ''}${notizText ? ` — ${notizText}` : ''}`}
       >
         <span className="chip-name">{item.name || '(ohne Name)'}</span>
         {item.anzahl !== 1 && <span className="chip-mult"> ×{item.anzahl}</span>}

@@ -205,6 +205,20 @@ export interface ItemBonus {
   verborgen: boolean;
 }
 
+// A text section on an item that only the GM writes, revealed one by one (the
+// item's `notiz` stays the public, player-editable note). Its own rows rather
+// than a flag on `notiz`: a player saving a stale note could otherwise
+// overwrite text that was revealed a moment ago.
+export interface ItemText {
+  uid: string; // stable, client-assigned, like ItemBonus.uid
+  text: string;
+  // Hidden from everyone but the GM. Revealing is one-way, as with ItemBonus.
+  verborgen: boolean;
+  // Teaser: while hidden, players see a "???" line in place of the text.
+  // Without it, not even the row's existence is sent (see ohneVerborgeneItems).
+  andeuten: boolean;
+}
+
 export interface Item {
   id: number;
   // Stabile, client-vergebene Kennung. Anders als die DB-`id` (wird beim Speichern
@@ -281,6 +295,11 @@ export interface Item {
   // weiterhin die tatsächliche Anzeige bleibt, keine abgeleitete Zahl.
   ladungPortion: number;
   notiz: string;
+  // GM-written, individually revealable sections (see ItemText).
+  texte: ItemText[];
+  // Transient, never stored: set by duplicateItem so the server can copy the
+  // source's texts, including those the copying client was never shown.
+  kopieVon?: string;
   // Boni, die dieser Gegenstand verleiht, solange location === 'getragen' ist
   // (siehe ItemBonus oben). Leer für die allermeisten Items.
   bonusse: ItemBonus[];
@@ -352,7 +371,7 @@ export function makeItem(over: Partial<Item>): Item {
   return {
     id: 0, uid: makeUid(), name: '', anzahl: 1, gewicht: 0, kategorie: '', haus: '', raum: '', mitgebrachtVon: '', location: 'inventar',
     zone: '', beidseitig: false, containerUid: '', istBehaelter: false, containerArt: 'storage', kapazitaet: 0,
-    kapazitaetArt: 'gewicht', gewichtsreduktion: 0, rs: 0, haltbarkeitMax: 0, haltbarkeitAktuell: 0, ladungMax: 0, ladungAktuell: 0, ladungPortion: 1, notiz: '',
+    kapazitaetArt: 'gewicht', gewichtsreduktion: 0, rs: 0, haltbarkeitMax: 0, haltbarkeitAktuell: 0, ladungMax: 0, ladungAktuell: 0, ladungPortion: 1, notiz: '', texte: [],
     bonusse: [], rsVerborgen: false, haltbarkeitVerborgen: false, waffenArt: '', waffenStats: [],
     munitionSchaden: '', munitionProbenBonus: 0, waffenGruppe: '', ...over,
   };
@@ -375,6 +394,8 @@ export function ohneVerborgeneItems(items: readonly Item[]): Item[] {
     haltbarkeitMax: it.haltbarkeitVerborgen ? 0 : it.haltbarkeitMax,
     haltbarkeitAktuell: it.haltbarkeitVerborgen ? 0 : it.haltbarkeitAktuell,
     bonusse: it.bonusse.filter((b) => !b.verborgen),
+    // Teased texts keep their row but lose their content; other hidden ones vanish.
+    texte: it.texte.filter((t) => !t.verborgen || t.andeuten).map((t) => (t.verborgen ? { ...t, text: '' } : t)),
     // Waffen-Stat-Zeilen: wie rs/haltbarkeit, NICHT wie ItemBonus — die Zeile
     // (also DASS es dieses Feld gibt) bleibt sichtbar, nur ihr Wert wird
     // geleert, damit der Reiter „???" statt eines echten Werts zeigen kann
@@ -393,10 +414,19 @@ export function duplicateItem(item: Item): Item {
   // die Kopie dieselbe Kennung wie das Original, obwohl beide von nun an
   // unabhängig editier-/aufdeckbar sein sollen (siehe ItemBonus.uid).
   return {
-    ...item, id: 0, uid: makeUid(),
+    ...item, id: 0, uid: makeUid(), kopieVon: item.uid,
+    texte: item.texte.map((t) => ({ ...t, uid: makeUid() })),
     bonusse: item.bonusse.map((b) => ({ ...b, uid: makeUid() })),
     waffenStats: item.waffenStats.map((s) => ({ ...s, uid: makeUid() })),
   };
+}
+
+// Note plus text sections as plain text, for tooltips and search. Works for both
+// roles without a role check: a player's copy holds only what may be shown, so a
+// hidden text without content is a teaser.
+export function itemNotizGesamt(item: Pick<Item, 'notiz' | 'texte'>): string {
+  const texte = item.texte.map((t) => (t.verborgen ? (t.text ? `🔒 ${t.text}` : '???') : t.text));
+  return [item.notiz, ...texte].filter((t) => t.trim()).join('\n');
 }
 
 // Manual weapon stacking (TODO.md "Cosmetic grouping for non-unique weapon
@@ -514,7 +544,11 @@ export type ItemOp =
   | { op: 'patchBonus'; itemUid: string; bonusUid: string; patch: Partial<ItemBonus> }
   | { op: 'addWeaponStat'; itemUid: string; stat: WaffenStat }
   | { op: 'removeWeaponStat'; itemUid: string; statUid: string }
-  | { op: 'patchWeaponStat'; itemUid: string; statUid: string; patch: Partial<WaffenStat> };
+  | { op: 'patchWeaponStat'; itemUid: string; statUid: string; patch: Partial<WaffenStat> }
+  // Text ops are GM-only; the server ignores them from anyone else.
+  | { op: 'addText'; itemUid: string; text: ItemText }
+  | { op: 'removeText'; itemUid: string; textUid: string }
+  | { op: 'patchText'; itemUid: string; textUid: string; patch: Partial<ItemText> };
 
 // Item-Felder, die ein 'patch'-Op tragen darf — ausdrücklich OHNE `id`/`uid`
 // (Identität, nicht Inhalt) und OHNE `bonusse` (eigene addBonus/patchBonus/
@@ -585,6 +619,30 @@ function diffWeaponStatRows(itemUid: string, prevRows: readonly WaffenStat[], ne
   return ops;
 }
 
+const TEXT_PATCH_KEYS = ['text', 'verborgen', 'andeuten'] as const satisfies readonly (keyof ItemText)[];
+
+function diffTextRows(itemUid: string, prevRows: readonly ItemText[], nextRows: readonly ItemText[]): ItemOp[] {
+  const ops: ItemOp[] = [];
+  const prevByUid = new Map(prevRows.map((t) => [t.uid, t]));
+  const nextUids = new Set(nextRows.map((t) => t.uid));
+  for (const t of prevRows) {
+    if (!nextUids.has(t.uid)) ops.push({ op: 'removeText', itemUid, textUid: t.uid });
+  }
+  for (const t of nextRows) {
+    const old = prevByUid.get(t.uid);
+    if (!old) {
+      ops.push({ op: 'addText', itemUid, text: t });
+      continue;
+    }
+    const patch: Partial<ItemText> = {};
+    for (const k of TEXT_PATCH_KEYS) {
+      if (old[k] !== t[k]) (patch as Record<string, unknown>)[k] = t[k];
+    }
+    if (Object.keys(patch).length) ops.push({ op: 'patchText', itemUid, textUid: t.uid, patch });
+  }
+  return ops;
+}
+
 // Berechnet die Ops, die `prev` in `next` überführen — die Client-seitige
 // Gegenseite zu applyItemOps() (server/src/characterData.ts). `prev` und
 // `next` sind beide der eigene, lokale Stand desselben Betrachters (nie ein
@@ -616,6 +674,7 @@ export function diffItems(prev: readonly Item[], next: readonly Item[]): ItemOp[
     if (changed) ops.push({ op: 'patch', uid: it.uid, patch });
     ops.push(...diffBonusRows(it.uid, old.bonusse, it.bonusse));
     ops.push(...diffWeaponStatRows(it.uid, old.waffenStats, it.waffenStats));
+    ops.push(...diffTextRows(it.uid, old.texte, it.texte));
   }
   // Reihenfolge nur unter den in BEIDEN Ständen vorhandenen uids vergleichen —
   // neu/entfernt wird bereits oben behandelt, dafür braucht reorder keine

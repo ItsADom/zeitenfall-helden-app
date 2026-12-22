@@ -81,6 +81,7 @@ import type {
   ItemLocation,
   ItemOp,
   ItemOwnerType,
+  ItemText,
   ResourceInput,
   Resources,
   SpecialResource,
@@ -969,7 +970,7 @@ export function migrateAusruestungToItems(): void {
 // restrict the migration to one, the display grouping already stays within
 // its own waffenArt list regardless of what the tag says).
 function legacyWeaponEqualityKey(item: Item): string {
-  const { id, uid, haltbarkeitMax, haltbarkeitAktuell, waffenGruppe, waffenStats, bonusse, ...rest } = item;
+  const { id, uid, haltbarkeitMax, haltbarkeitAktuell, waffenGruppe, waffenStats, bonusse, texte, ...rest } = item;
   void id;
   void uid;
   void haltbarkeitMax;
@@ -977,7 +978,8 @@ function legacyWeaponEqualityKey(item: Item): string {
   void waffenGruppe;
   const statsKey = waffenStats.map((s) => `${s.feld}:${s.wert}:${s.verborgen}`).sort();
   const bonusKey = bonusse.map((b) => `${b.kind}:${b.code}:${b.feld}:${b.wert}:${b.verborgen}`).sort();
-  return JSON.stringify({ ...rest, statsKey, bonusKey });
+  const textKey = texte.map((t) => `${t.text}:${t.verborgen}:${t.andeuten}`);
+  return JSON.stringify({ ...rest, statsKey, bonusKey, textKey });
 }
 
 export function seedWeaponGruppenFromEquality(): void {
@@ -1113,6 +1115,7 @@ const MAX_ITEM_TEXT = 4000;
 const MAX_CATEGORIES = 200;
 const MAX_CATEGORY_LEN = 200;
 const MAX_BONUSSE_PRO_ITEM = 20;
+const MAX_TEXTE_PRO_ITEM = 20;
 // War 64 (genug für talentId/attrCode-artige kurze Codes) — jetzt gleich
 // MAX_CATEGORY_LEN, weil kind === 'element' hier einen vollen Elementnamen
 // speichert (siehe manageAbilityList-Kaskade unten); zwei unterschiedliche
@@ -1137,6 +1140,23 @@ const clampMin = (v: unknown, min = 0): number => {
 
 export function loadItems(charId: number): Item[] {
   return loadItemsForOwner('character', charId);
+}
+
+// Text sections (ItemText) of all items of one owner, grouped by item row id.
+function loadItemTexts(ownerType: ItemOwnerType, ownerId: number): Map<number, (ItemText & { dbId: number })[]> {
+  const rows = db
+    .prepare(
+      `SELECT t.id, t.item_id, t.uid, t.text, t.verborgen, t.andeuten FROM char_item_texts t
+       JOIN char_items ci ON ci.id = t.item_id WHERE ci.owner_type = ? AND ci.owner_id = ? ORDER BY t.pos, t.id`,
+    )
+    .all(ownerType, ownerId) as { id: number; item_id: number; uid: string; text: string; verborgen: number; andeuten: number }[];
+  const byItem = new Map<number, (ItemText & { dbId: number })[]>();
+  for (const r of rows) {
+    const list = byItem.get(r.item_id) ?? [];
+    list.push({ dbId: r.id, uid: r.uid, text: r.text, verborgen: !!r.verborgen, andeuten: !!r.andeuten });
+    byItem.set(r.item_id, list);
+  }
+  return byItem;
 }
 
 export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): Item[] {
@@ -1215,6 +1235,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     list.push({ uid: r.uid || makeUid(), feld: r.feld as WaffenStatFeld, wert: r.wert, verborgen: !!r.verborgen });
     weaponStatsByItem.set(r.item_id, list);
   }
+  const textsByItem = loadItemTexts(ownerType, ownerId);
   return rows.map((r) => ({
     id: r.id,
     uid: r.uid || makeUid(),
@@ -1241,6 +1262,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     ladungAktuell: r.ladung_aktuell,
     ladungPortion: r.ladung_portion,
     notiz: r.notiz,
+    texte: (textsByItem.get(r.id) ?? []).map(({ dbId: _dbId, ...t }) => t),
     bonusse: bonusesByItem.get(r.id) ?? [],
     waffenArt: (WAFFEN_ARTEN as string[]).includes(r.waffen_art) ? (r.waffen_art as WaffenArt) : '',
     waffenStats: weaponStatsByItem.get(r.id) ?? [],
@@ -1350,7 +1372,8 @@ function normalizedBonusFields(kind: ItemBonusKind, o: Record<string, unknown>):
   return { code, feld };
 }
 
-interface WorkingItem extends Omit<Item, 'bonusse' | 'waffenStats'> {
+interface WorkingItem extends Omit<Item, 'bonusse' | 'waffenStats' | 'texte'> {
+  texte: (ItemText & { dbId: number })[];
   bonusse: (ItemBonus & { dbId: number })[];
   waffenStats: (WaffenStat & { dbId: number })[];
 }
@@ -1374,8 +1397,9 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
   // Stand vorheriger Ops, ohne zwischendurch neu aus der DB zu lesen.
   const byUid = new Map<string, WorkingItem>();
   const idToUid = new Map<number, string>();
+  const textsByItem = loadItemTexts(ownerType, ownerId);
   for (const it of loadItemsForOwner(ownerType, ownerId)) {
-    byUid.set(it.uid, { ...it, bonusse: [], waffenStats: [] });
+    byUid.set(it.uid, { ...it, bonusse: [], waffenStats: [], texte: textsByItem.get(it.id) ?? [] });
     idToUid.set(it.id, it.uid);
   }
   {
@@ -1428,6 +1452,28 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
     const updStat = db.prepare('UPDATE char_item_weapon_stats SET feld=?, wert=?, verborgen=? WHERE id=?');
     const delStat = db.prepare('DELETE FROM char_item_weapon_stats WHERE id=?');
     const nextStatPos = db.prepare('SELECT COALESCE(MAX(pos), -1) + 1 AS p FROM char_item_weapon_stats WHERE item_id=?');
+
+    const insText = db.prepare('INSERT INTO char_item_texts (item_id, pos, uid, text, verborgen, andeuten) VALUES (?, ?, ?, ?, ?, ?)');
+    const updText = db.prepare('UPDATE char_item_texts SET text=?, verborgen=?, andeuten=? WHERE id=?');
+    const delText = db.prepare('DELETE FROM char_item_texts WHERE id=?');
+    const nextTextPos = db.prepare('SELECT COALESCE(MAX(pos), -1) + 1 AS p FROM char_item_texts WHERE item_id=?');
+
+    const addText = (item: WorkingItem, raw: Record<string, unknown>): void => {
+      if (item.texte.length >= MAX_TEXTE_PRO_ITEM) return;
+      const uid = String(raw.uid ?? '').slice(0, 64) || makeUid();
+      const text = String(raw.text ?? '').slice(0, MAX_ITEM_TEXT);
+      const verborgen = !!raw.verborgen;
+      const andeuten = !!raw.andeuten;
+      const pos = (nextTextPos.get(item.id) as { p: number }).p;
+      const dbId = Number(insText.run(item.id, pos, uid, text, verborgen ? 1 : 0, andeuten ? 1 : 0).lastInsertRowid);
+      item.texte.push({ dbId, uid, text, verborgen, andeuten });
+    };
+    const patchText = (row: ItemText & { dbId: number }, patch: Record<string, unknown>): void => {
+      if ('text' in patch) row.text = String(patch.text ?? '').slice(0, MAX_ITEM_TEXT);
+      if ('andeuten' in patch) row.andeuten = !!patch.andeuten;
+      row.verborgen = nextVerborgen(row.verborgen, patch.verborgen);
+      updText.run(row.text, row.verborgen ? 1 : 0, row.andeuten ? 1 : 0, row.dbId);
+    };
 
     const applyPatchToItem = (existing: WorkingItem, patch: Record<string, unknown>): void => {
       const p = { ...patch };
@@ -1501,9 +1547,15 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
           ladungMax: n.ladungMax, ladungAktuell: n.ladungAktuell, ladungPortion: n.ladungPortion, notiz: n.notiz,
           rsVerborgen: !!n.rsVerborgen, haltbarkeitVerborgen: !!n.haltbarkeitVerborgen, waffenArt: n.waffenArt,
           munitionSchaden: n.munitionSchaden, munitionProbenBonus: n.munitionProbenBonus, waffenGruppe: n.waffenGruppe,
-          bonusse: [], waffenStats: [],
+          bonusse: [], waffenStats: [], texte: [],
         };
         byUid.set(uid, working);
+        // Texts are GM-only. A player's copy takes them from the source item
+        // instead, because the player's client may not hold all of them.
+        const textRows = requesterIsGm
+          ? (Array.isArray(item.texte) ? (item.texte as unknown[]) : [])
+          : (byUid.get(String(item.kopieVon ?? ''))?.texte ?? []).map((t) => ({ ...t, uid: makeUid() }));
+        for (const t of textRows) addText(working, (t ?? {}) as Record<string, unknown>);
         const initialBonusse = Array.isArray(item.bonusse) ? (item.bonusse as unknown[]).slice(0, MAX_BONUSSE_PRO_ITEM) : [];
         initialBonusse.forEach((b, bi) => {
           const bo = (b ?? {}) as Record<string, unknown>;
@@ -1646,6 +1698,23 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
         if (!requesterIsGm && stat.verborgen) continue;
         delStat.run(stat.dbId);
         item.waffenStats.splice(idx, 1);
+      } else if (kindOfOp === 'addText' || kindOfOp === 'patchText' || kindOfOp === 'removeText') {
+        // GM-only, revealed or not. A player's stale dialog can thus never
+        // remove a text that was revealed while it was open.
+        const item = byUid.get(String(o.itemUid ?? ''));
+        if (!requesterIsGm || !item) continue;
+        const neu = (o.text ?? {}) as Record<string, unknown>;
+        const textUid = String((kindOfOp === 'addText' ? neu.uid : o.textUid) ?? '');
+        const row = item.texte.find((t) => t.uid === textUid);
+        if (kindOfOp === 'addText') {
+          if (row) patchText(row, neu); // retried add
+          else addText(item, neu);
+        } else if (row && kindOfOp === 'patchText') {
+          patchText(row, (o.patch ?? {}) as Record<string, unknown>);
+        } else if (row) {
+          delText.run(row.dbId);
+          item.texte.splice(item.texte.indexOf(row), 1);
+        }
       }
     }
   });

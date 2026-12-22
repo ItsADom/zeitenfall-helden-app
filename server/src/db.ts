@@ -589,6 +589,18 @@ db.exec(`
     verborgen INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_item_bonuses_item ON char_item_bonuses(item_id);
+  -- GM-written, individually revealable text sections (see ItemText in
+  -- shared/src/items.ts).
+  CREATE TABLE IF NOT EXISTS char_item_texts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id INTEGER NOT NULL REFERENCES char_items(id) ON DELETE CASCADE,
+    pos INTEGER NOT NULL DEFAULT 0,
+    uid TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    verborgen INTEGER NOT NULL DEFAULT 1,
+    andeuten INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_item_texts_item ON char_item_texts(item_id);
   -- Selbst verwaltete Kategorienliste je Owner (Reihenfolge über pos) — dieselbe
   -- owner_type/owner_id-Verallgemeinerung wie char_items, siehe dort. Ein
   -- Charakter behält seine eigene Liste unverändert; Gruppenpool und GM-Pool

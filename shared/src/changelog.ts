@@ -267,6 +267,15 @@ export const CHANGELOG: ChangelogEntry[] = [
         ],
       },
       {
+        title: 'Geheime Texte bei Gegenständen',
+        added: [
+          'Gegenstände können geheime Texte der Spielleitung tragen, die nach und nach aufgedeckt werden. Aufgedeckte Texte stehen unter der Notiz, die wie bisher frei bearbeitbar bleibt. Ein „???“ an dieser Stelle deutet an, dass es noch etwas herauszufinden gibt.',
+        ],
+        admin: [
+          '(Spielleiter) Geheime Texte werden im Gegenstands-Dialog unter „Boni & Notiz“ angelegt und dort einzeln in beliebiger Reihenfolge aufgedeckt. Je Text ist wählbar, ob er vorher als „???“ angedeutet wird oder ganz unsichtbar bleibt. Das Aufdecken lässt sich nicht rückgängig machen.',
+        ],
+      },
+      {
         title: 'Zauber und Fähigkeiten',
         changed: [
           'Zauber und Fähigkeiten werden jetzt direkt in den Reitern „Zauber“ und „Fähigkeiten“ angelegt und bearbeitet: „+ Zauber“ bzw. „+ Fähigkeit“ öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten (beides auch ohne eingeschalteten Bearbeiten-Modus, wie bei Gegenständen). Über den Griff ⠿ lässt sich im Bearbeiten-Modus die Reihenfolge ändern. Die eigene Seite „Zauber & Fähigkeiten verwalten“ entfällt.',

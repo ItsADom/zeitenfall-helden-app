@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import type { Item, ItemLocation, KapazitaetArt } from '@shared/items';
-import { containerFuellungAnzeige, duplicateItem, itemGewicht, itemsInContainer, lastInfo, makeItem, reorderItems, verwendeLadung } from '@shared/items';
+import { containerFuellungAnzeige, duplicateItem, itemGewicht, itemNotizGesamt, itemsInContainer, lastInfo, makeItem, reorderItems, verwendeLadung } from '@shared/items';
 import { apiPost } from '../api';
 import { useAuth } from '../App';
 import { applyCategoryCascade, CategoryManagerDialog } from '../components/CategoryManagerDialog';
@@ -9,6 +9,7 @@ import { AlwaysEditable, useReadOnly } from '../components/displayMode';
 import { AddContainerDialog, AddItemDialog, useMoveTargets } from '../components/itemDialogs';
 import type { MoveTarget } from '../components/itemDialogs';
 import { Field, NumInput } from '../components/inputs';
+import { ItemTexteAnzeige } from '../components/ItemTexte';
 import { CollapsedText } from '../components/notes';
 import { usePersistedState } from '../components/persist';
 import { useSearchHeight } from '../components/stickyChrome';
@@ -73,7 +74,7 @@ export default function InventarTab() {
   const [search, setSearch] = useState('');
   const searchRef = useSearchHeight();
   const q = search.trim().toLowerCase();
-  const matches = (it: Item) => it.name.toLowerCase().includes(q) || it.notiz.toLowerCase().includes(q);
+  const matches = (it: Item) => it.name.toLowerCase().includes(q) || itemNotizGesamt(it).toLowerCase().includes(q);
   // Shared inventories: „Verschieben
   // nach…"-Ziele fürs Item-Dialog — siehe Ausruestung.tsx für dieselbe Zeile.
   const moveTargets = useMoveTargets(groupId, { type: 'character', id: charId });
@@ -221,6 +222,7 @@ export default function InventarTab() {
       <td className="computed">{kg(itemGewicht(it))}</td>
       <td>
         <CollapsedText text={it.notiz} className="static-value static-text" />
+        <ItemTexteAnzeige texte={it.texte} />
       </td>
     </tr>
   );

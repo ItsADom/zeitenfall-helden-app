@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useState } from 'react';
 import type { Item, ItemLocation, KapazitaetArt } from '@shared/items';
-import { itemGewicht, itemsInContainer } from '@shared/items';
+import { itemGewicht, itemNotizGesamt, itemsInContainer } from '@shared/items';
 import type { MoveTarget } from './itemDialogs';
 import { AddContainerDialog, AddItemDialog } from './itemDialogs';
 import type { SpecialEnergyCatalogRow, TalentCatalogRow } from './charSheet';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { useReadOnly } from './displayMode';
 import { Field, NumInput } from './inputs';
+import { ItemTexteAnzeige } from './ItemTexte';
 import { CollapsedText } from './notes';
 import { usePersistedState } from './persist';
 import { useSearchHeight } from './stickyChrome';
@@ -126,7 +127,7 @@ export default function PoolInventory({
   const [search, setSearch] = useState('');
   const searchRef = useSearchHeight();
   const q = search.trim().toLowerCase();
-  const matches = (it: Item) => it.name.toLowerCase().includes(q) || it.notiz.toLowerCase().includes(q);
+  const matches = (it: Item) => it.name.toLowerCase().includes(q) || itemNotizGesamt(it).toLowerCase().includes(q);
 
   // Drag-and-drop innerhalb des Pools (Kategorie/Behälter/Reihenfolge) —
   // dieselbe Mechanik wie Inventar.tsx, nur über onMoveWithin statt einem
@@ -295,6 +296,7 @@ export default function PoolInventory({
       <td className="computed">{kg(itemGewicht(it))}</td>
       <td>
         <CollapsedText text={it.notiz} className="static-value static-text" />
+        <ItemTexteAnzeige texte={it.texte} />
       </td>
     </tr>
   );

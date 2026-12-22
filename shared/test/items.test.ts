@@ -77,6 +77,7 @@ function item(partial: Partial<Item> & { location?: ItemLocation }): Item {
     ladungAktuell: 0,
     ladungPortion: 1,
     notiz: '',
+    texte: [],
     bonusse: [],
     rsVerborgen: false,
     haltbarkeitVerborgen: false,

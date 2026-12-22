@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import type { ElementBonusFeld, Item, ItemBonus, ItemBonusKind, ItemOwnerType, KapazitaetArt, TalentBonusFeld, WaffenArt, WaffenStat, WaffenStatFeld } from '@shared/items';
+import type { ElementBonusFeld, Item, ItemBonus, ItemBonusKind, ItemOwnerType, ItemText, KapazitaetArt, TalentBonusFeld, WaffenArt, WaffenStat, WaffenStatFeld } from '@shared/items';
 import { istMunitionKategorie, makeUid, MUNITION_KATEGORIE, patchWaffenStat, waffenFelderFuerArt, waffenStatsFuerArt } from '@shared/items';
 import { ATTR_CODES, ATTR_LABELS, BASE_VALUE_KEYS, BASE_VALUE_LABELS, RESOURCE_KEYS, RESOURCE_LABELS } from '@shared/types';
 import { apiGet } from '../api';
@@ -9,6 +9,7 @@ import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
 import { HausRaumFelder } from './HausRaumFelder';
 import { NumInput, TextInput } from './inputs';
+import { ItemTexteAnzeige, ItemTexteEditor } from './ItemTexte';
 
 // --- Shared inventories: cross-owner move target picker ---
 //
@@ -620,6 +621,7 @@ export function AddItemDialog({
   const [ladungPortion, setLadungPortion] = useState(1);
   const [quickslots, setQuickslots] = useState(0);
   const [notiz, setNotiz] = useState('');
+  const [texte, setTexte] = useState<ItemText[]>([]);
   const [bonusse, setBonusse] = useState<ItemBonus[]>([]);
   const [waffenArt, setWaffenArt] = useState<WaffenArt>('');
   const [waffenStats, setWaffenStats] = useState<WaffenStat[]>([]);
@@ -706,6 +708,7 @@ export function AddItemDialog({
       setLadungPortion(item.ladungPortion);
       setQuickslots(item.istBehaelter && item.containerArt === 'quick' ? item.kapazitaet : 0);
       setNotiz(item.notiz);
+      setTexte(item.texte);
       setBonusse(item.bonusse);
       setWaffenArt(item.waffenArt);
       setWaffenStats(item.waffenStats);
@@ -733,6 +736,7 @@ export function AddItemDialog({
       setLadungPortion(1);
       setQuickslots(0);
       setNotiz('');
+      setTexte([]);
       setBonusse([]);
       setWaffenArt('');
       setWaffenStats([]);
@@ -771,6 +775,9 @@ export function AddItemDialog({
       ladungAktuell,
       ladungPortion,
     };
+    // Texts are GM-only: a player's dialog must not send the list it was opened
+    // with, which may predate a reveal. Emptied rows are dropped.
+    if (isGm) patch.texte = texte.filter((t) => t.text.trim());
     // Houses: nur einbeziehen, wenn die Felder auch
     // sichtbar waren (houses gesetzt) — Charakter-/SL-Vorrat sollen ein
     // Bearbeiten sonst nie stillschweigend auf '' zurücksetzen.
@@ -1142,6 +1149,12 @@ export function AddItemDialog({
               Notiz
               <TextInput value={notiz} onChange={setNotiz} />
             </label>
+            {isGm ? (
+              <ItemTexteEditor texte={texte} onChange={setTexte} />
+            ) : (
+              // From the live item, not dialog state: a reveal shows up while open.
+              item && <ItemTexteAnzeige texte={item.texte} />
+            )}
 
             <BonusRowsEditor bonusse={bonusse} onChange={setBonusse} talents={talents} specialEnergies={specialEnergies} elements={elements} isGm={isGm} />
           </>

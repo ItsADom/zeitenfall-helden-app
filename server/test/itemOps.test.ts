@@ -2,7 +2,7 @@
 // a client can never touch a row it was never shown. shared/test/items.test.ts
 // covers diffItems on the client side; this covers the server side of it.
 import { describe, expect, it } from 'vitest';
-import { diffItems, makeItem, ohneVerborgeneItems } from 'shared';
+import { diffItems, makeItem, ohneVerborgeneItems, verwendeLadung } from 'shared';
 import type { Item } from 'shared';
 import { applyItemOps, loadItems } from '../src/characterData.js';
 import { createCharacter, createUser } from './helpers.js';
@@ -126,6 +126,77 @@ describe('applyItemOps', () => {
     expect(loadItems(id)[0].rsVerborgen).toBe(false);
     applyItemOps(id, [{ op: 'patch', uid: 's', patch: { rsVerborgen: true } }], true);
     expect(loadItems(id)[0].rsVerborgen).toBe(false);
+  });
+
+  describe('revealable texts', () => {
+    const anlegen = (id: number) =>
+      applyItemOps(id, [{ op: 'add', item: makeItem({ uid: 'schwert', name: 'Schwert', anzahl: 2, ladungMax: 3, ladungAktuell: 3, texte: [
+        { uid: 'offen', text: 'Runen', verborgen: false, andeuten: false },
+        { uid: 'teaser', text: 'Geheimer Name', verborgen: true, andeuten: true },
+        { uid: 'geheim', text: 'Verflucht', verborgen: true, andeuten: false },
+      ] }) }], true);
+
+    it('players get revealed texts, an empty teaser, and nothing of the rest', () => {
+      const id = neuerHeld();
+      anlegen(id);
+      const sicht = spielerSicht(id);
+      expect(sicht[0].texte.map((t) => [t.uid, t.text])).toEqual([['offen', 'Runen'], ['teaser', '']]);
+      expect(JSON.stringify(sicht)).not.toMatch(/Geheimer Name|Verflucht/);
+    });
+
+    it('the GM reveals one text at a time, one-way, through diffItems', () => {
+      const id = neuerHeld();
+      anlegen(id);
+      const setze = (verborgen: boolean) => {
+        const vorher = loadItems(id);
+        const nachher = vorher.map((it) => ({ ...it, texte: it.texte.map((t) => (t.uid === 'geheim' ? { ...t, verborgen } : t)) }));
+        applyItemOps(id, diffItems(vorher, nachher), true);
+      };
+      setze(false);
+      expect(spielerSicht(id)[0].texte.map((t) => t.text)).toEqual(['Runen', '', 'Verflucht']);
+      setze(true);
+      expect(loadItems(id)[0].texte[2].verborgen).toBe(false);
+    });
+
+    it('the GM can edit and remove texts, and toggling the teaser does not reveal', () => {
+      const id = neuerHeld();
+      anlegen(id);
+      applyItemOps(id, [
+        { op: 'removeText', itemUid: 'schwert', textUid: 'offen' },
+        { op: 'patchText', itemUid: 'schwert', textUid: 'geheim', patch: { text: 'Gesegnet', andeuten: true } },
+      ], true);
+      expect(loadItems(id)[0].texte).toEqual([
+        { uid: 'teaser', text: 'Geheimer Name', verborgen: true, andeuten: true },
+        { uid: 'geheim', text: 'Gesegnet', verborgen: true, andeuten: true },
+      ]);
+    });
+
+    it('players cannot add, change, reveal or remove any text', () => {
+      const id = neuerHeld();
+      anlegen(id);
+      const vorher = loadItems(id)[0].texte;
+      applyItemOps(id, [
+        { op: 'patchText', itemUid: 'schwert', textUid: 'geheim', patch: { verborgen: false } },
+        { op: 'patchText', itemUid: 'schwert', textUid: 'offen', patch: { text: 'X' } },
+        { op: 'removeText', itemUid: 'schwert', textUid: 'offen' },
+        { op: 'addText', itemUid: 'schwert', text: { uid: 'neu', text: 'X', verborgen: false, andeuten: false } },
+        { op: 'addText', itemUid: 'schwert', text: { uid: 'geheim', text: 'X', verborgen: false, andeuten: false } },
+        { op: 'patch', uid: 'schwert', patch: { texte: [], notiz: 'eigene Notiz' } },
+      ], false);
+      expect(loadItems(id)[0]).toMatchObject({ notiz: 'eigene Notiz', texte: vorher });
+    });
+
+    it('a copy split off by a player keeps the texts the player cannot see', () => {
+      const id = neuerHeld();
+      anlegen(id);
+      const vorher = spielerSicht(id);
+      applyItemOps(id, diffItems(vorher, verwendeLadung(vorher, 'schwert')), false);
+      const [a, b] = loadItems(id);
+      const inhalt = (it: Item) => it.texte.map(({ uid: _uid, ...t }) => t);
+      expect(inhalt(b)).toEqual(inhalt(a));
+      expect(b.texte.some((t) => a.texte.some((x) => x.uid === t.uid))).toBe(false);
+      expect(b.kopieVon).toBeUndefined();
+    });
   });
 
   it('ops on one character never reach another character', () => {

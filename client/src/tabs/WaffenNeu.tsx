@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { computeBaseValues, weaponProbe, weaponProbes } from '@shared/rules';
-import { attrsMitBoni, baseInputsMitBoni, talentMitBoni } from '@shared/items';
+import { attrsMitBoni, baseInputsMitBoni, itemNotizGesamt, talentMitBoni } from '@shared/items';
 import type { Item, WaffenStatFeld } from '@shared/items';
 import {
   effektiverSchaden, groupWeaponItems, handRs, istMunitionKategorie, kombiniereFormeln, makeItem, munitionFuer, munitionProbenBonusFuer,
@@ -15,6 +15,7 @@ import WeaponDamageRollButton from '../components/dice/WeaponDamageRollButton';
 import WaffenlosDamageRollButton from '../components/dice/WaffenlosDamageRollButton';
 import { ListEditor, NumInput, SuggestInput, TextInput } from '../components/inputs';
 import type { Row } from '../components/inputs';
+import { ItemTexteAnzeige } from '../components/ItemTexte';
 import { useDisplayMode, useReadOnly } from '../components/displayMode';
 import { useAuth } from '../App';
 import { useChar } from '../pages/Character';
@@ -585,7 +586,7 @@ function NahCard({
         rd={waffenStatWert(item, 'rd')}
         damageRoll={damageRollFor(item, allItems)}
         ranged={false}
-        notiz={notiz}
+        notiz={itemNotizGesamt(item)}
         open={open}
         onToggle={onToggle}
       >
@@ -651,6 +652,7 @@ function NahCard({
           <Feld label="Notiz" leer={!notiz} wide>
             <TextInput value={notiz} onChange={(v) => patchItem(item.uid, { notiz: v })} />
           </Feld>
+          <ItemTexteAnzeige texte={item.texte} />
           {!ro && (
             <ConfirmDeleteButton className="small chip-del" title="Waffe entfernen" onConfirm={onDelete}>
               🗑 Löschen
@@ -736,7 +738,7 @@ function NahCards({
           }
           const groupKey = first.waffenGruppe.trim();
           const groupOpen = isGroupOpen(groupKey);
-          const anyNote = group.some((it) => it.notiz.trim());
+          const anyNote = group.some((it) => itemNotizGesamt(it));
           return (
             <div className="wpn-card wpn-group" key={groupKey}>
               <CardHead
@@ -837,7 +839,7 @@ function FernCard({
         rd={waffenStatWert(item, 'rd')}
         damageRoll={damageRollFor(item, allItems)}
         ranged
-        notiz={notiz}
+        notiz={itemNotizGesamt(item)}
         open={open}
         onToggle={onToggle}
       >
@@ -893,6 +895,7 @@ function FernCard({
           <Feld label="Notiz" leer={!notiz} wide>
             <TextInput value={notiz} onChange={(v) => patchItem(item.uid, { notiz: v })} />
           </Feld>
+          <ItemTexteAnzeige texte={item.texte} />
           {!ro && (
             <ConfirmDeleteButton className="small chip-del" title="Waffe entfernen" onConfirm={onDelete}>
               🗑 Löschen
@@ -972,7 +975,7 @@ function FernCards({
           }
           const groupKey = first.waffenGruppe.trim();
           const groupOpen = isGroupOpen(groupKey);
-          const anyNote = group.some((it) => it.notiz.trim());
+          const anyNote = group.some((it) => itemNotizGesamt(it));
           return (
             <div className="wpn-card wpn-group" key={groupKey}>
               <CardHead
