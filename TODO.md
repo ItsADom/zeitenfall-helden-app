@@ -140,7 +140,7 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
     Verwaltung > Benutzer role column is cut off (the table scrolls, so it is
     reachable), and the floating "Bemalen" tool chip slightly overlaps the right
     edge of an open VTT picker.
-- [sketch] **Use up energy for spells and abilities** (after 1.0): like the
+- [sketch] **Use up energy for spells and abilities** (the last feature for 1.0): like the
   ammunition counter (`server/src/abzug.ts`), with its own switch in the
   settings, per account and off by default. The poll approved both.
    - Decided: two fields in the dialog, the cost as a number and a selector with
@@ -148,11 +148,14 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
      half, a critical failure the full cost.
    - Open: mixed costs. Proposal: the pair is a row and "+ Kosten" adds another
      one (5 ASP + 2 LP = two rows).
-   - Open: variable costs ("4 bis X"; proposal: the number is the minimum, the
-     amount is asked for when casting), existing free text (proposal: it stays as
-     text, only a plain number moves into the new field, nothing is lost), how
-     half costs round, and when to deduct while a confirmation roll is pending
-     (it decides about the critical failure).
+   - Open: variable costs ("4 bis X"). Proposal: the number is the minimum and is
+     taken off; the line under the roll lets the player set the real amount.
+   - Open: existing free text. Proposal: a plain number, with or without a known
+     unit, moves into the new fields; everything else stays visible as text.
+   - Open: how half costs round; whether item bonuses on spell costs
+     (`elementKostenBoni`, only shown so far) count.
+   - Proposal: deduct once no confirmation roll is pending, because that decides
+     about the critical failure.
 - [sketch] **Travel route into the calendar** (after 1.0; the developer collects
   opinions first): a button in the travel calculator writes its result as a
   calendar entry ("Birkenfurt → Hohenwacht, 3 Reisetage"). It only writes the
