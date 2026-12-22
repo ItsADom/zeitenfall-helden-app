@@ -1,5 +1,5 @@
 /* ---------- Wiki ----------
-   Eigene Datei, weil styles/* schon 4336 Zeilen hat. Jede Regel ist mit
+   Eigene Datei, statt weiterer Zeilen in styles/*. Jede Regel ist mit
    .wiki- benannt, damit nichts in den Rest der App ausstrahlt.
 
    Ausschließlich Token, nie feste Farben: die Farbwelten laufen über zwei
