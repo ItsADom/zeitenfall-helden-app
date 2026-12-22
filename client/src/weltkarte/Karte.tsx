@@ -57,6 +57,8 @@ export const Karte = forwardRef<
     onOrtKlick: (id: number) => void;
     /** `shift`: held during the click (drawing: no snapping). */
     onKartenKlick: (p: Punkt, mod: { shift: boolean }) => void;
+    /** Right-click: map point plus viewport position. Unset = the browser's own menu. */
+    onKartenMenue?: (p: Punkt, bei: { x: number; y: number }) => void;
     onZoom?: (zoom: number) => void;
     /** GM lens: places the group in view doesn't know (drawn faint). */
     unbekannt?: ReadonlySet<number>;
@@ -87,6 +89,7 @@ export const Karte = forwardRef<
     linien,
     onOrtKlick,
     onKartenKlick,
+    onKartenMenue,
     onZoom,
     unbekannt,
     namen,
@@ -118,8 +121,8 @@ export const Karte = forwardRef<
   const [kartenZoom, setKartenZoom] = useState<number | null>(null);
   // Latest callbacks without re-creating the map on every render.
   const editor = useRef<FormEditor | null>(null);
-  const cb = useRef({ onOrtKlick, onKartenKlick, onZoom, onEntwurfSchliessen, onEntwurfFertig, onFormAendern, onEditorFehler });
-  cb.current = { onOrtKlick, onKartenKlick, onZoom, onEntwurfSchliessen, onEntwurfFertig, onFormAendern, onEditorFehler };
+  const cb = useRef({ onOrtKlick, onKartenKlick, onKartenMenue, onZoom, onEntwurfSchliessen, onEntwurfFertig, onFormAendern, onEditorFehler });
+  cb.current = { onOrtKlick, onKartenKlick, onKartenMenue, onZoom, onEntwurfSchliessen, onEntwurfFertig, onFormAendern, onEditorFehler };
 
   // Map + tile layer: rebuilt when the map or its image version changes.
   useEffect(() => {
@@ -216,6 +219,20 @@ export const Karte = forwardRef<
       editor.current = null;
     };
   }, [karte.id, karte.kachelVersion, karte.breite, karte.hoehe, karte.maxZoom, karte.kachelGroesse]);
+
+  // Leaflet suppresses the browser's context menu as soon as anything listens,
+  // so listen only while there is a menu of our own to show.
+  const mitMenue = !!onKartenMenue;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mitMenue) return;
+    const h = (ev: L.LeafletMouseEvent) =>
+      cb.current.onKartenMenue?.(ausLL(ev.latlng), { x: ev.originalEvent.clientX, y: ev.originalEvent.clientY });
+    map.on('contextmenu', h);
+    return () => {
+      map.off('contextmenu', h);
+    };
+  }, [mitMenue, karte.id, karte.kachelVersion, karte.breite, karte.hoehe, karte.maxZoom, karte.kachelGroesse]);
 
   // Markers: cheap enough to redraw whole for a few hundred places.
   useEffect(() => {

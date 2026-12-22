@@ -41,6 +41,8 @@ import type { Zeichenmodus } from '../weltkarte/EbenenLeiste';
 import type { FormDaten } from '../weltkarte/FormDialog';
 import { FormDialog } from '../weltkarte/FormDialog';
 import { KuerzelLegende } from '../weltkarte/KuerzelLegende';
+import { FormMenue } from '../weltkarte/FormMenue';
+import type { FormMenueEintrag } from '../weltkarte/FormMenue';
 import { FormPanel } from '../weltkarte/FormPanel';
 import { anzeigeFormen, ebenenUebersicht } from '../weltkarte/ebenen';
 import type { Hervorhebung } from '../weltkarte/ebenen';
@@ -56,6 +58,7 @@ const SPEICHER = {
   ebenenAus: 'weltkarte.ebenenAus',
   kuerzelZu: 'weltkarte.kuerzelZu',
 };
+const nurTouch = () => window.matchMedia('(pointer: coarse)').matches;
 const schmal = () => window.matchMedia('(max-width: 47.5rem)').matches;
 function lies(k: string): string | null {
   try {
@@ -120,6 +123,10 @@ export default function Weltkarte() {
   const [kuerzelZu, setKuerzelZu] = useState(() => lies(SPEICHER.kuerzelZu) === '1');
   // Edit mode: the selected shape (kept by id across reloads).
   const [gewaehlteForm, setGewaehlteForm] = useState<number | null>(null);
+  // One shape opened by right-click outside edit mode: its panel only, the
+  // layer stays locked.
+  const [einzelForm, setEinzelForm] = useState<{ ebeneId: number; formId: number } | null>(null);
+  const [formMenue, setFormMenue] = useState<{ x: number; y: number; eintraege: FormMenueEintrag[] } | null>(null);
   const [hervor, setHervor] = useState<Hervorhebung | null>(null);
 
   const [fTypen, setFTypen] = useState<Set<string>>(new Set());
@@ -152,6 +159,8 @@ export default function Weltkarte() {
     setEntwurfPunkte([]);
     setZeichenWarnung('');
     setGewaehlteForm(null);
+    setEinzelForm(null);
+    setFormMenue(null);
     if (w !== 'zeichnen' && w !== 'bearbeiten') setZeichenModus(null);
     if (w === 'route') setGewaehlt(null);
   };
@@ -317,6 +326,8 @@ export default function Weltkarte() {
     setZeichenWarnung('');
     setFormDialog(false);
     setGewaehlteForm(null);
+    setEinzelForm(null);
+    setFormMenue(null);
     setEtappen([]);
     setMesspunkte([]);
     setFehler('');
@@ -358,13 +369,18 @@ export default function Weltkarte() {
   // with it); a player already got only their own.
   const ebenenListe = useMemo(() => ebenenUebersicht(ebenen ?? [], gmGesamt, blick), [ebenen, gmGesamt, blick]);
   const formen = useMemo(
-    () => anzeigeFormen(ebenen ?? [], gmGesamt, blick, ebenenAus, hervor),
-    [ebenen, gmGesamt, blick, ebenenAus, hervor],
+    () =>
+      anzeigeFormen(ebenen ?? [], gmGesamt, blick, ebenenAus, hervor).map((f) =>
+        f.id === einzelForm?.formId ? { ...f, betont: true, blass: false } : f,
+      ),
+    [ebenen, gmGesamt, blick, ebenenAus, hervor, einzelForm],
   );
   const ebeneSchalten = (ebeneId: number, aus: boolean) => {
     const neu = new Set(ebenenAus);
-    if (aus) neu.add(ebeneId);
-    else neu.delete(ebeneId);
+    if (aus) {
+      neu.add(ebeneId);
+      if (einzelForm?.ebeneId === ebeneId) setEinzelForm(null); // no panel for a shape that isn't shown
+    } else neu.delete(ebeneId);
     setEbenenAus(neu);
     schreib(SPEICHER.ebenenAus, JSON.stringify([...neu]));
   };
@@ -404,14 +420,29 @@ export default function Weltkarte() {
         : [],
     [gmGesamt, zeichenEbene, blick],
   );
-  // The selected shape in the timeline shown, for its panel.
+  // The selected shape in the timeline shown, for its panel: picked in edit
+  // mode, or opened on its own by right-click.
+  const panelEbene = werkzeug === 'bearbeiten' ? zeichenEbene : (ebenen?.find((e) => e.id === einzelForm?.ebeneId) ?? null);
+  const panelFormId = werkzeug === 'bearbeiten' ? gewaehlteForm : (einzelForm?.formId ?? null);
   const gewaehlteZf = useMemo(
     () =>
-      werkzeug === 'bearbeiten' && gmGesamt && zeichenEbene && gewaehlteForm !== null
-        ? (formenDerZeitlinie(zeichenEbene, blick).find((z) => z.form.id === gewaehlteForm) ?? null)
+      gmGesamt && panelEbene && panelFormId !== null
+        ? (formenDerZeitlinie(panelEbene, blick).find((z) => z.form.id === panelFormId) ?? null)
         : null,
-    [werkzeug, gmGesamt, zeichenEbene, gewaehlteForm, blick],
+    [gmGesamt, panelEbene, panelFormId, blick],
   );
+  /** Right-click without a tool: every visible shape at that spot, lines first, then the smallest area. */
+  const formMenueOeffnen = (p: Punkt, bei: { x: number; y: number }) => {
+    const eintraege = trefferTest(p, formen, TREFFER_PX / 2 ** zoom).flatMap((id): FormMenueEintrag[] => {
+      const ebene = ebenen?.find((e) => e.id === formen.find((f) => f.id === id)?.ebeneId);
+      const z = ebene && formenDerZeitlinie(ebene, blick).find((x) => x.form.id === id);
+      if (!ebene || !z?.form.bearbeitbar) return [];
+      const l = ebene.legende.find((x) => x.id === z.legendeId);
+      const name = z.name ?? l?.name ?? (z.form.art === 'flaeche' ? 'Fläche ohne Namen' : 'Linie ohne Namen');
+      return [{ ebeneId: ebene.id, formId: id, name, ebeneName: ebene.name, farbe: l?.farbe ?? null }];
+    });
+    setFormMenue(eintraege.length ? { ...bei, eintraege } : null);
+  };
   const bearbeitung = useMemo<EditorDaten | null>(
     () =>
       werkzeug === 'bearbeiten' && karte
@@ -517,6 +548,7 @@ export default function Weltkarte() {
   const waehle = (id: number | null, fliegen = false) => {
     if (id !== gewaehlt) setDKategorien(new Set(fKategorien)); // the sidebar's entry filter carries over
     setGewaehlt(id);
+    setEinzelForm(null); // both panels share one slot
     const o = orte?.find((x) => x.id === id);
     if (fliegen && o) fliegeZu(o);
   };
@@ -582,6 +614,7 @@ export default function Weltkarte() {
       setGewaehlteForm(naechsterTreffer(trefferTest(p, geoFormen, TREFFER_PX / 2 ** zoom), gewaehlteForm));
     } else if (!werkzeug) {
       setGewaehlt(null); // a click on empty map clears the selection
+      setEinzelForm(null);
     }
   };
 
@@ -616,8 +649,12 @@ export default function Weltkarte() {
   // its keys, and so does a text field. (No dependency list: the handler
   // needs the current corners, and re-subscribing is cheap.)
   useEffect(() => {
-    if (!werkzeug) return;
+    if (!werkzeug && !einzelForm) return;
     const h = (e: KeyboardEvent) => {
+      if (!werkzeug) {
+        if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) setEinzelForm(null);
+        return;
+      }
       if (werkzeug === 'bearbeiten') {
         // Corner keys belong to the editor; Esc drops the selection, then the mode.
         if (e.key !== 'Escape' || (e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return;
@@ -1218,7 +1255,11 @@ export default function Weltkarte() {
               linien={linien}
               onOrtKlick={ortKlick}
               onKartenKlick={(p, mod) => void kartenKlick(p, mod)}
-              onZoom={setZoom}
+              onKartenMenue={gmGesamt && !werkzeug && !nurTouch() ? formMenueOeffnen : undefined}
+              onZoom={(z) => {
+                setZoom(z);
+                setFormMenue(null);
+              }}
               unbekannt={blickDaten?.unbekannt}
               namen={blickDaten?.namen}
               abweichend={gmGesamt ? abweichendeOrte : undefined}
@@ -1285,16 +1326,30 @@ export default function Weltkarte() {
               onSchliessen={() => setWerkzeug(null)}
             />
           )}
-          {gewaehlteZf && zeichenEbene && (
+          {formMenue && (
+            <FormMenue
+              {...formMenue}
+              onSchliessen={() => setFormMenue(null)}
+              onWahl={(e) => {
+                setFormMenue(null);
+                setGewaehlt(null); // the shape panel takes the place panel's slot
+                setEinzelForm({ ebeneId: e.ebeneId, formId: e.formId });
+              }}
+            />
+          )}
+          {gewaehlteZf && panelEbene && (
             <FormPanel
               key={gewaehlteZf.form.id}
-              ebene={zeichenEbene}
+              ebene={panelEbene}
               zf={gewaehlteZf}
               blick={blick}
               gruppen={gruppen}
               onAktualisiert={(e) => ebeneErsetzen(e)}
               onFehler={setFehler}
-              onSchliessen={() => setGewaehlteForm(null)}
+              onSchliessen={() => {
+                setGewaehlteForm(null);
+                setEinzelForm(null);
+              }}
             />
           )}
           {gewaehlterOrt && werkzeug !== 'route' && (

@@ -838,6 +838,11 @@ entered from a layer in the sidebar: **Fläche zeichnen**, **Linie zeichnen**,
 **Bearbeiten**. Panning never moves a shape; a corner moves only by grabbing
 its handle.
 
+**Right-click** (GM, no tool active) lists the visible shapes at that spot
+across all layers; picking one opens only that shape's panel (name, legend,
+knowledge, delete). The layer stays locked: no corner handles, and a left
+click still belongs to the map.
+
 **Drawing** (same click-to-add pattern as the route tool):
 
 - Click adds a corner. Clicking the start point closes an area (hit radius

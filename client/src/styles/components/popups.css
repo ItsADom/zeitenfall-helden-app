@@ -17,7 +17,8 @@
 .dice-suggest,
 .vtt-token-editor,
 .vtt-settings-pop,
-.vtt-token-icon-picker {
+.vtt-token-icon-picker,
+.wk-formmenue {
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--border-strong);
@@ -29,6 +30,7 @@
 .dice-flyout-item,
 .gm-poll-results button,
 .gm-request-results button,
+.wk-formmenue .wk-formmenue-eintrag,
 .vtt-context-menu button {
   width: 100%;
   padding: 0.375rem 0.5625rem;
@@ -48,6 +50,8 @@
 .gm-poll-results button:hover,
 .gm-poll-results button:focus-visible,
 .gm-request-results button:hover,
+.wk-formmenue .wk-formmenue-eintrag:hover,
+.wk-formmenue .wk-formmenue-eintrag:focus-visible,
 .vtt-context-menu button:hover {
   background: var(--surface-hover);
 }

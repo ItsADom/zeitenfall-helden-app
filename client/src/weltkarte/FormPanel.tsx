@@ -1,4 +1,5 @@
-// The panel for the shape selected in edit mode (phase 4, step 5, GM): name,
+// The panel for the shape selected in edit mode, or opened on its own by
+// right-click (GM): name,
 // legend entry (the "winner takes over" action), who sees it, and delete.
 // It takes the place panel's slot. Without a lens it edits the canon; under
 // the lens every change is the group's deviation, and each deviating field
