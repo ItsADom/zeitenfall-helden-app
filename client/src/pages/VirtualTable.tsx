@@ -11,6 +11,7 @@ import { useGeteilt } from '../live/useGeteilt';
 import { apiGet, apiPost } from '../api';
 import { useAuth } from '../App';
 import { CharSheetProvider } from '../components/charSheet';
+import { fuerDialog } from '../components/Dialog';
 import CharacterSidebar from '../components/CharacterSidebar';
 import { useCollapsed } from '../components/collapse';
 import { HeilDialog, heilen } from '../components/koerper';
@@ -1881,7 +1882,7 @@ function MapCanvas({
   useEffect(() => {
     if (tool === 'select') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cancelTool();
+      if (e.key === 'Escape' && !fuerDialog(e)) cancelTool();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -2347,7 +2348,7 @@ function MapCanvas({
   } | null>(null);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
+      if (!(e.ctrlKey || e.metaKey) || fuerDialog(e)) return;
       const key = e.key.toLowerCase();
       if (key !== 'c' && key !== 'v') return;
       // Normales Kopieren/Einfügen in einem Textfeld (z. B. TokenEditors

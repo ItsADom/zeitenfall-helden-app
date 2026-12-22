@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+/**
+ * Is this key meant for an open dialog? For the pages' own window listeners: a
+ * dialog can open over any page (InventarSuche). `defaultPrevented` covers the
+ * case that the dialog's listener ran first and it is already gone.
+ */
+export const fuerDialog = (e: KeyboardEvent): boolean => e.defaultPrevented || document.querySelector('[aria-modal="true"]') !== null;
+
 // Generischer modaler Dialog: Rahmen (Abdunkelung, Kopf mit Titel/Schließen,
 // Fuß mit Aktionen) — der Inhalt kommt vom Aufrufer. Schließt per Escape,
 // Klick auf die Abdunkelung, oder den Schließen-Knopf.
@@ -50,6 +57,7 @@ export function Dialog({
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.repeat) return;
+      e.preventDefault(); // see fuerDialog
       if (frage) weiter();
       else schliessen();
     };

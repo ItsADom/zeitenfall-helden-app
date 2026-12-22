@@ -3,7 +3,7 @@
 // which the server merges into its current state (shared/src/abgleich.ts).
 import type { CoinPouch } from '@shared/currency';
 import type { DynColumn, DynRow, DynSection, DynTab } from '@shared/dynamicSections';
-import { diffItems, dupliziereIn, mitPatch, reorderItems, verwendeLadung, type Item } from '@shared/items';
+import { diffItems, dupliziereIn, entferneAus, mitPatch, reorderItems, verwendeLadung, type Item } from '@shared/items';
 import { apiPost, apiPut } from '../api';
 import type { MoveTarget } from '../components/itemDialogs';
 import type { Geteilt, Teil } from './useGeteilt';
@@ -35,6 +35,7 @@ export function pool<T>(g: Pick<Geteilt<T>, 'daten' | 'setze' | 'uebernimm' | 's
     // The item dialog's actions, each with the dialog's unsaved changes.
     duplicate: (uid: string, patch: Partial<Item>) => setItems(dupliziereIn(mitPatch(items, uid, patch), uid)),
     useLadung: (uid: string, patch: Partial<Item>) => setItems(verwendeLadung(mitPatch(items, uid, patch), uid)),
+    remove: (uid: string) => setItems(entferneAus(items, uid)),
     // Dragging INSIDE the pool (PoolInventory.tsx): new order and new place in one change.
     moveWithin: (uid: string, patch: Partial<Item>, beforeUid?: string) =>
       setItems(mitPatch(beforeUid ? reorderItems(items, uid, beforeUid) : items, uid, patch)),

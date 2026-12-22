@@ -680,7 +680,7 @@ export default function Weltkarte() {
     const h = (e: KeyboardEvent) => {
       // By the page, not by e.target: after a click on plain text or beside the
       // dialog the focus is on <body>.
-      if (document.querySelector('[role="dialog"]')) return;
+      if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return;
       if (!werkzeug) {
         if (e.key === 'Escape') setEinzelForm(null);
         return;

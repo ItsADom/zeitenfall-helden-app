@@ -458,13 +458,7 @@ export default function GroupOverviewPage() {
           onAdd={(fields) => setGmPool([...gmPool, makeItem(fields)])}
           onSave={(uid, patch) => vorrat.patch(uid, patch)}
           onDuplicate={vorrat.duplicate}
-          onDelete={(uid) =>
-            setGmPool(
-              gmPool
-                .filter((it) => it.uid !== uid)
-                .map((it) => (it.containerUid === uid ? { ...it, location: 'inventar', containerUid: '' } : it)),
-            )
-          }
+          onDelete={vorrat.remove}
           onUseLadung={vorrat.useLadung}
           onPatchAnzahl={(uid, anzahl) => vorrat.patch(uid, { anzahl })}
           onMove={(uid, target, patch) => void vorrat.move(uid, target, patch)}

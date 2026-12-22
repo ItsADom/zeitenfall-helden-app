@@ -8,6 +8,7 @@ import GruppenPage from './pages/Gruppen';
 import ProfilPage from './pages/Profil';
 import CharacterPage from './pages/Character';
 import HomePage from './pages/Home';
+import { InventarSuche } from './components/InventarSuche';
 import ModeToggle from './components/ModeToggle';
 import NavMenu from './components/NavMenu';
 import ProfileMenu from './components/ProfileMenu';
@@ -275,6 +276,7 @@ export default function App() {
         </div>
         {/* Hell/Dunkel liegt für ALLE direkt in der Kopfleiste; die Farbwelt-
             Auswahl (Farbwelt + Animation) ist auf die Einstellungen-Seite gewandert. */}
+        <InventarSuche />
         <ModeToggle />
         <button
           type="button"

@@ -1,7 +1,7 @@
 import type { Item } from '@shared/items';
-import { dupliziereIn, makeItem, mitPatch, verwendeLadung } from '@shared/items';
+import { dupliziereIn, entferneAus, makeItem, mitPatch, verwendeLadung } from '@shared/items';
 import { useAuth } from '../App';
-import { useChar } from '../pages/Character';
+import { useChar } from './charSheet';
 import { AddItemDialog, useMoveTargets } from './itemDialogs';
 
 /** Which item dialog a sheet tab has open: an existing item, or a new one with the fields its place gives it. */
@@ -43,14 +43,7 @@ export function BogenItemDialog({ zustand, onClose }: { zustand: BogenItemZustan
       // list, a second setItems from the same `items` would not see the first.
       onDuplicate={(patch) => setItems(dupliziereIn(mitPatch(items, uid, patch), uid))}
       onUseLadung={(patch) => setItems(verwendeLadung(mitPatch(items, uid, patch), uid))}
-      // What a removed container held becomes loose.
-      onDelete={() =>
-        setItems(
-          items
-            .filter((it) => it.uid !== uid)
-            .map((it) => (it.containerUid === uid ? { ...it, location: 'inventar', containerUid: '' } : it)),
-        )
-      }
+      onDelete={() => setItems(entferneAus(items, uid))}
       moveTargets={moveTargets}
       onMove={(target, patch) => {
         setItems(mitPatch(items, uid, patch)); // moveItem saves it before moving

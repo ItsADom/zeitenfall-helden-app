@@ -387,6 +387,11 @@ and a table basis that all assumed one width), so:
   applied together with the action in one new list. „+ …" buttons that open a
   dialog are gated by `useDialogeOffen()`, not by edit mode, and the dialog's
   `NumInput`/`TextInput` fields then need `<AlwaysEditable>`.
+- **A dialog can open over any page** (the inventory search, Ctrl+K,
+  `components/InventarSuche.tsx`). A page's own `window` key listener therefore
+  asks `fuerDialog(e)` (`components/Dialog.tsx`) first, or Escape in the dialog
+  also drops a tool or leaves the wiki editor. A sheet loaded beside the page
+  passes `nebenbei` to `useCharSheet`, or it changes the page's colour theme.
 - **Items save incrementally, not as a whole-list replace — don't regress this.**
   `char_items`/`char_item_bonuses` used to be a full delete+reinsert per save
   (`saveItems`); that's gone. `PUT .../items` is replaced by `POST

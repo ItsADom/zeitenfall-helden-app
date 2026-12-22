@@ -3,6 +3,7 @@ import type { Item, ItemLocation } from '@shared/items';
 import { itemGewicht, itemNotizGesamt, itemsInContainer } from '@shared/items';
 import type { MoveTarget } from './itemDialogs';
 import { AddContainerDialog, AddItemDialog } from './itemDialogs';
+import { PoolItemDialog } from './PoolItemDialog';
 import type { SpecialEnergyCatalogRow, TalentCatalogRow } from './charSheet';
 import { Field, NumInput } from './inputs';
 import { ItemTexteAnzeige } from './ItemTexte';
@@ -192,7 +193,6 @@ export default function PoolInventory({
   );
   const cols = 6;
 
-  const editingItem = editUid !== null ? byUid.get(editUid) : undefined;
 
   // Houses: welches Haus betrachtet wird. Nur
   // relevant, wenn houses gesetzt ist (Gruppenpool). Die frühere separate
@@ -522,23 +522,10 @@ export default function PoolInventory({
         isGm={isGm}
         onAdd={(fields) => onAdd({ ...fields, location: 'behaelter', containerUid: addItemFor! })}
       />
-      <AddItemDialog
-        open={!!editingItem}
+      <PoolItemDialog
+        uid={editUid}
         onClose={() => setEditUid(null)}
-        categories={categories}
-        houses={editingItem?.location !== 'behaelter' ? houses : undefined}
-        roomsByHaus={roomsByHaus}
-        item={editingItem}
-        talents={talents}
-        specialEnergies={specialEnergies}
-        elements={[]}
-        isGm={isGm}
-        onSave={(patch) => editUid && onSave(editUid, patch)}
-        onDuplicate={(patch) => editUid && onDuplicate(editUid, patch)}
-        onDelete={() => editUid && onDelete(editUid)}
-        onUseLadung={(patch) => editUid && onUseLadung(editUid, patch)}
-        moveTargets={moveTargets}
-        onMove={(target, patch) => editUid && onMove(editUid, target, patch)}
+        {...{ items, categories, houses, roomsByHaus, talents, specialEnergies, isGm, moveTargets, onSave, onDuplicate, onDelete, onUseLadung, onMove }}
       />
     </>
   );

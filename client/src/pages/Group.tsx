@@ -2,10 +2,8 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { Attributes } from '@shared/types';
 import type { DynTab } from '@shared/dynamicSections';
-import type { Item } from '@shared/items';
 import { makeItem } from '@shared/items';
 import type { CoinPouch } from '@shared/currency';
-import type { MoveTarget } from '../components/itemDialogs';
 import { apiDelete, apiGet, apiPost, apiPut } from '../api';
 import { useAuth } from '../App';
 import { CategoryManagerDialog } from '../components/CategoryManagerDialog';
@@ -14,6 +12,7 @@ import { Dialog } from '../components/Dialog';
 import { GeldPanel } from '../components/GeldPanel';
 import { HouseGalleryDialog } from '../components/HouseGalleryDialog';
 import { HouseManagerDialog } from '../components/HouseManagerDialog';
+import { POOL, poolKategorien, poolZiele, type GruppenPool } from '../components/gruppenPool';
 import PoolInventory from '../components/PoolInventory';
 import { Portrait } from '../components/Portrait';
 import { useTabsHeight } from '../components/stickyChrome';
@@ -96,25 +95,17 @@ function ItemMoveLogDialog({ groupId, onClose }: { groupId: number; onClose: () 
   );
 }
 
-interface GroupData {
+interface GroupData extends GruppenPool {
   group: { id: number; name: string; portrait: boolean; isTemp: boolean };
   members: { id: number; username: string; displayName: string }[];
   characters: { id: number; name: string; displayName?: string; ownerName: string; access: 'edit' | 'summary' | null; portrait: boolean }[];
   tabs: DynTab[];
-  itemPool: Item[];
-  itemCategories: string[];
-  houses: string[];
   /** name -> group_houses.id (stable), what a house's image gallery hangs off. */
   houseIds: Record<string, number>;
-  roomsByHaus: Record<string, string[]>;
   pouch: CoinPouch | null;
 }
 
 // Where the separately saved parts sit in GroupData.
-const POOL = {
-  lese: (d: GroupData) => d.itemPool,
-  schreibe: (d: GroupData, itemPool: Item[]) => ({ ...d, itemPool }),
-};
 const TABS = {
   lese: (d: GroupData) => d.tabs,
   schreibe: (d: GroupData, tabs: DynTab[]) => ({ ...d, tabs }),
@@ -162,7 +153,7 @@ export default function GroupPage() {
   if (error) return <p className="error">{error}</p>;
   if (!data) return <p className="muted">Lade…</p>;
 
-  const vorrat = pool(g, POOL, `${basePath}/items`);
+  const vorrat = pool<GroupData>(g, POOL, `${basePath}/items`);
   const { items: itemPool, setItems: setItemPool, patch: patchPoolItem } = vorrat;
   const sektionen = sektionsSpeicher(g, TABS, basePath);
   const tabs = data.tabs;
@@ -191,18 +182,6 @@ export default function GroupPage() {
     await g.nachladen();
   };
 
-  // Gruppeninventar: Ziele fürs „Verschieben nach…" sind alle Charaktere
-  // DIESER Gruppe plus der GM-Pool (nicht die Gruppeninventar-Option selbst —
-  // die ist ja bereits die Quelle). data.characters ist schon geladen, ein
-  // zweiter Fetch wie useMoveTargets ihn für den Charakterbogen braucht
-  // entfällt hier.
-  const poolMoveTargets: MoveTarget[] = [
-    ...data.characters.map((c) => ({ key: `char:${c.id}`, label: c.name, toOwnerType: 'character' as const, toOwnerId: c.id })),
-    { key: 'gm', label: 'Spielleiter-Vorrat', toOwnerType: 'gm' as const, toOwnerId: 0 },
-  ];
-  const poolCatOptions = [...new Set([...data.itemCategories, ...itemPool.map((it) => it.kategorie).filter(Boolean)])].sort((a, b) =>
-    a.localeCompare(b, 'de'),
-  );
   return (
     <>
       <div className="group-head">
@@ -319,24 +298,18 @@ export default function GroupPage() {
                 <PoolInventory
                   storageKey={`grouppool:${groupId}`}
                   items={itemPool}
-                  categories={poolCatOptions}
+                  categories={poolKategorien(data)}
                   houses={data.houses}
                   roomsByHaus={data.roomsByHaus}
                   onActiveHausChange={setPoolHaus}
                   talents={catalogs.talents}
                   specialEnergies={catalogs.specialEnergies}
                   isGm={user.isGm}
-                  moveTargets={poolMoveTargets}
+                  moveTargets={poolZiele(data)}
                   onAdd={(fields) => setItemPool([...itemPool, makeItem(fields)])}
                   onSave={(uid, patch) => patchPoolItem(uid, patch)}
                   onDuplicate={vorrat.duplicate}
-                  onDelete={(uid) =>
-                    setItemPool(
-                      itemPool
-                        .filter((it) => it.uid !== uid)
-                        .map((it) => (it.containerUid === uid ? { ...it, location: 'inventar', containerUid: '' } : it)),
-                    )
-                  }
+                  onDelete={vorrat.remove}
                   onUseLadung={vorrat.useLadung}
                   onPatchAnzahl={(uid, anzahl) => patchPoolItem(uid, { anzahl })}
                   onMove={(uid, target, patch) => void vorrat.move(uid, target, patch)}

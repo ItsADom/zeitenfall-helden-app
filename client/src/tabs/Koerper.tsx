@@ -55,7 +55,7 @@ export default function KoerperTab() {
     if (!aktiv) return;
     const onKey = (e: KeyboardEvent) => {
       // An open dialog takes the Escape for itself.
-      if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"]')) return;
       setPlatzieren(null);
       setWerkzeug(null);
     };

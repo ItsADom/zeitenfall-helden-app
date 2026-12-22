@@ -275,6 +275,13 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         ],
       },
       {
+        title: 'Inventar von überall durchsuchen',
+        added: [
+          'Die Lupe in der Kopfleiste oder Strg+K öffnet auf jeder Seite eine Suche nach Gegenständen, im Inventar des aktiven Charakters und im Gruppeninventar. Gesucht wird nach Name und Kategorie; jeder Treffer zeigt, wo der Gegenstand liegt.',
+          'Ein Treffer öffnet direkt den Dialog des Gegenstands: bearbeiten, Ladung verwenden, duplizieren, verschieben oder löschen, ohne die Seite zu verlassen.',
+        ],
+      },
+      {
         title: 'Navigation und Stabilität',
         changed: [
           '„Zurück“ im Browser führt wieder an die Stelle der Seite, an der sie verlassen wurde, statt an den Anfang. Dasselbe gilt beim Neuladen.',

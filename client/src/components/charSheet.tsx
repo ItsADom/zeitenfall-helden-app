@@ -23,6 +23,7 @@ import type { CoinPouch, CurrencySystem } from '@shared/currency';
 import { apiGet, apiPut } from '../api';
 import { useAuth, useThemeControls } from '../App';
 import { statusText, useGeteilt, type Teil } from '../live/useGeteilt';
+import type { SpeicherStatus } from '@shared/geteilterStand';
 import { useKataloge } from '../live/kataloge';
 import { blockSenden, itemsSenden, opsSenden, sektionsSpeicher, verschiebeItem, type SektionsSpeicher } from '../live/teile';
 import { useDicePanel } from './dice/DicePanelProvider';
@@ -263,6 +264,7 @@ export interface CharSheetState {
   /** Fetches now (after a request of its own); the page stays as it is and takes over what changed. */
   reload: () => Promise<void>;
   saveState: string;
+  status: SpeicherStatus;
   rollCtx: CharCtxValue['rollCtx'];
   requestCtx: CharCtxValue['requestCtx'];
 }
@@ -321,7 +323,13 @@ function sektionsTeil(charId: number, sheetId: number, s: string): Teil<SheetDat
  * Farbwelt-Übernahme. Reine Datenlogik, kein Layout — siehe Kommentar am
  * Dateianfang.
  */
-export function useCharSheet(charId: number, asUser?: number, sheet?: number): CharSheetState {
+export function useCharSheet(
+  charId: number,
+  asUser?: number,
+  sheet?: number,
+  /** The sheet isn't the page (InventarSuche): the page's colours stay as they are. */
+  nebenbei = false,
+): CharSheetState {
   const { user } = useAuth();
   const params = new URLSearchParams();
   if (asUser) params.set('asUser', String(asUser));
@@ -343,9 +351,10 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
   // abgeräumt und die persönliche Vorgabe des Betrachters greift wieder.
   const { setOverrideTheme } = useThemeControls();
   useEffect(() => {
+    if (nebenbei) return; // the clean-up neither: it would take the open sheet's theme away
     setOverrideTheme(info?.theme ?? null);
     return () => setOverrideTheme(null);
-  }, [info?.theme, setOverrideTheme]);
+  }, [info?.theme, setOverrideTheme, nebenbei]);
 
   const update = useCallback(
     (section: string, value: unknown) => setze(sektionsTeil(charId, sheetId, section), value),
@@ -414,7 +423,7 @@ export function useCharSheet(charId: number, asUser?: number, sheet?: number): C
 
   return {
     charId, sheetId, info, access: g.daten?.access ?? null, summary: g.daten?.summary ?? null, data, stats, catalogs,
-    loading: g.daten === null && !g.fehler, error: g.fehler, saveState: statusText(g.status),
+    loading: g.daten === null && !g.fehler, error: g.fehler, saveState: statusText(g.status), status: g.status,
     update, sektionen, setTableWidths, moveItem, flush: sichern, reload: nachladen, rollCtx, requestCtx,
   };
 }
@@ -438,13 +447,16 @@ export { CharCtx };
  * dafür `useCharSheet` direkt auf.
  */
 export function CharSheetProvider({ charId, children }: { charId: number; children: React.ReactNode }) {
-  const sheet = useCharSheet(charId);
-  if (!sheet.data || !sheet.catalogs || sheet.access !== 'edit') {
-    return <p className="muted">Lade…</p>;
-  }
-  const ctx: CharCtxValue = {
-    charId, sheetId: sheet.sheetId, groupId: sheet.info?.groupId ?? null, isCompanion: !!sheet.info?.companion, data: sheet.data, stats: sheet.stats, catalogs: sheet.catalogs, update: sheet.update, moveItem: sheet.moveItem, reload: sheet.reload,
+  const ctx = bogenKontext(useCharSheet(charId));
+  if (!ctx) return <p className="muted">Lade…</p>;
+  return <CharCtx.Provider value={ctx}>{children}</CharCtx.Provider>;
+}
+
+/** What useChar() hands out, once everything is loaded and may be edited. */
+export function bogenKontext(sheet: CharSheetState): CharCtxValue | null {
+  if (!sheet.data || !sheet.catalogs || sheet.access !== 'edit') return null;
+  return {
+    charId: sheet.charId, sheetId: sheet.sheetId, groupId: sheet.info?.groupId ?? null, isCompanion: !!sheet.info?.companion, data: sheet.data, stats: sheet.stats, catalogs: sheet.catalogs, update: sheet.update, moveItem: sheet.moveItem, reload: sheet.reload,
     rollCtx: sheet.rollCtx, requestCtx: sheet.requestCtx,
   };
-  return <CharCtx.Provider value={ctx}>{children}</CharCtx.Provider>;
 }

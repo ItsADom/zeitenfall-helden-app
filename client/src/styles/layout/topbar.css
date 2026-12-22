@@ -238,6 +238,22 @@ header.topbar button.mode-toggle {
   font-size: 0.9375rem;
   line-height: 1;
 }
+/* Inventory search (InventarSuche.tsx), next to it. */
+header.topbar button.topbar-suche {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3125rem 0.6875rem;
+  font-size: 0.9375rem;
+  line-height: 1;
+}
+.topbar-suche svg {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
 header.topbar button.mode-toggle:disabled {
   opacity: 0.5;
   cursor: default;
@@ -261,6 +277,7 @@ header.topbar .topbar-panel > * {
 header.topbar .topbar-changelog {
   order: 1;
 }
+header.topbar > .topbar-suche,
 header.topbar > .mode-toggle {
   order: 2;
 }
@@ -285,9 +302,13 @@ header.topbar button.topbar-burger {
     font-size: 1rem;
     letter-spacing: 0.08em;
   }
+  header.topbar > .topbar-suche,
   header.topbar > .mode-toggle {
     order: 0;
     margin-left: auto;
+  }
+  header.topbar > .topbar-suche + .mode-toggle {
+    margin-left: 0;
   }
   header.topbar button.topbar-burger {
     display: inline-flex;

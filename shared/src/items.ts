@@ -468,6 +468,13 @@ export function dupliziereIn(items: readonly Item[], uid: string): Item[] {
   return items.flatMap((it) => (it.uid === uid ? [it, duplicateItem(it)] : [it]));
 }
 
+/** The list without one item; what a removed container held becomes loose. */
+export function entferneAus(items: readonly Item[], uid: string): Item[] {
+  return items
+    .filter((it) => it.uid !== uid)
+    .map((it) => (it.containerUid === uid ? { ...it, location: 'inventar' as const, containerUid: '' } : it));
+}
+
 // Eine Portion Ladung verbrauchen (TODO.md "Potion charges"). Bei anzahl > 1
 // kann EIN current/max-Paar nicht "3 Tränke, unterschiedlich weit geleert"
 // abbilden — genau das Problem, das duplicateItem für Haltbarkeit schon löst.
