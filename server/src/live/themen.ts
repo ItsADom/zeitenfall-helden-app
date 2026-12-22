@@ -29,7 +29,7 @@ function charakter(rohId: string | number, weit = false): Themen {
   const gruppen = new Set([...gruppenVon(id), ...(begleiter?.ownerId ? gruppenVon(begleiter.ownerId) : []), ...(gruppe ? [gruppe] : [])]);
   const out = [`charakter:${id}`, ...[...gruppen].map((g) => `uebersicht:${g}`)];
   if (!weit) return out;
-  out.push('liste', ...[...gruppen].map((g) => `gruppe:${g}`));
+  out.push('liste', ...[...gruppen].flatMap((g) => [`gruppe:${g}`, `kalender:${g}`]));
   if (begleiter?.ownerId) out.push(`charakter:${begleiter.ownerId}`);
   for (const b of listCompanions(id)) out.push(`charakter:${b.id}`);
   return out;
@@ -41,7 +41,12 @@ function charaktereDerGruppe(id: string): Themen {
   const zeilen = db
     .prepare('SELECT id FROM characters WHERE group_id = ? UNION SELECT character_id FROM temp_group_members WHERE temp_group_id = ?')
     .all(Number(id), Number(id)) as { id: number }[];
-  return [...gruppe(id), ...zeilen.flatMap((z) => charakter(z.id))];
+  // Their companions, and those handed to the GM from this group, start a new day too.
+  const begleiter = db
+    .prepare('SELECT companion_id AS id FROM character_companions WHERE group_id = ?')
+    .all(Number(id)) as { id: number }[];
+  const ids = new Set([...zeilen.flatMap((z) => [z.id, ...listCompanions(z.id).map((b) => b.id)]), ...begleiter.map((b) => b.id)]);
+  return [...gruppe(id), ...[...ids].flatMap((c) => charakter(c))];
 }
 
 function nutzer(id: string | number): Themen {
@@ -100,8 +105,9 @@ const REGELN: Regel[] = [
   [/^\/wiki\/(gelesen|alle-gelesen)$/, (_m, req) => (req.user ? [`wiki@${req.user.id}`] : [])],
   [/^\/wiki\//, () => ['wiki']],
   // Announce their own changes, narrowed to the groups that may know
-  // (kalender/live.ts, weltkarte/live.ts); a new day also resets characters.
-  [/^\/kalender\/([^/]+)\/neuer-tag$/, ([, id]) => charaktereDerGruppe(id)],
+  // (kalender/live.ts, weltkarte/live.ts); a new day, also
+  // one reached by setting the date, resets characters as well.
+  [/^\/kalender\/([^/]+)\/(?:neuer-tag|heute)$/, ([, id]) => charaktereDerGruppe(id)],
   [/^\/kalender\//, NICHTS],
   [/^\/weltkarte\//, NICHTS],
 ];

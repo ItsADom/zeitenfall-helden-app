@@ -65,7 +65,8 @@ export function useGeteilt<T>({
       kennung,
       beiAenderung: () => akt.current?.stand === stand && zeichne(),
       endgueltig: abgelehnt,
-      zugriffWeg: (e) => e instanceof ApiError && (e.status === 403 || e.status === 404),
+      // 400: what the address names no longer exists (a deleted form).
+      zugriffWeg: (e) => e instanceof ApiError && [400, 403, 404].includes(e.status),
     });
     akt.current = { schluessel, stand };
     let zu = false;

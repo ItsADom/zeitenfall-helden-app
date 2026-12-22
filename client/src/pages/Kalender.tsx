@@ -61,7 +61,6 @@ function fehlerText(e: unknown): string {
 export default function Kalender() {
   const { user } = useAuth();
   const istGm = user.isGm;
-  const [gruppen, setGruppen] = useState<Gruppe[] | null>(null);
   const [gruppeId, setGruppeId] = useState<number | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [block, setBlock] = useState<{ jahr: number; index: number } | null>(null);
@@ -69,20 +68,14 @@ export default function Kalender() {
   const [dialog, setDialog] = useState<null | 'datum' | 'einstellungen'>(null);
   const [beschaeftigt, setBeschaeftigt] = useState(false);
 
+  const liste = useGeteilt<{ gruppen: Gruppe[] }>({ schluessel: 'kalender-gruppen', themen: ['liste'], laden: () => apiGet('/api/kalender/gruppen') });
+  const gruppen = liste.daten?.gruppen ?? null;
+  // The remembered group, or the first one; also after leaving the one on screen.
   useEffect(() => {
-    let aktuell = true;
-    apiGet<{ gruppen: Gruppe[] }>('/api/kalender/gruppen')
-      .then(({ gruppen: g }) => {
-        if (!aktuell) return;
-        setGruppen(g);
-        const gemerkt = Number(lies(SPEICHER_GRUPPE));
-        setGruppeId(g.find((x) => x.id === gemerkt)?.id ?? g[0]?.id ?? null);
-      })
-      .catch((e) => aktuell && setFehler(fehlerText(e)));
-    return () => {
-      aktuell = false;
-    };
-  }, []);
+    if (!gruppen || gruppen.some((x) => x.id === gruppeId)) return;
+    const gemerkt = Number(lies(SPEICHER_GRUPPE));
+    setGruppeId(gruppen.find((x) => x.id === gemerkt)?.id ?? gruppen[0]?.id ?? null);
+  }, [gruppen, gruppeId]);
 
   const basis = gruppeId === null ? '' : `/api/kalender/${gruppeId}`;
   const g = useGeteilt<KalenderAntwort>({ schluessel: basis || null, themen: basis ? [`kalender:${gruppeId}`] : [], laden: () => apiGet<KalenderAntwort>(basis) });
@@ -116,7 +109,7 @@ export default function Kalender() {
     }
   }
 
-  if (gruppen === null) return <p className="muted">{fehler ?? 'Lade…'}</p>;
+  if (gruppen === null) return <p className="muted">{liste.fehler || 'Lade…'}</p>;
   if (gruppen.length === 0) {
     return (
       <div className="kal-seite">

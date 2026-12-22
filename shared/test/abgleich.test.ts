@@ -28,6 +28,9 @@ describe('abgleichen', () => {
     it('a deletion on either side counts, an addition here stays in place', () => {
       expect(abgleichen([z('a'), z('b'), z('c')], [z('a'), z('neu'), z('c')], [z('a'), z('b')])).toEqual([z('a'), z('neu')]);
     });
+    it('a row removed there stays removed although it was edited here (an item moved away must not come back)', () => {
+      expect(abgleichen([z('a'), z('b')], [z('a', 5), z('b')], [z('b')])).toEqual([z('b')]);
+    });
     it('keeps a local reorder and fits in rows added elsewhere', () => {
       expect(abgleichen([z('a'), z('b')], [z('b'), z('a')], [z('a'), z('x'), z('b')]).map((r) => r.uid)).toEqual(['b', 'a', 'x']);
     });

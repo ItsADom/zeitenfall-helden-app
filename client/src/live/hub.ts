@@ -116,6 +116,11 @@ document.addEventListener('visibilitychange', () => {
   plane();
 });
 window.addEventListener('online', pruefe);
+// A window left open on a second screen sees neither event, and a connection
+// that dies silently looks open. The traffic also keeps proxies from closing it.
+window.setInterval(() => {
+  if (document.visibilityState === 'visible' && ws?.readyState === WebSocket.OPEN) pruefe();
+}, 30_000);
 
 /** Calls `h.fn` whenever one of the topics may have changed. Returns the unsubscribe function. */
 export function abonniere(themen: readonly LiveThema[], h: Hoerer): () => void {

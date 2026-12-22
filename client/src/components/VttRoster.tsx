@@ -43,7 +43,7 @@ export default function VttRoster({ groupId, cols, rows }: { groupId: number; co
   const [width, setWidth] = usePersistedState<number>('vtt-roster-w', DEFAULT_W);
   const w = clampW(width);
   const url = `/api/groups/${groupId}/overview`;
-  const g = useGeteilt<RosterData>({ schluessel: url, themen: [`uebersicht:${groupId}`], laden: () => apiGet<RosterData>(url) });
+  const g = useGeteilt<RosterData>({ schluessel: url, themen: [`uebersicht:${groupId}`, 'kataloge'], laden: () => apiGet<RosterData>(url) });
   const data = g.daten;
   const { boardTokens, createToken } = useDicePanel();
   const onTable = (charId: number) => boardTokens.some((t) => t.characterId === charId);

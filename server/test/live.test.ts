@@ -162,6 +162,12 @@ describe('live channel', () => {
     expect(await p.nimm('neu')).toEqual([`charakter:${held}`]);
   });
 
+  it('setting the date reaches the sheets too: a jump ahead resets them', async () => {
+    const p = await tab(spieler, [`charakter:${held}`]);
+    expect((await s.api('PUT', `/kalender/${gruppe}/heute`, gm, { tag: 500 })).status).toBe(200);
+    expect(await p.nimm('neu')).toEqual([`charakter:${held}`]);
+  });
+
   it('private calendar entries stay unannounced to players', async () => {
     const p = await tab(spieler, [`kalender:${gruppe}`]);
     const g = await tab(gm, [`kalender:${gruppe}`]);

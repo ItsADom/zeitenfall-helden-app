@@ -322,7 +322,8 @@ export default function KoerperTab() {
       </div>
 
       <KoerperEintragDialog
-        open={dlg !== null}
+        // Closes when someone else removes the entry (a wound healed at the table).
+        open={dlg !== null && (dlg.neu || list.some((e) => e.uid === dlg.eintrag.uid))}
         eintrag={dlg?.eintrag ?? null}
         neu={dlg?.neu ?? false}
         readOnly={!editierbar}
