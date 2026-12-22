@@ -74,11 +74,12 @@ neustarts() { systemctl show "$UNIT" -p NRestarts --value 2>/dev/null || true; }
 # two seconds apart, which is longer than RestartSec=5, and has to deliver the client.
 # The deadline is generous because boot passes over the data run before the port opens.
 starte_und_pruefe() {
-  local boot='' antwort neu treffer=0 vorher jetzt seite
+  local boot='' antwort neu treffer=0 vorher jetzt seite ende=$((SECONDS + 120))
   systemctl reset-failed "$UNIT" 2>/dev/null || true
   systemctl restart "$UNIT" || return 1
   vorher=$(neustarts)
   for _ in $(seq 1 60); do
+    [ "$SECONDS" -lt "$ende" ] || break # a hanging answer takes longer than a refused one
     sleep 2
     antwort=$(curl -fsS --max-time 3 "http://127.0.0.1:$PORT/api/health" 2>/dev/null) || antwort=''
     neu=$(printf '%s' "$antwort" | sed -n 's/.*"boot":"\([^"]*\)".*/\1/p')
