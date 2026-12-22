@@ -118,7 +118,6 @@ import {
   loadTokenImage,
   saveTokenImage,
   deleteTokenImage,
-  migrateCharacterPeriphery,
   moveItem,
   loadItemMoveLog,
   savePortrait,
@@ -128,7 +127,6 @@ import {
   applyKoerperOps,
   loadKoerper,
   saveKoerperform,
-  vorteileAltReiterFuer,
   saveEquipmentPresets,
   saveItemCategories,
   saveItemCategoriesForOwner,
@@ -3344,21 +3342,6 @@ api.post('/admin/characters/import', requireAuth, requireGmOrAdmin, (req, res) =
   } catch (e) {
     res.status(400).json({ error: `Import fehlgeschlagen: ${e instanceof Error ? e.message : e}` });
   }
-});
-
-// Einmalige Migration bestehender Listendaten in generische Sektionen.
-// Nothing in the app calls this, but it is the only way to convert a character
-// from before July 2026 that never was. Remove it (and STANDARD_TABS) only once
-// the live database is known to hold none.
-api.post('/admin/characters/:id/migrate-sections', requireAuth, requireGm, (req, res) => {
-  const char = getChar(Number(req.params.id));
-  if (!char) {
-    res.status(404).json({ error: 'Charakter nicht gefunden' });
-    return;
-  }
-  const result = migrateCharacterPeriphery(char.id);
-  vorteileAltReiterFuer(char.id);
-  res.json(result);
 });
 
 // ————————————————————————————————————————————————————————————————

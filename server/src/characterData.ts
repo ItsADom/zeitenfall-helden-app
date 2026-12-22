@@ -478,34 +478,6 @@ export function saveTabOrder(charId: number, keys: string[]): void {
 // Sprachen sind im Client fest). locked = Pflicht-Tab (nicht löschbar).
 const VORTEILE_TAB = 'Vorteile & Nachteile';
 
-// Alle jemals ausgelieferten Standard-Tabs. Dient HEUTE nur noch der Migration
-// alter Charaktere (migrateCharacterPeriphery überführt darüber ihre Listendaten
-// in Tabs). FRISCHE Charaktere bekommen davon nur NEW_CHARACTER_TABS — die Liste
-// bleibt hier vollständig, damit ein noch nicht migrierter Alt-Charakter beim
-// Migrieren nichts verliert (oberste Regel: kein stiller Datenverlust).
-const STANDARD_TABS: { name: string; locked: boolean; sectionIds: string[] }[] = [
-  { name: VORTEILE_TAB, locked: true, sectionIds: ['professionBoni', 'vorteile', 'nachteile', 'titel', 'perks'] },
-  // „Inventar" und „Ausrüstung" sind seit Cluster 5 eingebaute Reiter auf dem
-  // Gegenstands-Modell (char_items) — keine dynamischen Sektionen mehr. Neue
-  // Charaktere bekommen stattdessen ein paar Standard-Kategorien (seedItemCategories).
-  { name: 'Zauber/Fähigkeiten', locked: true, sectionIds: [] },
-  { name: 'Bibliothek', locked: true, sectionIds: ['bibliothek'] },
-  { name: 'Artefakte', locked: false, sectionIds: ['kraftspeicher', 'artefakte'] },
-  { name: 'Besitz', locked: false, sectionIds: ['waehrungen', 'schulden', 'wertgegenstaende', 'einnahmequellen', 'immobilien', 'besitzSonstiges'] },
-  { name: 'Boni', locked: false, sectionIds: ['boni'] },
-  { name: 'Vorlieben', locked: false, sectionIds: ['vorlieben'] },
-];
-
-// Dynamic tabs a NEW character gets: none. „Vorteile & Nachteile" became a
-// built-in tab (char_vorteile, see vorteileAltReiterNachziehen); the other
-// former standard tabs (Zauber/Fähigkeiten, Bibliothek, Artefakte, Besitz,
-// Boni, Vorlieben) the player creates when needed. All starting tabs are built
-// into the client (Heldenbrief, Talente, Waffen, Zauber, Fähigkeiten,
-// Inventar, Ausrüstung, Sprachen, Vorteile).
-const NEW_CHARACTER_TABS: typeof STANDARD_TABS = [];
-
-const ZAUBER_TAB = 'Zauber/Fähigkeiten';
-
 // Einmaliger Nachtrag: „Vorteile & Nachteile" war als einziger der ersten fünf
 // Standard-Reiter löschbar, obwohl er wie die übrigen zum Grundgerüst gehört.
 // Läuft genau einmal über PRAGMA user_version als Migrationszähler (2 = Reiter
@@ -520,91 +492,12 @@ export function lockVorteileTab(): void {
   tx();
 }
 
-// Für die Ausrüstungs-Sektionen: welche Spalte den Gegenstandsnamen trägt.
-// Diese Spalte bekommt beim Anlegen den Typ 'equipment' und schaltet damit die
-// Behälter-Funktion (feste Fächer je Zeile, z. B. Gürtel mit 4 Steckplätzen)
-// direkt frei — ohne dass der Spieler die Spalte erst umstellen muss.
-const EQUIPMENT_NAME_COL: Record<string, string> = {
-  ausruestungSlots: 'beschreibung',
-  behaelter: 'name',
-  proviant: 'name',
-  kleidungen: 'kleidung',
-  tierAusruestung: 'name',
-};
-
-function zauberColumns(): DynColumn[] {
-  return [
-    { key: 'name', label: 'Name', type: 'text', width: 220 },
-    { key: 'stufe', label: 'Stufe', type: 'text', width: 80 },
-    { key: 'kosten', label: 'Kosten', type: 'text', width: 90 },
-    { key: 'probe', label: 'Probe', type: 'text', width: 120 },
-    { key: 'probeZahl', label: 'Probe (Zahl)', type: 'probe', width: 100, probeExprKey: 'probe' },
-    { key: 'probeZahlManuell', label: 'Probe (manuell)', type: 'number', width: 100 },
-    { key: 'effekt', label: 'Effekt', type: 'text', width: 300 },
-    { key: 'fortschritt', label: 'Fortschritt', type: 'number', width: 90 },
-  ];
-}
-
-function toDynColumns(
-  defs: { key: string; label: string; type: string; width?: number }[],
-  equipmentKey?: string,
-): DynColumn[] {
-  return defs
-    .filter((c) => c.key !== 'notiz')
-    .map((c) => {
-      const base = (['text', 'number', 'bool'] as const).includes(c.type as never) ? (c.type as DynColumn['type']) : 'text';
-      // Die Namens-/Gegenstandsspalte einer Ausrüstungs-Sektion als 'equipment'
-      // markieren — verhält sich wie Text, schaltet aber die Behälter-Funktion frei.
-      const type: DynColumn['type'] = c.key === equipmentKey ? 'equipment' : base;
-      const col: DynColumn = { key: c.key, label: c.label, type };
-      if (c.width) col.width = Math.max(90, c.width * 60);
-      return col;
-    });
-}
-
-const stripRowMeta = (row: Record<string, unknown>): Record<string, unknown> => {
-  const { id, character_id, pos, ...rest } = row;
-  void id;
-  void character_id;
-  void pos;
-  return rest;
-};
-
-// Legt die Standard-Tabs samt Sektionen an; getRows liefert die Zeilen je Listen-ID.
-function buildStandardTabs(
-  charId: number,
-  getRows: (sectionId: string) => Record<string, unknown>[],
-  tabDefs: readonly { name: string; locked: boolean; sectionIds: string[] }[] = STANDARD_TABS,
-): number {
-  let created = 0;
-  for (const tabDef of tabDefs) {
-    const tabId = createTab(charId, tabDef.name, tabDef.locked);
-    for (const sid of tabDef.sectionIds) {
-      const def = listSectionById(sid);
-      if (!def) continue;
-      const secId = createDynSection(charId, tabId, def.label, 'table', toDynColumns(def.columns, EQUIPMENT_NAME_COL[sid]));
-      created++;
-      const rows = getRows(sid);
-      if (rows.length) saveDynRows(secId, rows);
-    }
-  }
-  return created;
-}
-
-// Leere Standard-Tabs für einen neuen Charakter anlegen.
+// What a new character starts with besides its rows: item categories. No tabs
+// of its own: all starting tabs are built into the client, further ones the
+// player creates when needed.
 export function instantiateStandardSections(charId: number): void {
-  const tx = db.transaction(() => {
-    buildStandardTabs(charId, () => [], NEW_CHARACTER_TABS);
-    seedItemCategories(charId);
-  });
+  const tx = db.transaction(() => seedItemCategories(charId));
   tx();
-}
-
-// Leere Standard-Tabs für einen weiteren Bogen (character_forms). Anders als
-// instantiateStandardSections ohne Gegenstands-Kategorien: die gehören zum
-// Charakter, nicht zum Bogen.
-export function instantiateBlankSheet(sheetId: number): void {
-  buildStandardTabs(sheetId, () => [], NEW_CHARACTER_TABS);
 }
 
 // Ein paar sinnvolle Ausgangs-Kategorien für einen neuen Owner (Charakter,
@@ -1002,39 +895,6 @@ export function seedWeaponGruppenFromEquality(): void {
     db.pragma('user_version = 5');
   });
   tx();
-}
-
-// Bestehende Listendaten in Tabs mit Sektionen überführen (idempotent).
-export function migrateCharacterPeriphery(charId: number): { created: number } {
-  const already = (db.prepare('SELECT COUNT(*) AS n FROM char_tabs WHERE character_id = ?').get(charId) as { n: number }).n;
-  if (already > 0) return { created: 0 };
-  let created = 0;
-  const tx = db.transaction(() => {
-    created += buildStandardTabs(charId, (sid) => loadList(sid, charId).map(stripRowMeta));
-    // Zauber-Sektionen des Charakters in den Zauber/Fähigkeiten-Tab
-    const zTab = db.prepare('SELECT id FROM char_tabs WHERE character_id = ? AND name = ?').get(charId, ZAUBER_TAB) as
-      | { id: number }
-      | undefined;
-    if (zTab) {
-      const zSecs = loadList('zauberSektionen', charId);
-      const zEntries = loadList('zauberEintraege', charId);
-      for (const zs of zSecs) {
-        const name = String(zs.name);
-        const secId = createDynSection(charId, zTab.id, name, 'table', zauberColumns());
-        created++;
-        const rows = zEntries
-          .filter((e) => e.sektion === name)
-          .map((e) => {
-            const r = stripRowMeta(e);
-            delete r.sektion;
-            return r;
-          });
-        saveDynRows(secId, rows);
-      }
-    }
-  });
-  tx();
-  return { created };
 }
 
 // Zeichnet einmalig einen „Migrationskorrektur"-Eintrag in die externen
@@ -3231,9 +3091,8 @@ function vorteileReiterUmziehen(tabId: number): VorteileUmzug {
   return { eintraege: neu.length, reiterBleibt: bleibt };
 }
 
-// Old tabs of one sheet (after an import of an older export file, or the
-// manual periphery migration). Own tabs first, so a followed tab sees whether
-// its base tab is still there.
+// Old tabs of one sheet (after an import of an older export file). Own tabs
+// first, so a followed tab sees whether its base tab is still there.
 export function vorteileAltReiterFuer(sheetId: number): number {
   const tabs = db
     .prepare('SELECT id FROM char_tabs WHERE character_id = ? AND name = ? AND locked = 1 ORDER BY linked, id')

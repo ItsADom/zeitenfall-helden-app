@@ -24,7 +24,6 @@ import {
   activeSheetId,
   displayName,
   identityOf,
-  instantiateBlankSheet,
   loadAbilities,
   loadAbilityLists,
   loadFullCharacter,
@@ -251,11 +250,6 @@ export function createForm(identityId: number, rawLabel: unknown, mode: 'copy' |
     const map = writeSheetData(newId, data, false, pre);
     // Jeder Reiter merkt sich, woher er stammt (zum späteren Wiederverknüpfen).
     for (const [oldId, newTab] of map) if (!pre.has(oldId)) db.prepare('UPDATE char_tabs SET source_tab_id = ? WHERE id = ?').run(oldId, newTab);
-
-    // Pflicht-Reiter darf nie fehlen (new sheets get none any more; kept for
-    // the standard-tab list, see NEW_CHARACTER_TABS).
-    const hasLocked = db.prepare('SELECT 1 FROM char_tabs WHERE character_id = ? AND locked = 1').get(newId);
-    if (!hasLocked) instantiateBlankSheet(newId);
     return newId;
   });
   return { ok: true, id: tx() };
