@@ -23,6 +23,7 @@ import { useAuth } from '../App';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api';
 import { useGeteilt } from '../live/useGeteilt';
 import { Dialog } from '../components/Dialog';
+import { useGeaendert } from '../components/useGeaendert';
 
 interface Gruppe {
   id: number;
@@ -704,6 +705,7 @@ function DatumDialog({
   const [jahr, setJahr] = useState(String(start.jahr + a.jahrVersatz));
   const [index, setIndex] = useState(start.index);
   const [tag, setTag] = useState(vorschlag - start.erster + 1);
+  const geaendert = useGeaendert(true, [jahr, index, tag]);
   const jahrZahl = Number(jahr);
   const gueltig = jahr.trim() !== '' && Number.isInteger(jahrZahl);
   const b = kalenderBlock(gueltig ? jahrZahl - a.jahrVersatz : start.jahr, index);
@@ -714,6 +716,7 @@ function DatumDialog({
       open
       onClose={onClose}
       title="Datum setzen"
+      geaendert={geaendert}
       footer={
         <>
           <button type="button" className="small" onClick={onClose}>
@@ -784,6 +787,7 @@ function EinstellungenDialog({
   const [reihe, setReihe] = useState<KalenderMitglied[]>(daten.reihenfolge);
   const heutigerWt = daten.heute === null ? null : wochentag(daten.heute, a.montagTag);
   const [wt, setWt] = useState<number | null>(heutigerWt);
+  const geaendert = useGeaendert(true, [jahrName, versatz, untertitel, reihe.map((m) => m.id), wt]);
   const versatzZahl = Number(versatz);
   const gueltig = versatz.trim() !== '' && Number.isInteger(versatzZahl);
   const schieben = (i: number, d: number) => {
@@ -797,6 +801,7 @@ function EinstellungenDialog({
       wide
       onClose={onClose}
       title="Kalender einstellen"
+      geaendert={geaendert}
       footer={
         <>
           <button type="button" className="small" onClick={onClose}>

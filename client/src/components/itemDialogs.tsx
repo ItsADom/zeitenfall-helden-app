@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ElementBonusFeld, Item, ItemBonus, ItemBonusKind, ItemOwnerType, ItemText, KapazitaetArt, TalentBonusFeld, WaffenArt, WaffenStat, WaffenStatFeld } from '@shared/items';
 import { istMunitionKategorie, makeUid, MUNITION_KATEGORIE, patchWaffenStat, waffenFelderFuerArt, waffenStatsFuerArt } from '@shared/items';
 import { ATTR_CODES, ATTR_LABELS, BASE_VALUE_KEYS, BASE_VALUE_LABELS, RESOURCE_KEYS, RESOURCE_LABELS } from '@shared/types';
@@ -9,6 +9,7 @@ import type { SpecialEnergyCatalogRow, TalentCatalogRow } from './charSheet';
 import { AlwaysEditable } from './displayMode';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
+import { useGeaendert } from './useGeaendert';
 import { HausRaumFelder } from './HausRaumFelder';
 import { NumInput, TextInput } from './inputs';
 import { ItemTexteAnzeige, ItemTexteEditor } from './ItemTexte';
@@ -584,19 +585,20 @@ export function AddItemDialog({
   /** Bearbeiten-Modus (`item` gesetzt) — nur die tatsächlich geänderten Felder. */
   onSave?: (patch: Partial<Item>) => void;
   /** Bearbeiten-Modus: Duplizieren-Knopf im Fuß, falls gesetzt. */
-  onDuplicate?: () => void;
+  /** `patch` here and below: the dialog's unsaved changes, to be applied first. */
+  onDuplicate?: (patch: Partial<Item>) => void;
   /** Bearbeiten-Modus: Löschen-Knopf im Fuß, falls gesetzt. */
   onDelete?: () => void;
   /** Bearbeiten-Modus: „Ladung verwenden"-Knopf im Fuß (TODO.md "Potion
    * charges") — nur sinnvoll (und daher nur gerendert), wenn das Item
    * überhaupt Ladung führt, siehe der `item.ladungMax > 0`-Guard unten. */
-  onUseLadung?: () => void;
+  onUseLadung?: (patch: Partial<Item>) => void;
   /** Shared inventories: „Verschieben
    * nach…"-Ziele. Nur im Bearbeiten-Modus sinnvoll (ein noch nicht
    * gespeichertes Item hat keine uid zum Verschieben) — leer/undefined blendet
    * den Picker aus, ganz ohne den Konzept-Unterbau zu berühren. */
   moveTargets?: MoveTarget[];
-  onMove?: (target: MoveTarget) => void;
+  onMove?: (target: MoveTarget, patch: Partial<Item>) => void;
 }) {
   const kategorieListId = useId();
   const [mode, setMode] = useState(initialMode);
@@ -684,7 +686,8 @@ export function AddItemDialog({
   // The item as it was when the dialog opened: only what the dialog changed is
   // saved, so an update arriving meanwhile (a reveal, a spent charge) survives.
   const anfang = useRef<Item | undefined>(undefined);
-  useEffect(() => {
+  // Layout effect: no first frame with the previous item's values (see AbilityEditDialog).
+  useLayoutEffect(() => {
     if (!open) return;
     anfang.current = item;
     setMoveTargetKey('');
@@ -744,6 +747,14 @@ export function AddItemDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, item?.uid, initialMode, initialHaus, initialRaum]);
+  const geaendert = useGeaendert(
+    open,
+    [
+      mode, name, kategorie, haus, raum, anzahl, gewicht, rs, rsVerborgen, haltbarkeitMax, haltbarkeitAktuell, haltbarkeitVerborgen,
+      ladungMax, ladungAktuell, ladungPortion, quickslots, notiz, texte, bonusse, waffenArt, waffenStats, munitionSchaden, munitionProbenBonus,
+    ],
+    [item?.uid, initialMode, initialHaus, initialRaum],
+  );
 
   const close = () => onClose();
 
@@ -757,8 +768,7 @@ export function AddItemDialog({
   // einen Stauraum-Rucksack in einen Schnellzugriffs-Behälter verwandeln.
   const isStorageContainer = !!item?.istBehaelter && item.containerArt === 'storage';
 
-  const commit = () => {
-    if (!name.trim()) return;
+  const entwurf = (): Partial<Item> => {
     const ausr = mode === 'ausruestung';
     const waffe = mode === 'waffe';
     const patch: Partial<Item> = {
@@ -821,8 +831,19 @@ export function AddItemDialog({
       patch.munitionSchaden = munitionSchaden;
       patch.munitionProbenBonus = munitionProbenBonus;
     }
-    if (item) onSave?.(patchAbgleichen(anfang.current ?? item, patch, item));
-    else onAdd?.(patch);
+    return patch;
+  };
+  // What „Speichern" stores. The other footer actions take it along, so nothing
+  // typed is lost when one of them closes the dialog.
+  const aenderungen = (it: Item): Partial<Item> => {
+    const patch = entwurf();
+    if (!patch.name) delete patch.name; // emptied: „Speichern" refuses that, the others keep the old name
+    return patchAbgleichen(anfang.current ?? it, patch, it);
+  };
+  const commit = () => {
+    if (!name.trim()) return;
+    if (item) onSave?.(aenderungen(item));
+    else onAdd?.(entwurf());
     close();
   };
 
@@ -832,6 +853,7 @@ export function AddItemDialog({
       onClose={close}
       title={item ? 'Gegenstand bearbeiten' : 'Gegenstand anlegen'}
       wide
+      geaendert={geaendert}
       footer={
         <>
           {item && (onDuplicate || onDelete || onUseLadung || (onMove && moveTargets && moveTargets.length > 0)) && (
@@ -858,7 +880,7 @@ export function AddItemDialog({
                     onClick={() => {
                       const target = moveTargets.find((t) => t.key === moveTargetKey);
                       if (!target) return;
-                      onMove(target);
+                      onMove(target, aenderungen(item));
                       close();
                     }}
                   >
@@ -866,13 +888,13 @@ export function AddItemDialog({
                   </button>
                 </>
               )}
-              {onUseLadung && item.ladungMax > 0 && item.ladungAktuell > 0 && (
+              {onUseLadung && ladungMax > 0 && ladungAktuell > 0 && (
                 <button
                   type="button"
                   className="small"
-                  title={`Verbraucht ${item.ladungPortion} Ladung(en). Bei mehreren Exemplaren (Anzahl > 1) wird eines mit dem verminderten Stand abgespalten, der Rest des Stapels bleibt unangetastet.`}
+                  title={`Verbraucht ${ladungPortion} Ladung(en). Bei mehreren Exemplaren (Anzahl > 1) wird eines mit dem verminderten Stand abgespalten, der Rest des Stapels bleibt unangetastet.`}
                   onClick={() => {
-                    onUseLadung();
+                    onUseLadung(aenderungen(item));
                     close();
                   }}
                 >
@@ -885,7 +907,7 @@ export function AddItemDialog({
                   className="small"
                   title="Duplizieren — legt eine exakte Kopie daneben an"
                   onClick={() => {
-                    onDuplicate();
+                    onDuplicate(aenderungen(item));
                     close();
                   }}
                 >
@@ -919,9 +941,22 @@ export function AddItemDialog({
                   ← Zurück
                 </button>
               )}
-              <button type="button" className="primary" disabled={step === 'grunddaten' && !name.trim()} onClick={advance}>
-                {stepIdx < steps.length - 1 ? 'Weiter →' : 'Gegenstand anlegen'}
-              </button>
+              {stepIdx < steps.length - 1 && (
+                <button
+                  type="button"
+                  className={name.trim() ? 'small' : 'primary'}
+                  disabled={step === 'grunddaten' && !name.trim()}
+                  onClick={advance}
+                >
+                  Weiter →
+                </button>
+              )}
+              {/* A name is all an item needs: the remaining steps are optional. */}
+              {name.trim() && (
+                <button type="button" className="primary" onClick={commit}>
+                  Gegenstand anlegen
+                </button>
+              )}
             </>
           )}
         </>
@@ -1199,12 +1234,13 @@ export function AddContainerDialog({
   // Beim Öffnen aus dem aktiven Raum-Filter seeden — dasselbe Muster wie
   // AddItemDialogs Seed-Effekt (siehe dort), nur ohne `item`-Zweig, da dieser
   // Dialog reine Anlage bleibt.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     setHaus(initialHaus ?? '');
     setRaum(initialRaum ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialHaus, initialRaum]);
+  const geaendert = useGeaendert(open, [name, haus, raum, gewicht, kapazitaet, kapazitaetArt, gewichtsreduktion, notiz], [initialHaus, initialRaum]);
 
   const reset = () => {
     setName('');
@@ -1251,6 +1287,7 @@ export function AddContainerDialog({
       open={open}
       onClose={close}
       title="Behälter anlegen"
+      geaendert={geaendert}
       footer={
         <>
           <button type="button" className="small" onClick={close}>
@@ -1262,48 +1299,51 @@ export function AddContainerDialog({
         </>
       }
     >
-      <label className="dlg-field">
-        Name
-        <input
-          value={name}
-          autoFocus
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && commit()}
-        />
-      </label>
-
-      {houses && <HausRaumFelder houses={houses} roomsByHaus={roomsByHaus} haus={haus} raum={raum} onChange={(h, r) => (setHaus(h), setRaum(r))} />}
-
-      <div className="dlg-row2">
+      {/* Also outside the sheet's edit mode, like AddItemDialog. */}
+      <AlwaysEditable>
         <label className="dlg-field">
-          Eigengewicht (kg)
-          <NumInput value={gewicht} min={0} onChange={setGewicht} />
+          Name
+          <input
+            value={name}
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && commit()}
+          />
         </label>
+
+        {houses && <HausRaumFelder houses={houses} roomsByHaus={roomsByHaus} haus={haus} raum={raum} onChange={(h, r) => (setHaus(h), setRaum(r))} />}
+
+        <div className="dlg-row2">
+          <label className="dlg-field">
+            Eigengewicht (kg)
+            <NumInput value={gewicht} min={0} onChange={setGewicht} />
+          </label>
+          <label className="dlg-field">
+            Kapazität
+            <NumInput value={kapazitaet} min={0} onChange={setKapazitaet} />
+          </label>
+        </div>
+
         <label className="dlg-field">
-          Kapazität
-          <NumInput value={kapazitaet} min={0} onChange={setKapazitaet} />
+          Einheit
+          <select value={kapazitaetArt} onChange={(e) => setKapazitaetArt(e.target.value as KapazitaetArt)}>
+            <option value="gewicht">kg</option>
+            <option value="stueck">Stück</option>
+          </select>
         </label>
-      </div>
 
-      <label className="dlg-field">
-        Einheit
-        <select value={kapazitaetArt} onChange={(e) => setKapazitaetArt(e.target.value as KapazitaetArt)}>
-          <option value="gewicht">kg</option>
-          <option value="stueck">Stück</option>
-        </select>
-      </label>
+        {kapazitaetArt !== 'stueck' && (
+          <label className="dlg-field">
+            Gewichtsreduktion (%)
+            <NumInput value={gewichtsreduktion} min={0} max={100} onChange={setGewichtsreduktion} />
+          </label>
+        )}
 
-      {kapazitaetArt !== 'stueck' && (
         <label className="dlg-field">
-          Gewichtsreduktion (%)
-          <NumInput value={gewichtsreduktion} min={0} max={100} onChange={setGewichtsreduktion} />
+          Notiz
+          <TextInput value={notiz} onChange={setNotiz} />
         </label>
-      )}
-
-      <label className="dlg-field">
-        Notiz
-        <TextInput value={notiz} onChange={setNotiz} />
-      </label>
+      </AlwaysEditable>
     </Dialog>
   );
 }

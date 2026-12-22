@@ -196,6 +196,17 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         ],
       },
       {
+        title: 'Eingaben in Dialogen',
+        changed: [
+          'Ein Klick neben einen Dialog, die Escape-Taste oder das ✕ verwirft Eingaben nicht mehr ohne Rückfrage. Ohne Änderungen schließt der Dialog wie bisher sofort.',
+          'Beim Anlegen eines Gegenstands steht „Gegenstand anlegen“ bereit, sobald ein Name eingetragen ist. Die übrigen Schritte sind freiwillig.',
+          '„+ Gegenstand“, „+ Behälter“ und „Kategorien verwalten“ stehen auf dem Charakterbogen auch ohne eingeschalteten Bearbeiten-Modus bereit.',
+        ],
+        fixed: [
+          '„Duplizieren“, „Verschieben“ und „Ladung verwenden“ im Gegenstands-Dialog übernehmen jetzt vorher eingetippte Änderungen. Bisher gingen sie dabei verloren.',
+        ],
+      },
+      {
         title: 'Zauber und Fähigkeiten',
         changed: [
           'Zauber und Fähigkeiten werden jetzt direkt in den Reitern „Zauber“ und „Fähigkeiten“ angelegt und bearbeitet: „+ Zauber“ bzw. „+ Fähigkeit“ öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten (beides auch ohne eingeschalteten Bearbeiten-Modus, wie bei Gegenständen). Über den Griff ⠿ lässt sich im Bearbeiten-Modus die Reihenfolge ändern. Die eigene Seite „Zauber & Fähigkeiten verwalten“ entfällt.',

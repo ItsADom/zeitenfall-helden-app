@@ -1,11 +1,12 @@
 // Which groups a layer concerns (GM). Two ways in: under the lens one click
 // per layer in the sidebar (WeitereEbenen brings a layer back), and in the
 // layer's edit mode a dialog for all groups at once.
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { ebeneGilt, sichtbareFormenFuer } from 'shared';
 import type { EbenenGeltung, KartenEbene } from 'shared';
 import type { KartenGruppe } from './api';
 import { Dialog } from '../components/Dialog';
+import { useGeaendert } from '../components/useGeaendert';
 import { BestaetigenDialog } from './Dialoge';
 
 /** "3 Gebiete und 1 Linie": what the group would see at once; null = nothing. */
@@ -96,7 +97,7 @@ export function GeltungDialog({
   const [kuenftige, setKuenftige] = useState(true);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!offen || !gilt) return;
     setAn(new Set(gruppen.filter((g) => ebeneGilt(gilt, g.id)).map((g) => g.id)));
     setKuenftige(gilt.alle);
@@ -104,6 +105,7 @@ export function GeltungDialog({
     // Only opening resets: a live reload must not undo ticks being made.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offen]);
+  const geaendert = useGeaendert(offen, [[...an].sort((a, b) => a - b), kuenftige]);
   if (!gilt) return null;
   const speichern = async () => {
     setLaeuft(true);
@@ -119,6 +121,7 @@ export function GeltungDialog({
   return (
     <Dialog
       open={offen}
+      geaendert={geaendert}
       onClose={onAbbrechen}
       title={`„${ebene.name}“ gilt für`}
       footer={

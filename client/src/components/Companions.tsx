@@ -4,6 +4,7 @@ import { COMPANION_TEMPLATES, MAX_COMPANIONS } from '@shared/companions';
 import type { CompanionOf, CompanionRollsBy, CompanionSummary } from '@shared/companions';
 import { apiDelete, apiGet, apiPost, apiPut } from '../api';
 import { Dialog } from './Dialog';
+import { useGeaendert } from './useGeaendert';
 
 // Companions (Begleiter), docs/concepts/companions.md: the owner's list in the
 // sheet sidebar, the „+ Begleiter" dialog, and the owner line on a companion's
@@ -50,6 +51,8 @@ function CreateCompanionDialog({ open, ownerId, onClose }: { open: boolean; owne
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const geaendert = useGeaendert(open, [name, template]);
+
   const close = () => {
     setName('');
     setTemplate(COMPANION_TEMPLATES[0].key);
@@ -77,6 +80,7 @@ function CreateCompanionDialog({ open, ownerId, onClose }: { open: boolean; owne
       open={open}
       onClose={close}
       title="Begleiter anlegen"
+      geaendert={geaendert}
       footer={
         <>
           <button className="small" onClick={close}>

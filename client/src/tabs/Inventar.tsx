@@ -1,10 +1,10 @@
 import { Fragment, useState } from 'react';
 import type { Item, ItemLocation, KapazitaetArt } from '@shared/items';
-import { containerFuellungAnzeige, duplicateItem, itemGewicht, itemNotizGesamt, itemsInContainer, lastInfo, makeItem, reorderItems, verwendeLadung } from '@shared/items';
+import { containerFuellungAnzeige, dupliziereIn, itemGewicht, itemNotizGesamt, itemsInContainer, lastInfo, makeItem, mitPatch, reorderItems, verwendeLadung } from '@shared/items';
 import { useAuth } from '../App';
 import { CategoryManagerDialog } from '../components/CategoryManagerDialog';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
-import { AlwaysEditable, useReadOnly } from '../components/displayMode';
+import { AlwaysEditable, useDialogeOffen, useReadOnly } from '../components/displayMode';
 import { AddContainerDialog, AddItemDialog, useMoveTargets } from '../components/itemDialogs';
 import type { MoveTarget } from '../components/itemDialogs';
 import { Field, NumInput } from '../components/inputs';
@@ -54,6 +54,7 @@ export default function InventarTab() {
   const { data, update, moveItem, reload, charId, groupId, catalogs, stats } = useChar();
   const { user } = useAuth();
   const ro = useReadOnly();
+  const kannAnlegen = useDialogeOffen();
   const items = data.items;
   const byUid = new Map(items.map((it) => [it.uid, it]));
   const [over, setOver] = useState<string | null>(null);
@@ -79,14 +80,13 @@ export default function InventarTab() {
   const moveTargets = useMoveTargets(groupId, { type: 'character', id: charId });
 
   const setItems = (next: Item[]) => update('items', next);
-  const patchItem = (uid: string, patch: Partial<Item>) => setItems(items.map((it) => (it.uid === uid ? { ...it, ...patch } : it)));
-  // Direkt neben dem Original einfügen, nicht ans Ende — sonst muss man die
-  // Kopie erst suchen gehen.
-  const duplicateItemAt = (uid: string) =>
-    setItems(items.flatMap((it) => (it.uid === uid ? [it, duplicateItem(it)] : [it])));
+  const patchItem = (uid: string, patch: Partial<Item>) => setItems(mitPatch(items, uid, patch));
+  // The dialog's actions come with its unsaved changes; both go into ONE new
+  // list, a second setItems from the same `items` would not see the first.
+  const duplicateItemAt = (uid: string, patch: Partial<Item>) => setItems(dupliziereIn(mitPatch(items, uid, patch), uid));
   // Ladung (TODO.md "Potion charges"): reine Array-Funktion, spaltet bei
   // anzahl > 1 selbst ein Exemplar ab (siehe verwendeLadung in shared/src/items.ts).
-  const useLadungAt = (uid: string) => setItems(verwendeLadung(items, uid));
+  const useLadungAt = (uid: string, patch: Partial<Item>) => setItems(verwendeLadung(mitPatch(items, uid, patch), uid));
 
   const removeItem = (uid: string) =>
     setItems(
@@ -307,7 +307,7 @@ export default function InventarTab() {
         </div>
       </div>
 
-      {!ro && (
+      {kannAnlegen && (
         <div className="panel inv-toolbar">
           <button className="small" onClick={() => setAddContainerOpen(true)}>
             + Behälter
@@ -326,7 +326,7 @@ export default function InventarTab() {
 
       {q === '' && storageConts.length === 0 && loose.length === 0 && (
         <p className="muted">
-          Noch nichts verstaut.{!ro && ' Lege oben einen Behälter an und füge unten Gegenstände hinzu.'}
+          Noch nichts verstaut.{kannAnlegen && ' Über „+ Behälter“ lässt sich ein Behälter für Gegenstände anlegen.'}
         </p>
       )}
       {nothingFound && <p className="muted">Kein Gegenstand gefunden.</p>}
@@ -414,7 +414,7 @@ export default function InventarTab() {
                       {insideFiltered.length === 0 && (
                         <tr>
                           <td colSpan={cols} className="muted">
-                            {q !== '' ? 'Kein Treffer in diesem Behälter' : `Leer — Gegenstände hierher ziehen${!ro ? ' oder unten hinzufügen' : ''}`}
+                            {q !== '' ? 'Kein Treffer in diesem Behälter' : `Leer — Gegenstände hierher ziehen${kannAnlegen ? ' oder unten hinzufügen' : ''}`}
                           </td>
                         </tr>
                       )}
@@ -422,7 +422,7 @@ export default function InventarTab() {
                     </tbody>
                   </table>
                 </div>
-                {!ro && (
+                {kannAnlegen && (
                   <div className="inv-add-trigger">
                     <button className="small" onClick={() => setAddItemFor(c.uid)}>
                       + Gegenstand
@@ -493,11 +493,15 @@ export default function InventarTab() {
         elements={data.abilityLists.element}
         isGm={user.isGm}
         onSave={(patch) => editUid && patchItem(editUid, patch)}
-        onDuplicate={() => editUid && duplicateItemAt(editUid)}
+        onDuplicate={(patch) => editUid && duplicateItemAt(editUid, patch)}
         onDelete={() => editUid && removeItem(editUid)}
-        onUseLadung={() => editUid && useLadungAt(editUid)}
+        onUseLadung={(patch) => editUid && useLadungAt(editUid, patch)}
         moveTargets={moveTargets}
-        onMove={(target) => editUid && moveItemToOwner(editUid, target)}
+        onMove={(target, patch) => {
+          if (!editUid) return;
+          patchItem(editUid, patch); // moveItem saves it before moving
+          moveItemToOwner(editUid, target);
+        }}
       />
     </>
   );

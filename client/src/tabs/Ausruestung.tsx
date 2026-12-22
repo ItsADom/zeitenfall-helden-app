@@ -3,12 +3,13 @@ import type { Item, ItemBonus, ItemLocation } from '@shared/items';
 import {
   BODY_ZONES,
   containerFuellungAnzeige,
-  duplicateItem,
+  dupliziereIn,
   haltbarkeitPct,
   isPairedZone,
   itemsInContainer,
   lastInfo,
   makeItem,
+  mitPatch,
   reorderItems,
   TRAGLAST_BONUS_KEY,
   verwendeLadung,
@@ -26,7 +27,7 @@ import { useAuth } from '../App';
 import { BonusWert } from '../components/BonusWert';
 import { bonusLabel } from '../components/bonusLabel';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
-import { useReadOnly } from '../components/displayMode';
+import { useDialogeOffen, useReadOnly } from '../components/displayMode';
 import { AddItemDialog, useMoveTargets } from '../components/itemDialogs';
 import type { MoveTarget } from '../components/itemDialogs';
 import { NumInput, TextInput } from '../components/inputs';
@@ -57,6 +58,7 @@ export default function AusruestungTab() {
   const { charId, groupId, data, update, moveItem, catalogs, stats } = useChar();
   const { user } = useAuth();
   const ro = useReadOnly();
+  const kannAnlegen = useDialogeOffen();
   const items = data.items;
   const byUid = new Map(items.map((it) => [it.uid, it]));
   const [over, setOver] = useState<string | null>(null);
@@ -68,7 +70,7 @@ export default function AusruestungTab() {
   const moveTargets = useMoveTargets(groupId, { type: 'character', id: charId });
 
   const setItems = (next: Item[]) => update('items', next);
-  const patchItem = (uid: string, patch: Partial<Item>) => setItems(items.map((it) => (it.uid === uid ? { ...it, ...patch } : it)));
+  const patchItem = (uid: string, patch: Partial<Item>) => setItems(mitPatch(items, uid, patch));
   // Verschieben ist ein eigener Endpunkt, kein Op (siehe moveItem in
   // server/src/characterData.ts / ItemOwnerType in shared/src/items.ts) — die
   // Antwort trägt den vollen verbleibenden Bestand, den Rest übernimmt der
@@ -108,13 +110,12 @@ export default function AusruestungTab() {
     else doApplyPreset(preset);
   };
 
-  // Direkt neben dem Original einfügen, nicht ans Ende — sonst muss man die
-  // Kopie erst suchen gehen.
-  const duplicateItemAt = (uid: string) =>
-    setItems(items.flatMap((it) => (it.uid === uid ? [it, duplicateItem(it)] : [it])));
+  // The dialog's actions come with its unsaved changes; both go into ONE new
+  // list, a second setItems from the same `items` would not see the first.
+  const duplicateItemAt = (uid: string, patch: Partial<Item>) => setItems(dupliziereIn(mitPatch(items, uid, patch), uid));
   // Ladung (TODO.md "Potion charges"): reine Array-Funktion, spaltet bei
   // anzahl > 1 selbst ein Exemplar ab (siehe verwendeLadung in shared/src/items.ts).
-  const useLadungAt = (uid: string) => setItems(verwendeLadung(items, uid));
+  const useLadungAt = (uid: string, patch: Partial<Item>) => setItems(verwendeLadung(mitPatch(items, uid, patch), uid));
 
   const removeItem = (uid: string) =>
     setItems(
@@ -419,7 +420,7 @@ export default function AusruestungTab() {
           {bench.map((it) => chip(it, { location: 'bench' }))}
           {bench.length === 0 && <span className="zone-empty">—</span>}
         </div>
-        {!ro && (
+        {kannAnlegen && (
           <div className="inv-add-trigger">
             <button className="small" onClick={() => setAddItemOpen(true)}>
               + Gegenstand
@@ -483,11 +484,15 @@ export default function AusruestungTab() {
         elements={data.abilityLists.element}
         isGm={user.isGm}
         onSave={(patch) => editUid && patchItem(editUid, patch)}
-        onDuplicate={() => editUid && duplicateItemAt(editUid)}
+        onDuplicate={(patch) => editUid && duplicateItemAt(editUid, patch)}
         onDelete={() => editUid && removeItem(editUid)}
-        onUseLadung={() => editUid && useLadungAt(editUid)}
+        onUseLadung={(patch) => editUid && useLadungAt(editUid, patch)}
         moveTargets={moveTargets}
-        onMove={(target) => editUid && moveItemTo(editUid, target)}
+        onMove={(target, patch) => {
+          if (!editUid) return;
+          patchItem(editUid, patch); // moveItem saves it before moving
+          moveItemTo(editUid, target);
+        }}
       />
     </>
   );

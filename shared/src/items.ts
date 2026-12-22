@@ -458,6 +458,16 @@ export function groupWeaponItems(items: readonly Item[]): Item[][] {
   return order.map((key) => byKey.get(key)!);
 }
 
+/** The list with one item changed. */
+export function mitPatch(items: readonly Item[], uid: string, patch: Partial<Item>): Item[] {
+  return items.map((it) => (it.uid === uid ? { ...it, ...patch } : it));
+}
+
+/** The list with a copy of one item right next to it, so nobody has to look for it. */
+export function dupliziereIn(items: readonly Item[], uid: string): Item[] {
+  return items.flatMap((it) => (it.uid === uid ? [it, duplicateItem(it)] : [it]));
+}
+
 // Eine Portion Ladung verbrauchen (TODO.md "Potion charges"). Bei anzahl > 1
 // kann EIN current/max-Paar nicht "3 Tränke, unterschiedlich weit geleert"
 // abbilden — genau das Problem, das duplicateItem für Haltbarkeit schon löst.

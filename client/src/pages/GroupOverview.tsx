@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { Ability } from '@shared/abilities';
 import type { Item } from '@shared/items';
-import { duplicateItem, makeItem, verwendeLadung } from '@shared/items';
+import { makeItem } from '@shared/items';
 import type { AttrRowCode } from '@shared/types';
 import { ATTR_LABELS } from '@shared/types';
 import { apiDelete, apiGet, apiPost } from '../api';
@@ -457,10 +457,7 @@ export default function GroupOverviewPage() {
           moveTargets={gmPoolMoveTargets}
           onAdd={(fields) => setGmPool([...gmPool, makeItem(fields)])}
           onSave={(uid, patch) => vorrat.patch(uid, patch)}
-          onDuplicate={(uid) => {
-            const it = gmPool.find((x) => x.uid === uid);
-            if (it) setGmPool([...gmPool, duplicateItem(it)]);
-          }}
+          onDuplicate={vorrat.duplicate}
           onDelete={(uid) =>
             setGmPool(
               gmPool
@@ -468,9 +465,9 @@ export default function GroupOverviewPage() {
                 .map((it) => (it.containerUid === uid ? { ...it, location: 'inventar', containerUid: '' } : it)),
             )
           }
-          onUseLadung={(uid) => setGmPool(verwendeLadung(gmPool, uid))}
+          onUseLadung={vorrat.useLadung}
           onPatchAnzahl={(uid, anzahl) => vorrat.patch(uid, { anzahl })}
-          onMove={(uid, target) => void vorrat.move(uid, target)}
+          onMove={(uid, target, patch) => void vorrat.move(uid, target, patch)}
           onMoveWithin={vorrat.moveWithin}
         />
       ) : (

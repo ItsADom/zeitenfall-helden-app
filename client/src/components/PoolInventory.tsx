@@ -99,14 +99,15 @@ export default function PoolInventory({
   moveTargets: MoveTarget[];
   onAdd: (fields: Partial<Item>) => void;
   onSave: (uid: string, patch: Partial<Item>) => void;
-  onDuplicate: (uid: string) => void;
+  /** The dialog's actions come with its unsaved changes (`patch`). */
+  onDuplicate: (uid: string, patch: Partial<Item>) => void;
   onDelete: (uid: string) => void;
   /** Ladung (TODO.md "Potion charges") — reine Array-Funktion beim Aufrufer
    * (siehe verwendeLadung, shared/src/items.ts), hier nur durchgereicht wie
    * onDuplicate/onDelete. */
-  onUseLadung: (uid: string) => void;
+  onUseLadung: (uid: string, patch: Partial<Item>) => void;
   onPatchAnzahl: (uid: string, anzahl: number) => void;
-  onMove: (uid: string, target: MoveTarget) => void;
+  onMove: (uid: string, target: MoveTarget, patch: Partial<Item>) => void;
   /** Ziehen INNERHALB des Pools (Kategorie/Behälter/Reihenfolge) — eigener Weg
    * neben onSave, weil eine Umsortierung (beforeUid) das ganze Array betrifft,
    * nicht nur ein Item; siehe reorderItems/dropHandlers unten. */
@@ -576,11 +577,11 @@ export default function PoolInventory({
         elements={[]}
         isGm={isGm}
         onSave={(patch) => editUid && onSave(editUid, patch)}
-        onDuplicate={() => editUid && onDuplicate(editUid)}
+        onDuplicate={(patch) => editUid && onDuplicate(editUid, patch)}
         onDelete={() => editUid && onDelete(editUid)}
-        onUseLadung={() => editUid && onUseLadung(editUid)}
+        onUseLadung={(patch) => editUid && onUseLadung(editUid, patch)}
         moveTargets={moveTargets}
-        onMove={(target) => editUid && onMove(editUid, target)}
+        onMove={(target, patch) => editUid && onMove(editUid, target, patch)}
       />
     </>
   );

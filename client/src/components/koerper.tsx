@@ -15,6 +15,7 @@ import { aufBild, koerperBild, vonBild } from '@shared/koerperGeometrie';
 import { useChar } from './charSheet';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
+import { useGeaendert } from './useGeaendert';
 
 // Building blocks of the Körper tab (tabs/Koerper.tsx) and of the sidebar's
 // wound counters: the body figure with its marks, the entry dialog and the
@@ -421,6 +422,7 @@ export function KoerperEintragDialog({
     setHeilFrage(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, eintrag?.uid]);
+  const geaendert = useGeaendert(open, d, [eintrag?.uid]);
   if (!eintrag) return null;
 
   const set = (p: Partial<KoerperEintrag>) => setD((x) => ({ ...x, ...p }));
@@ -437,6 +439,7 @@ export function KoerperEintragDialog({
       open={open}
       onClose={onClose}
       title={titel}
+      geaendert={geaendert}
       footer={
         readOnly ? (
           <button type="button" className="small" onClick={onClose}>

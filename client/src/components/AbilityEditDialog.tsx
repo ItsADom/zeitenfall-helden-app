@@ -4,6 +4,7 @@ import type { Ability } from '@shared/abilities';
 import { ABILITY_GRADE_MAX, ABILITY_STUFE_MAX, abilityGrade, abilityGradeLabel, makeAbilityUid } from '@shared/abilities';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
+import { useGeaendert } from './useGeaendert';
 import { FavPin } from './FavPin';
 
 const num = (v: string): number => {
@@ -102,6 +103,11 @@ export function AbilityEditDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, ability?.uid, magisch]);
+  const geaendert = useGeaendert(
+    open,
+    [name, element, kategorienText, stufe, komplexitaet, kosten, probe, effekt, notiz, passiv, signatur, favorit, derivedFrom],
+    [ability?.uid, magisch],
+  );
 
   const byUid = new Map(abilities.map((a) => [a.uid, a]));
 
@@ -164,6 +170,7 @@ export function AbilityEditDialog({
     <Dialog
       open={open}
       onClose={close}
+      geaendert={geaendert}
       title={ability ? `${isMagisch ? 'Zauber' : 'Fähigkeit'} bearbeiten` : `${isMagisch ? 'Zauber' : 'Fähigkeit'} anlegen`}
       footer={
         <>

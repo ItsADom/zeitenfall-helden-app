@@ -30,6 +30,7 @@ export function CategoryManagerDialog({
     <Dialog
       open={open}
       onClose={onClose}
+      geaendert={changed}
       title="Kategorien verwalten"
       footer={
         <>

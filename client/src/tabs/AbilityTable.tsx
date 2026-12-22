@@ -8,7 +8,7 @@ import { RESOURCE_KEYS } from '@shared/types';
 import type { ResourceKey } from '@shared/types';
 import { AbilityEditDialog } from '../components/AbilityEditDialog';
 import { BonusWert } from '../components/BonusWert';
-import { AlwaysEditable, useDisplayMode } from '../components/displayMode';
+import { AlwaysEditable, useDialogeOffen, useDisplayMode } from '../components/displayMode';
 import AbilityWeaponRollButton from '../components/dice/AbilityWeaponRollButton';
 import ProbeRollButton from '../components/dice/ProbeRollButton';
 import { FavPin } from '../components/FavPin';
@@ -72,7 +72,7 @@ export function AbilityTable({
   // Umsortieren (Griff) nur im Bearbeiten-Modus; Dialog und „+" auch im
   // Nur-Lesen-Modus, aber nie in der Verwaltung (inspect) oder im Druck.
   const canEdit = mode === 'edit';
-  const canOpen = mode === 'edit' || mode === 'readonly';
+  const canOpen = useDialogeOffen();
   // Dialog: uid gesetzt = diesen Eintrag bearbeiten, null = neu anlegen.
   const [dlg, setDlg] = useState<{ uid: string | null } | null>(null);
   const [dragUid, setDragUid] = useState<string | null>(null);

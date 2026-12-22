@@ -35,6 +35,7 @@ export function HouseManagerDialog({
     <Dialog
       open={open}
       onClose={onClose}
+      geaendert={changed}
       title="Häuser & Räume verwalten"
       wide
       footer={

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import type { Attributes } from '@shared/types';
 import type { DynTab } from '@shared/dynamicSections';
 import type { Item } from '@shared/items';
-import { duplicateItem, makeItem, verwendeLadung } from '@shared/items';
+import { makeItem } from '@shared/items';
 import type { CoinPouch } from '@shared/currency';
 import type { MoveTarget } from '../components/itemDialogs';
 import { apiDelete, apiGet, apiPost, apiPut } from '../api';
@@ -329,10 +329,7 @@ export default function GroupPage() {
                   moveTargets={poolMoveTargets}
                   onAdd={(fields) => setItemPool([...itemPool, makeItem(fields)])}
                   onSave={(uid, patch) => patchPoolItem(uid, patch)}
-                  onDuplicate={(uid) => {
-                    const it = itemPool.find((x) => x.uid === uid);
-                    if (it) setItemPool([...itemPool, duplicateItem(it)]);
-                  }}
+                  onDuplicate={vorrat.duplicate}
                   onDelete={(uid) =>
                     setItemPool(
                       itemPool
@@ -340,9 +337,9 @@ export default function GroupPage() {
                         .map((it) => (it.containerUid === uid ? { ...it, location: 'inventar', containerUid: '' } : it)),
                     )
                   }
-                  onUseLadung={(uid) => setItemPool(verwendeLadung(itemPool, uid))}
+                  onUseLadung={vorrat.useLadung}
                   onPatchAnzahl={(uid, anzahl) => patchPoolItem(uid, { anzahl })}
-                  onMove={(uid, target) => void vorrat.move(uid, target)}
+                  onMove={(uid, target, patch) => void vorrat.move(uid, target, patch)}
                   onMoveWithin={vorrat.moveWithin}
                 />
               ) : (

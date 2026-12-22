@@ -348,6 +348,14 @@ and a table basis that all assumed one width), so:
   - A dialog with its own draft remembers the entry as it was when opened and
     saves `patchAbgleichen(beimOeffnen, patch, jetzt)`: only what the dialog
     changed. Seed the draft on opening, not on every data change.
+- **A dialog with fields passes `geaendert` to `<Dialog>`** (`useGeaendert`, or
+  its own dirty flag), so Escape, a click beside it and ✕ ask before throwing
+  input away. Seed the fields in a `useLayoutEffect` and hand the hook the same
+  dependencies. „Abbrechen" closes directly. Any other footer action that closes
+  the dialog takes the unsaved changes along (`aenderungen` in `AddItemDialog`),
+  applied together with the action in one new list. „+ …" buttons that open a
+  dialog are gated by `useDialogeOffen()`, not by edit mode, and the dialog's
+  `NumInput`/`TextInput` fields then need `<AlwaysEditable>`.
 - **Items save incrementally, not as a whole-list replace — don't regress this.**
   `char_items`/`char_item_bonuses` used to be a full delete+reinsert per save
   (`saveItems`); that's gone. `PUT .../items` is replaced by `POST

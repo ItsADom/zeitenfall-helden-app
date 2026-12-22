@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Dialog } from '../components/Dialog';
+import { useGeaendert } from '../components/useGeaendert';
 import { legeSeiteAn } from './api';
 
 // Creating a page. Same shape as the inventory's fill-first dialogs: local
@@ -28,13 +29,14 @@ export default function NeueSeiteDialog({
   const [fehler, setFehler] = useState('');
   const [laeuft, setLaeuft] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) {
       setTitel(titelVorgabe);
       setFehler('');
       setLaeuft(false);
     }
   }, [open, titelVorgabe]);
+  const geaendert = useGeaendert(open, titel, [titelVorgabe]);
 
   const anlegen = async () => {
     const name = titel.trim();
@@ -56,6 +58,7 @@ export default function NeueSeiteDialog({
       open={open}
       onClose={onClose}
       title="Neue Seite"
+      geaendert={geaendert}
       footer={
         <>
           <button className="small" onClick={onClose}>

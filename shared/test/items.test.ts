@@ -9,6 +9,7 @@ import {
   containers,
   diffItems,
   duplicateItem,
+  dupliziereIn,
   cleanNaturalArmor,
   effektiverRs,
   handRs,
@@ -23,6 +24,7 @@ import {
   itemsInZone,
   lastInfo,
   makeItem,
+  mitPatch,
   makeUid,
   ohneVerborgeneItems,
   reorderItems,
@@ -287,6 +289,14 @@ describe('makeUid', () => {
 describe('bonusse (Item-Boni-Datenmodell)', () => {
   it('makeItem startet mit einer leeren Bonusliste', () => {
     expect(makeItem({ name: 'Ring' }).bonusse).toEqual([]);
+  });
+
+  it('an action in the item dialog takes its unsaved changes along', () => {
+    const a = item({ name: 'Trank', anzahl: 1, ladungMax: 3, ladungAktuell: 3, ladungPortion: 1 });
+    const b = item({ name: 'Seil' });
+    const geaendert = mitPatch([a, b], a.uid, { name: 'Heiltrank', ladungAktuell: 2 });
+    expect(dupliziereIn(geaendert, a.uid).map((i) => i.name)).toEqual(['Heiltrank', 'Heiltrank', 'Seil']);
+    expect(verwendeLadung(geaendert, a.uid)[0]).toMatchObject({ uid: a.uid, name: 'Heiltrank', ladungAktuell: 1 });
   });
 
   it('duplicateItem kopiert die Bonusliste mit, statt sie zu leeren — mit frischen Bonus-uids', () => {

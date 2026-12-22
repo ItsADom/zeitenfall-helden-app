@@ -48,6 +48,16 @@ export const useDisplayMode = (): DisplayMode => useContext(DisplayModeCtx);
 export const useReadOnly = (): boolean => useContext(DisplayModeCtx) !== 'edit';
 
 /**
+ * May entry dialogs and their „+ …" buttons be used here? Also outside edit
+ * mode: a dialog with „Speichern" changes nothing in passing. Never in print or
+ * the Verwaltung's view.
+ */
+export const useDialogeOffen = (): boolean => {
+  const mode = useContext(DisplayModeCtx);
+  return mode === 'edit' || mode === 'readonly';
+};
+
+/**
  * Ausnahme-Insel: bleibt bearbeitbar, auch wenn das Blatt auf Nur-Lesen steht.
  * Für das Seitenpanel (CharacterSidebar) — dort stehen die Werte, die sich im
  * Spiel ständig bewegen (Energien, Psyche, Geld), und die will man im Zweifel

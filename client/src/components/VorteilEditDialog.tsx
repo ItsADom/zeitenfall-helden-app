@@ -6,6 +6,7 @@ import { makeVorteil, VORTEIL_ART_EINZELN, VORTEIL_ARTEN } from '@shared/vorteil
 import type { SpecialEnergyCatalogRow, TalentCatalogRow } from './charSheet';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
+import { useGeaendert } from './useGeaendert';
 import { AlwaysEditable } from './displayMode';
 import { BonusRowsEditor } from './itemDialogs';
 
@@ -60,6 +61,7 @@ export function VorteilEditDialog({
     setBoni(vorteil?.boni ?? []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, vorteil?.uid, art]);
+  const geaendert = useGeaendert(open, [artVal, name, wert, beschreibung, notiz, boni], [vorteil?.uid, art]);
 
   const close = () => onClose();
   const einzeln = VORTEIL_ART_EINZELN[artVal];
@@ -76,6 +78,7 @@ export function VorteilEditDialog({
     <Dialog
       open={open}
       onClose={close}
+      geaendert={geaendert}
       title={vorteil ? `${einzeln} bearbeiten` : `${einzeln} anlegen`}
       footer={
         <>

@@ -690,7 +690,7 @@ export default function Weltkarte() {
         return;
       }
       if (werkzeug !== 'zeichnen') {
-        if (e.key === 'Escape') setWerkzeug(null);
+        if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) setWerkzeug(null);
         return;
       }
       // Any open dialog keeps its keys (Esc closes it, not the drawing).

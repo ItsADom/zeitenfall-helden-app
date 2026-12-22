@@ -1,8 +1,9 @@
 // The map's small dialogs, all on the app's shared <Dialog> (no prompt()).
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { EINTRAG_KATEGORIEN, KARTENBILD_MAX_MB, ORT_TYPEN } from 'shared';
 import type { EintragKategorie, OrtTyp } from 'shared';
 import { Dialog } from '../components/Dialog';
+import { useGeaendert } from '../components/useGeaendert';
 import type { EintragDaten } from './api';
 
 const GRENZEN = { name: 120, titel: 200, text: 20000 };
@@ -27,13 +28,14 @@ export function OrtDialog({
   const [typ, setTyp] = useState<OrtTyp>(start.typ);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (offen) {
       setName(start.name);
       setTyp(start.typ);
       setFehler('');
     }
   }, [offen, start.name, start.typ]);
+  const geaendert = useGeaendert(offen, [name, typ], [start.name, start.typ]);
 
   const speichern = async () => {
     if (!name.trim()) return;
@@ -50,6 +52,7 @@ export function OrtDialog({
     <Dialog
       open={offen}
       onClose={onAbbrechen}
+      geaendert={geaendert}
       title={titel}
       footer={
         <>
@@ -104,12 +107,13 @@ export function AufdeckenDialog({
 }) {
   const [label, setLabel] = useState('');
   const [fehler, setFehler] = useState('');
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (offen) {
       setLabel('');
       setFehler('');
     }
   }, [offen]);
+  const geaendert = useGeaendert(offen, label);
   const speichern = async () => {
     try {
       await onSpeichern(label.trim());
@@ -122,6 +126,7 @@ export function AufdeckenDialog({
       open={offen}
       onClose={onAbbrechen}
       title={`Für ${gruppe} aufdecken`}
+      geaendert={geaendert}
       footer={
         <>
           <button type="button" className="small" onClick={onAbbrechen}>Abbrechen</button>
@@ -167,7 +172,7 @@ export function EintragDialog({
 }) {
   const [d, setD] = useState(start);
   const [fehler, setFehler] = useState('');
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (offen) {
       setD(start);
       setFehler('');
@@ -175,6 +180,7 @@ export function EintragDialog({
     // start is a fresh object per render; the entry's fields are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offen, start.kategorie, start.titel, start.text]);
+  const geaendert = useGeaendert(offen, d, [start.kategorie, start.titel, start.text]);
   const leer = !d.titel.trim() && !d.text.trim();
   const speichern = async () => {
     if (leer) return;
@@ -189,6 +195,7 @@ export function EintragDialog({
       open={offen}
       onClose={onAbbrechen}
       title={titel ?? 'Eintrag bearbeiten'}
+      geaendert={geaendert}
       footer={
         <>
           <button type="button" className="small" onClick={onAbbrechen}>Abbrechen</button>
@@ -240,7 +247,7 @@ export function BestaetigenDialog({
 }) {
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (offen) {
       setLaeuft(false);
       setFehler('');
@@ -301,13 +308,14 @@ export function KartenbildDialog({
   const [datei, setDatei] = useState<File | null>(null);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (offen) {
       setDatei(null);
       setFehler('');
       setName(startName);
     }
   }, [offen, startName]);
+  const geaendert = useGeaendert(offen, [name, datei?.name], [startName]);
   const zuGross = !!datei && datei.size > KARTENBILD_MAX_MB * 1024 * 1024;
   const hochladen = async () => {
     if (!datei || zuGross) return;
@@ -326,6 +334,7 @@ export function KartenbildDialog({
       open={offen}
       onClose={laeuft ? () => {} : onAbbrechen}
       title={titel ?? (neueKarte ? 'Neue Karte anlegen' : 'Kartenbild ersetzen')}
+      geaendert={geaendert}
       footer={
         <>
           <button type="button" className="small" disabled={laeuft} onClick={onAbbrechen}>Abbrechen</button>
@@ -380,7 +389,7 @@ export function MassstabDialog({
   const [einheit, setEinheit] = useState<'km' | 'm'>(startEinheit);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (px !== null) {
       setEinheit(startEinheit);
       const bisher = kmProPx ? px * kmProPx * (startEinheit === 'm' ? 1000 : 1) : null;
@@ -388,6 +397,7 @@ export function MassstabDialog({
       setFehler('');
     }
   }, [px, kmProPx, startEinheit]);
+  const geaendert = useGeaendert(px !== null, [laenge, einheit], [px, kmProPx, startEinheit]);
   const wert = Number(laenge.replace(',', '.')) / (einheit === 'm' ? 1000 : 1);
   const neu = px && laenge !== '' && Number.isFinite(wert) && wert > 0 ? wert / px : null;
   const zahl = (v: number) => v.toLocaleString('de-DE', { maximumSignificantDigits: 4 });
@@ -409,6 +419,7 @@ export function MassstabDialog({
       open={px !== null}
       onClose={onAbbrechen}
       title="Maßstab festlegen"
+      geaendert={geaendert}
       footer={
         <>
           <button type="button" className="small" onClick={onAbbrechen}>Abbrechen</button>
@@ -466,12 +477,13 @@ export function NameDialog({
   const [name, setName] = useState(start);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (offen) {
       setName(start);
       setFehler('');
     }
   }, [offen, start]);
+  const geaendert = useGeaendert(offen, name, [start]);
   const speichern = async () => {
     if (!name.trim()) return;
     setLaeuft(true);
@@ -487,6 +499,7 @@ export function NameDialog({
     <Dialog
       open={offen}
       onClose={onAbbrechen}
+      geaendert={geaendert}
       title={titel}
       footer={
         <>

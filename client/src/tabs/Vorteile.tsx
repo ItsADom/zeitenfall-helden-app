@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Vorteil, VorteilArt } from '@shared/vorteile';
 import { VORTEIL_ART_EINZELN, VORTEIL_ART_LABELS, VORTEIL_ARTEN } from '@shared/vorteile';
 import { bonusLabel } from '../components/bonusLabel';
-import { useDisplayMode } from '../components/displayMode';
+import { useDialogeOffen, useDisplayMode } from '../components/displayMode';
 import { CollapsedText } from '../components/notes';
 import { VorteilEditDialog } from '../components/VorteilEditDialog';
 import { useChar } from '../pages/Character';
@@ -18,7 +18,7 @@ export default function VorteileTab() {
   const { data, update, catalogs } = useChar();
   const mode = useDisplayMode();
   const canEdit = mode === 'edit';
-  const canOpen = mode === 'edit' || mode === 'readonly';
+  const canOpen = useDialogeOffen();
   // uid set = edit that entry; null = create one of type `art`.
   const [dlg, setDlg] = useState<{ uid: string | null; art: VorteilArt } | null>(null);
   const [dragUid, setDragUid] = useState<string | null>(null);

@@ -1,9 +1,10 @@
 // Saving a freshly drawn shape (phase 4, GM): name, legend entry (an existing
 // one, none, or a new one made on the spot) and, in the canon, who sees it.
 // Under the lens the shape goes into that group's timeline only.
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { FormArt, FormStufe, KartenEbene } from 'shared';
 import { Dialog } from '../components/Dialog';
+import { useGeaendert } from '../components/useGeaendert';
 import { NEUER_EINTRAG, NeuerEintragFelder, freieFarbe } from './NeuerEintrag';
 
 const GRENZE_NAME = 120;
@@ -47,7 +48,7 @@ export function FormDialog({
   const abbrechen = () => {
     if (Date.now() - offenSeit.current >= SCHUTZ_MS) onAbbrechen();
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!offen) return;
     offenSeit.current = Date.now();
     setName('');
@@ -59,6 +60,7 @@ export function FormDialog({
     // eintraege changes identity with every layer reload; only opening resets.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offen]);
+  const geaendert = useGeaendert(offen, [name, legende, neuName, neuFarbe, stufe]);
 
   const neu = legende === NEUER_EINTRAG;
   const bereit = !laeuft && (!neu || neuName.trim() !== '');
@@ -82,6 +84,7 @@ export function FormDialog({
     <Dialog
       open={offen}
       onClose={abbrechen}
+      geaendert={geaendert}
       title={art === 'flaeche' ? 'Neue Fläche' : 'Neue Linie'}
       footer={
         <>
