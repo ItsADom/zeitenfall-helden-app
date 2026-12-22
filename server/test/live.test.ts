@@ -249,4 +249,77 @@ describe('two people save one block', () => {
     const n = (await lade()).visibility;
     expect([n[k1], n[k2]]).toEqual([!v[k1], !v[k2]]);
   });
+
+  describe('managing categories and houses', () => {
+    const lese = async (pfad: string) => (await s.api('GET', pfad, spieler)).body.zeilen as any[];
+    const sende = (u: TestUser, pfad: string, basis: unknown, neu: unknown) => s.api('PUT', pfad, u, { basis, neu });
+    const neu = (name: string, mehr = {}) => ({ uid: `neu-${name}`, name, ...mehr });
+    const gegenstand = (uid: string, mehr: object) =>
+      s.api('POST', `/groups/${gruppe}/items/ops`, gm, [{ op: 'add', item: { uid, name: uid, anzahl: 1, location: 'inventar', ...mehr } }]);
+    const item = async (uid: string) => ((await s.api('GET', `/groups/${gruppe}`, gm)).body.itemPool as any[]).find((i) => i.uid === uid);
+
+    it('categories: renames, removals and additions of two people all count', async () => {
+      const pfad = `/groups/${gruppe}/item-categories/manage`;
+      await sende(gm, pfad, await lese(pfad), ['A', 'B', 'C', 'D'].map((n) => neu(n)));
+      const basis = await lese(pfad);
+      const [a, b, c, d] = basis;
+      expect(basis.map((z) => z.name)).toEqual(['A', 'B', 'C', 'D']);
+      await gegenstand('ka', { kategorie: 'A' });
+      await gegenstand('kb', { kategorie: 'B' });
+      await gegenstand('kc', { kategorie: 'C' });
+      await sende(gm, pfad, basis, [{ ...a, name: 'A1' }, c, d, neu('E')]); // rename A, remove B, add E
+      const { body } = await sende(spieler, pfad, basis, [a, b, { ...c, name: 'C1' }, d, neu('F')]);
+      expect(body.zeilen.map((z: any) => z.name)).toEqual(['A1', 'C1', 'D', 'F', 'E']);
+      expect([(await item('ka')).kategorie, (await item('kb')).kategorie, (await item('kc')).kategorie]).toEqual(['A1', '', 'C1']);
+      // Both rename the same one: the later save counts, and items follow.
+      await sende(spieler, pfad, basis, [{ ...a, name: 'A2' }, b, c, d]);
+      expect((await item('ka')).kategorie).toBe('A2');
+    });
+
+    it('swapping two names swaps the items', async () => {
+      const pfad = `/groups/${gruppe}/item-categories/manage`;
+      await sende(gm, pfad, await lese(pfad), [neu('X'), neu('Y')]);
+      const basis = await lese(pfad);
+      await gegenstand('kx', { kategorie: 'X' });
+      await gegenstand('ky', { kategorie: 'Y' });
+      await sende(gm, pfad, basis, [{ ...basis[0], name: 'Y' }, { ...basis[1], name: 'X' }]);
+      expect([(await item('kx')).kategorie, (await item('ky')).kategorie]).toEqual(['Y', 'X']);
+    });
+
+    it('a category saved along with items keeps its row', async () => {
+      const pfad = `/characters/${held}/item-categories/manage`;
+      const basis = await lese(pfad);
+      const namen = basis.map((z) => z.name);
+      await put(spieler, '/item-categories', namen, [...namen, 'Neu']);
+      expect((await lese(pfad)).slice(0, basis.length)).toEqual(basis);
+    });
+
+    it('houses and rooms: both sides count, ids stay, items follow', async () => {
+      const pfad = `/groups/${gruppe}/houses/manage`;
+      await sende(gm, pfad, await lese(pfad), [neu('Turm', { raeume: [neu('Keller'), neu('Dach')] }), neu('Hof', { raeume: [] }), neu('Stall', { raeume: [] })]);
+      const basis = await lese(pfad);
+      const [turm, hof, stall] = basis;
+      await gegenstand('hk', { haus: 'Turm', raum: 'Keller' });
+      await gegenstand('hs', { haus: 'Stall' });
+      // The GM renames the house and removes the stable; the player, dialog still open, works on its rooms.
+      await sende(gm, pfad, basis, [{ ...turm, name: 'Alter Turm' }, hof]);
+      const { body } = await sende(spieler, pfad, basis, [
+        { ...turm, raeume: [{ ...turm.raeume[0], name: 'Verlies' }, turm.raeume[1], neu('Bad')] }, hof, stall,
+      ]);
+      expect(body.zeilen.map((h: any) => [h.uid, h.name, h.raeume.map((r: any) => r.name)])).toEqual([
+        [turm.uid, 'Alter Turm', ['Verlies', 'Dach', 'Bad']],
+        [hof.uid, 'Hof', []],
+      ]);
+      expect(await item('hk')).toMatchObject({ haus: 'Alter Turm', raum: 'Verlies' });
+      expect(await item('hs')).toMatchObject({ haus: '', raum: '' });
+    });
+
+    it('refuses the body of an older client and outsiders', async () => {
+      const pfad = `/groups/${gruppe}/houses/manage`;
+      const vorher = await lese(pfad);
+      expect((await s.api('PUT', pfad, spieler, { order: [], renames: [], removes: [] })).status).toBe(400);
+      expect((await s.api('GET', pfad, fremder)).status).toBeGreaterThanOrEqual(403);
+      expect(await lese(pfad)).toEqual(vorher);
+    });
+  });
 });

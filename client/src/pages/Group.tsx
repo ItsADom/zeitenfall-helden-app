@@ -294,7 +294,6 @@ export default function GroupPage() {
               <CategoryManagerDialog
                 open={catDialogOpen}
                 onClose={() => setCatDialogOpen(false)}
-                categories={data.itemCategories}
                 endpoint={`/api/groups/${groupId}/item-categories/manage`}
                 onSaved={() => void g.nachladen()}
               />
@@ -302,8 +301,6 @@ export default function GroupPage() {
                 open={houseDialogOpen}
                 onClose={() => setHouseDialogOpen(false)}
                 groupId={groupId}
-                houses={data.houses}
-                roomsByHaus={data.roomsByHaus}
                 onSaved={() => void g.nachladen()}
               />
               {galerieOpen && (

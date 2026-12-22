@@ -285,6 +285,9 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Eigene Eingaben bleiben dabei erhalten. Bearbeiten mehrere Personen gleichzeitig dieselbe Seite, werden die Änderungen zusammengeführt, statt dass das spätere Speichern das frühere überschreibt. Nur wenn beide genau dasselbe Feld ändern, zählt die spätere Eingabe.',
           'Fällt die Verbindung kurz aus, wird Ungespeichertes automatisch nachgereicht, solange die Seite offen bleibt.',
         ],
+        fixed: [
+          'Werden unter „Kategorien verwalten“ oder „Häuser verwalten“ zwei Namen in einem Schritt getauscht, landen die Gegenstände jetzt unter dem richtigen Namen. Bisher wurden beide Gruppen dabei vermischt.',
+        ],
         admin: [
           '(Spielleiter) Die Gruppenübersicht und die Seitenleiste am Virtuellen Tisch folgen Änderungen an den Bögen jetzt sofort statt in festen Abständen.',
         ],

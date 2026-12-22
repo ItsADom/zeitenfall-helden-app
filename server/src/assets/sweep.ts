@@ -81,7 +81,7 @@ const BESITZER: [OwnerTyp, string][] = [
   // Sicherheitsnetz hinter den Lösch-Hooks in board.ts/routes.ts, siehe die
   // owner_type-Kommentar in assets/store.ts.
   ['board', 'SELECT id FROM boards'],
-  // Häuser behalten ihre id (manageHouses aktualisiert in place), sonst wäre
+  // Häuser behalten ihre id (verwalteHaeuser aktualisiert in place), sonst wäre
   // das hier ein Löschauftrag für jede Galerie nach jedem Speichern.
   ['house', 'SELECT id FROM group_houses'],
   // Weltkarte: ALLE Zeilen, auch weich gelöschte — eine Karte, die sich

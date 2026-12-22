@@ -320,7 +320,6 @@ export default function InventarTab() {
       <CategoryManagerDialog
         open={catDialogOpen}
         onClose={() => setCatDialogOpen(false)}
-        categories={data.itemCategories}
         endpoint={`/api/characters/${charId}/item-categories/manage`}
         onSaved={() => void reload()}
       />

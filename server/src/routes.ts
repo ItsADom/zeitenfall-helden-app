@@ -22,6 +22,7 @@ import { wikiApi } from './wiki/router.js';
 import { weltkarteApi } from './weltkarte/router.js';
 import { kalenderApi } from './kalender/router.js';
 import { neuerTag } from './kalender/zeit.js';
+import { ladeHaeuser, ladeKategorien, verwalteHaeuser, verwalteKategorien } from './namenslisten.js';
 import { ebenenApi } from './weltkarte/ebenen.js';
 import { tischApi } from './weltkarte/tisch.js';
 import { assetsFuer, ladeAsset, legeAssetAn, loescheAsset, loescheAssetsFuer, setzeAssetTitel } from './assets/store.js';
@@ -120,10 +121,6 @@ import {
   moveItem,
   loadItemMoveLog,
   savePortrait,
-  manageItemCategories,
-  manageItemCategoriesForOwner,
-  manageHouses,
-  manageRoomsForHouse,
   applyAbilityOps,
   applyVorteilOps,
   loadVorteile,
@@ -1562,10 +1559,21 @@ api.put('/characters/:id/item-categories', requireAuth, (req, res) => {
 
 // Kategorien mit Kaskade verwalten (Einstellungen-Seite): Umbenennen/Entfernen
 // zieht die Gegenstände mit. Body: { order, renames:[{from,to}], removes:[name] }.
+// The „… verwalten" dialogs (namenslisten.ts): rows with a uid, saved as
+// { basis, neu }. null = some other body, e.g. from a client before that.
+function namenslisteAntwort(res: import('express').Response, zeilen: unknown[] | null): void {
+  if (zeilen) res.json({ zeilen });
+  else res.status(400).json({ error: 'Veralteter Stand der Seite. Neuladen erforderlich.' });
+}
+
+api.get('/characters/:id/item-categories/manage', requireAuth, (req, res) => {
+  const char = editableChar(req, res);
+  if (char) res.json({ zeilen: ladeKategorien('character', char.id) });
+});
+
 api.put('/characters/:id/item-categories/manage', requireAuth, (req, res) => {
   const char = editableChar(req, res);
-  if (!char) return;
-  res.json({ categories: manageItemCategories(char.id, req.body) });
+  if (char) namenslisteAntwort(res, verwalteKategorien('character', char.id, req.body));
 });
 
 // --- Shared inventories: cross-owner move ---
@@ -1656,19 +1664,27 @@ api.put('/groups/:id/item-categories', requireAuth, (req, res) => {
   res.json({ categories: loadItemCategoriesForOwner('group', groupId) });
 });
 
+api.get('/groups/:id/item-categories/manage', requireAuth, (req, res) => {
+  const groupId = editableGroup(req, res);
+  if (groupId) res.json({ zeilen: ladeKategorien('group', groupId) });
+});
+
 api.put('/groups/:id/item-categories/manage', requireAuth, (req, res) => {
   const groupId = editableGroup(req, res);
-  if (!groupId) return;
-  res.json({ categories: manageItemCategoriesForOwner('group', groupId, req.body) });
+  if (groupId) namenslisteAntwort(res, verwalteKategorien('group', groupId, req.body));
 });
 
 // Houses: dieselbe Zugriffsprüfung wie die
 // Kategorien-Verwaltung oben (editableGroup) — jedes Gruppenmitglied darf
 // Häuser/Räume anlegen und umbenennen, keine SL-Sonderrolle.
+api.get('/groups/:id/houses/manage', requireAuth, (req, res) => {
+  const groupId = editableGroup(req, res);
+  if (groupId) res.json({ zeilen: ladeHaeuser(groupId) });
+});
+
 api.put('/groups/:id/houses/manage', requireAuth, (req, res) => {
   const groupId = editableGroup(req, res);
-  if (!groupId) return;
-  res.json(manageHouses(groupId, req.body));
+  if (groupId) namenslisteAntwort(res, verwalteHaeuser(groupId, req.body));
 });
 
 // Haus-Galerie: mehrere Bilder pro Haus (Grundrisse, Referenzfotos), im
@@ -1835,12 +1851,6 @@ api.delete('/groups/:id/houses/:hid/images/:slug', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-api.put('/groups/:id/houses/:haus/rooms/manage', requireAuth, (req, res) => {
-  const groupId = editableGroup(req, res);
-  if (!groupId) return;
-  res.json({ rooms: manageRoomsForHouse(groupId, String(req.params.haus), req.body) });
-});
-
 // Gruppenkasse: derselbe Zugriff wie Gruppen-Inventar/Häuser oben — jedes
 // Mitglied darf den gemeinsamen Topf befüllen/leeren, keine SL-Sonderrolle.
 api.put('/groups/:id/pouch', requireAuth, (req, res) => {
@@ -1901,8 +1911,12 @@ api.put('/gm/item-categories', requireAuth, requireGm, (req, res) => {
   res.json({ categories: loadItemCategoriesForOwner('gm', 0) });
 });
 
+api.get('/gm/item-categories/manage', requireAuth, requireGm, (_req, res) => {
+  res.json({ zeilen: ladeKategorien('gm', 0) });
+});
+
 api.put('/gm/item-categories/manage', requireAuth, requireGm, (req, res) => {
-  res.json({ categories: manageItemCategoriesForOwner('gm', 0, req.body) });
+  namenslisteAntwort(res, verwalteKategorien('gm', 0, req.body));
 });
 
 api.post('/gm/items/:uid/move', requireAuth, requireGm, (req, res) => {

@@ -20,7 +20,7 @@ import { bildMasse } from './masse.js';
 // group_id — mehrere Bilder pro Brett, adressiert wie beim Wiki über den
 // eigenen Slug (legeAssetAn/ladeAsset), nicht über setzeEinzelAsset.
 // 'house' (Haus-Galerie): owner_id ist group_houses.id. Das ist nur stabil,
-// weil manageHouses die Zeilen an Ort und Stelle aktualisiert, statt sie
+// weil verwalteHaeuser die Zeilen an Ort und Stelle aktualisiert, statt sie
 // zu löschen und neu einzufügen — mehrere Bilder pro Haus, wie beim Wiki über
 // den eigenen Slug (legeAssetAn/ladeAsset).
 // 'map' (Weltkarte): owner_id ist maps.id. Hält das Original (rolle

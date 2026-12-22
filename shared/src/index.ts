@@ -8,6 +8,7 @@ export * from './currency.js';
 export * from './abilities.js';
 export * from './listOps.js';
 export * from './abgleich.js';
+export * from './namenslisten.js';
 export * from './geteilterStand.js';
 export * from './liveThemen.js';
 export * from './vorteile.js';

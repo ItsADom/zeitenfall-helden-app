@@ -442,7 +442,6 @@ export default function GroupOverviewPage() {
       <CategoryManagerDialog
         open={catDialogOpen}
         onClose={() => setCatDialogOpen(false)}
-        categories={data.gmPoolCategories}
         endpoint="/api/gm/item-categories/manage"
         onSaved={() => void nachladen()}
       />

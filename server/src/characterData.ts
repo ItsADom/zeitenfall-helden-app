@@ -1762,9 +1762,16 @@ export function saveItemCategoriesForOwner(ownerType: ItemOwnerType, ownerId: nu
     if (clean.length >= MAX_CATEGORIES) break;
   }
   const tx = db.transaction(() => {
-    db.prepare('DELETE FROM char_item_categories WHERE owner_type = ? AND owner_id = ?').run(ownerType, ownerId);
-    const ins = db.prepare('INSERT INTO char_item_categories (owner_type, owner_id, pos, name) VALUES (?, ?, ?, ?)');
-    clean.forEach((name, i) => ins.run(ownerType, ownerId, i, name));
+    // A category keeps its row, so an open „Kategorien verwalten" still knows it.
+    const ids = new Map(
+      (
+        db.prepare('SELECT id, name FROM char_item_categories WHERE owner_type = ? AND owner_id = ?').all(ownerType, ownerId) as {
+          id: number;
+          name: string;
+        }[]
+      ).map((r) => [r.name, r.id]),
+    );
+    ersetzeZeilen('char_item_categories', { owner_type: ownerType, owner_id: ownerId }, clean.map((name) => ({ id: ids.get(name), werte: { name } })));
   });
   tx();
 }
@@ -1996,47 +2003,6 @@ export function loeschePouchenFuer(ownerType: ItemOwnerType, ownerId: number): v
   db.prepare('DELETE FROM char_pouches WHERE owner_type = ? AND owner_id = ?').run(ownerType, ownerId);
 }
 
-// Kategorien verwalten MIT Kaskade auf die Gegenstände (für die Einstellungen-
-// Seite): Umbenennen zieht die betroffenen char_items mit, Entfernen setzt deren
-// Kategorie auf '' (ohne). Danach wird die Liste in der neuen Reihenfolge gesetzt.
-export function manageItemCategories(charId: number, raw: unknown): string[] {
-  return manageItemCategoriesForOwner('character', charId, raw);
-}
-
-export function manageItemCategoriesForOwner(ownerType: ItemOwnerType, ownerId: number, raw: unknown): string[] {
-  const body = (raw ?? {}) as { order?: unknown; renames?: unknown; removes?: unknown };
-  const renames = Array.isArray(body.renames) ? body.renames : [];
-  const removes = Array.isArray(body.removes) ? body.removes : [];
-  const orderArr = Array.isArray(body.order) ? body.order : [];
-  const clean: string[] = [];
-  const seen = new Set<string>();
-  for (const v of orderArr) {
-    const name = String(v ?? '').trim().slice(0, MAX_CATEGORY_LEN);
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      clean.push(name);
-    }
-    if (clean.length >= MAX_CATEGORIES) break;
-  }
-  const tx = db.transaction(() => {
-    const up = db.prepare('UPDATE char_items SET kategorie = ? WHERE owner_type = ? AND owner_id = ? AND kategorie = ?');
-    for (const r of renames) {
-      const from = String((r as { from?: unknown })?.from ?? '').trim().slice(0, MAX_CATEGORY_LEN);
-      const to = String((r as { to?: unknown })?.to ?? '').trim().slice(0, MAX_CATEGORY_LEN);
-      if (from && to && from !== to) up.run(to, ownerType, ownerId, from);
-    }
-    for (const name of removes) {
-      const n = String(name ?? '').trim().slice(0, MAX_CATEGORY_LEN);
-      if (n) up.run('', ownerType, ownerId, n);
-    }
-    db.prepare('DELETE FROM char_item_categories WHERE owner_type = ? AND owner_id = ?').run(ownerType, ownerId);
-    const ins = db.prepare('INSERT INTO char_item_categories (owner_type, owner_id, pos, name) VALUES (?, ?, ?, ?)');
-    clean.forEach((name, i) => ins.run(ownerType, ownerId, i, name));
-  });
-  tx();
-  return loadItemCategoriesForOwner(ownerType, ownerId);
-}
-
 // --- Houses: group-only location tags ---
 //
 // haus/raum on char_items are freeform strings — same role as kategorie, no
@@ -2048,8 +2014,6 @@ export function manageItemCategoriesForOwner(ownerType: ItemOwnerType, ownerId: 
 // populate haus/raum, so there is no ownerType parameter here.
 
 const MAX_HOUSE_LEN = 200;
-const MAX_HOUSES = 200;
-const MAX_ROOMS_PER_HOUSE = 200;
 
 export function loadHouses(groupId: number): string[] {
   return (
@@ -2057,7 +2021,7 @@ export function loadHouses(groupId: number): string[] {
   ).map((r) => r.name);
 }
 
-/** name -> group_houses.id. Ids are stable (see manageHouses), so a gallery can hang off one. */
+/** name -> group_houses.id. Ids are stable (see namenslisten.ts), so a gallery can hang off one. */
 export function loadHouseIds(groupId: number): Record<string, number> {
   const out: Record<string, number> = {};
   const rows = db.prepare('SELECT id, name FROM group_houses WHERE group_id = ? ORDER BY pos, id').all(groupId) as {
@@ -2079,102 +2043,6 @@ export function loadRoomsForGroup(groupId: number): Record<string, string[]> {
     out[r.haus] = list;
   }
   return out;
-}
-
-// Häuser verwalten MIT Kaskade — wie manageItemCategoriesForOwner, nur eine
-// Ebene tiefer: eine Umbenennung/Entfernung trifft auch group_rooms.haus
-// (Räume dieses Hauses) und char_items (owner_type='group'). Entfernen setzt
-// BEIDE Felder (haus UND raum) auf '' zurück — ohne sein Haus bedeutet ein
-// Raum-Name nichts mehr.
-export function manageHouses(
-  groupId: number,
-  raw: unknown,
-): { houses: string[]; houseIds: Record<string, number>; roomsByHaus: Record<string, string[]> } {
-  const body = (raw ?? {}) as { order?: unknown; renames?: unknown; removes?: unknown };
-  const renames = Array.isArray(body.renames) ? body.renames : [];
-  const removes = Array.isArray(body.removes) ? body.removes : [];
-  const orderArr = Array.isArray(body.order) ? body.order : [];
-  const clean: string[] = [];
-  const seen = new Set<string>();
-  for (const v of orderArr) {
-    const name = String(v ?? '').trim().slice(0, MAX_HOUSE_LEN);
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      clean.push(name);
-    }
-    if (clean.length >= MAX_HOUSES) break;
-  }
-  // A house keeps its id for life: its gallery images hang off group_houses.id,
-  // so a delete + re-insert of the whole list (what this used to do) would
-  // orphan every image on each save. Rows are updated in place instead, and only
-  // a house that really leaves the list is deleted. Renames are resolved against
-  // a snapshot taken BEFORE any change, by id, so a swap (A->B plus B->A) cannot
-  // merge two rows (name has no UNIQUE constraint).
-  const removedIds: number[] = [];
-  const tx = db.transaction(() => {
-    const snapshot = db.prepare('SELECT id, name FROM group_houses WHERE group_id = ? ORDER BY pos, id').all(groupId) as {
-      id: number;
-      name: string;
-    }[];
-    const idByName = new Map<string, number>();
-    for (const r of snapshot) if (!idByName.has(r.name)) idByName.set(r.name, r.id);
-
-    const upRooms = db.prepare('UPDATE group_rooms SET haus = ? WHERE group_id = ? AND haus = ?');
-    const upItemsHaus = db.prepare("UPDATE char_items SET haus = ? WHERE owner_type = 'group' AND owner_id = ? AND haus = ?");
-    const newNameById = new Map<number, string>();
-    for (const r of renames) {
-      const from = String((r as { from?: unknown })?.from ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      const to = String((r as { to?: unknown })?.to ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      if (from && to && from !== to) {
-        upRooms.run(to, groupId, from);
-        upItemsHaus.run(to, groupId, from);
-        const id = idByName.get(from);
-        if (id !== undefined) newNameById.set(id, to);
-      }
-    }
-    const delRooms = db.prepare('DELETE FROM group_rooms WHERE group_id = ? AND haus = ?');
-    const clearItems = db.prepare(
-      "UPDATE char_items SET haus = '', raum = '' WHERE owner_type = 'group' AND owner_id = ? AND haus = ?",
-    );
-    const removeNames = new Set<string>();
-    for (const name of removes) {
-      const n = String(name ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      if (n) {
-        removeNames.add(n);
-        delRooms.run(groupId, n);
-        clearItems.run(groupId, n);
-      }
-    }
-
-    // Name each existing row will carry after the renames.
-    const finalName = (r: { id: number; name: string }) => newNameById.get(r.id) ?? r.name;
-    const keepByName = new Map<string, number>();
-    const keepIds = new Set<number>();
-    for (const r of snapshot) {
-      const fin = finalName(r);
-      if (removeNames.has(r.name) || !seen.has(fin) || keepByName.has(fin)) continue;
-      keepByName.set(fin, r.id);
-      keepIds.add(r.id);
-    }
-    const del = db.prepare('DELETE FROM group_houses WHERE id = ?');
-    for (const r of snapshot) {
-      if (!keepIds.has(r.id)) {
-        del.run(r.id);
-        removedIds.push(r.id);
-      }
-    }
-    const upd = db.prepare('UPDATE group_houses SET name = ?, pos = ? WHERE id = ?');
-    const ins = db.prepare('INSERT INTO group_houses (group_id, pos, name) VALUES (?, ?, ?)');
-    clean.forEach((name, i) => {
-      const id = keepByName.get(name);
-      if (id !== undefined) upd.run(name, i, id);
-      else ins.run(groupId, i, name);
-    });
-  });
-  tx();
-  // The images live in helden-assets.db, outside this transaction.
-  for (const id of removedIds) loescheAssetsFuer('house', id);
-  return { houses: loadHouses(groupId), houseIds: loadHouseIds(groupId), roomsByHaus: loadRoomsForGroup(groupId) };
 }
 
 // Legt für einen Hausnamen, der bisher nur als Text an Gegenständen steht, die
@@ -2280,43 +2148,6 @@ function registriereHaeuserUndRaeume(groupId: number | null): { haeuser: number;
 /** Nach dem Speichern von Gruppen-Items: fehlende Haus-/Raum-Zeilen dieser Gruppe anlegen. */
 function registriereFuerGruppe(groupId: number): void {
   registriereHaeuserUndRaeume(groupId);
-}
-
-// Räume EINES Hauses verwalten — exakt wie manageItemCategoriesForOwner, nur
-// zusätzlich auf `haus` gefiltert (sowohl bei group_rooms als auch beim
-// char_items-Kaskade-UPDATE).
-export function manageRoomsForHouse(groupId: number, haus: string, raw: unknown): string[] {
-  const body = (raw ?? {}) as { order?: unknown; renames?: unknown; removes?: unknown };
-  const renames = Array.isArray(body.renames) ? body.renames : [];
-  const removes = Array.isArray(body.removes) ? body.removes : [];
-  const orderArr = Array.isArray(body.order) ? body.order : [];
-  const clean: string[] = [];
-  const seen = new Set<string>();
-  for (const v of orderArr) {
-    const name = String(v ?? '').trim().slice(0, MAX_HOUSE_LEN);
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      clean.push(name);
-    }
-    if (clean.length >= MAX_ROOMS_PER_HOUSE) break;
-  }
-  const tx = db.transaction(() => {
-    const up = db.prepare("UPDATE char_items SET raum = ? WHERE owner_type = 'group' AND owner_id = ? AND haus = ? AND raum = ?");
-    for (const r of renames) {
-      const from = String((r as { from?: unknown })?.from ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      const to = String((r as { to?: unknown })?.to ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      if (from && to && from !== to) up.run(to, groupId, haus, from);
-    }
-    for (const name of removes) {
-      const n = String(name ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      if (n) up.run('', groupId, haus, n);
-    }
-    db.prepare('DELETE FROM group_rooms WHERE group_id = ? AND haus = ?').run(groupId, haus);
-    const ins = db.prepare('INSERT INTO group_rooms (group_id, haus, pos, name) VALUES (?, ?, ?, ?)');
-    clean.forEach((name, i) => ins.run(groupId, haus, i, name));
-  });
-  tx();
-  return loadRoomsForGroup(groupId)[haus] ?? [];
 }
 
 // --- Shared inventories: cross-owner move ---
