@@ -20,6 +20,7 @@ import { DicePanelProvider, useDicePanel } from './components/dice/DicePanelProv
 import { WartungProvider } from './components/wartung';
 import { NeustartOverlay } from './components/NeustartOverlay';
 import { Fehlergrenze, Fehlerseite } from './components/Fehlergrenze';
+import { useScrollMerker } from './components/scrollMerker';
 import WichtigerWurfOverlay from './components/dice/WichtigerWurfOverlay';
 import KonamiPartyOverlay from './components/KonamiPartyOverlay';
 import DicePanel from './components/dice/DicePanel';
@@ -153,6 +154,7 @@ export default function App() {
   const [upsideDown, setUpsideDown] = useState(false);
   const upsideDownClicksRef = useRef<number[]>([]);
   const location = useLocation();
+  useScrollMerker();
   const isVttRoute = location.pathname.endsWith('/tisch');
   useEffect(() => {
     document.documentElement.dataset.orientation = upsideDown ? 'flipped' : 'normal';

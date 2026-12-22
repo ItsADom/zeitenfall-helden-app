@@ -274,6 +274,17 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
           'Die Wundzähler in der Seitenleiste und an der Marke am Tisch zählen jetzt die Wunden aus dem Reiter Körper. „+“ trägt eine Wunde ohne Ort ein, deren Stelle sich später festlegen lässt. „−“ fragt, welche Wunde verheilt und ob sie eine Narbe hinterlässt. Bereits eingetragene Wunden erscheinen als Wunden ohne Ort.',
         ],
       },
+      {
+        title: 'Navigation und Stabilität',
+        changed: [
+          '„Zurück“ im Browser führt wieder an die Stelle der Seite, an der sie verlassen wurde, statt an den Anfang. Dasselbe gilt beim Neuladen.',
+          'Stürzt eine Seite ab, bleiben Menü und Chat erhalten, und eine verständliche Meldung erscheint. Der Fehler wird automatisch an die Verwaltung gemeldet.',
+        ],
+        admin: [
+          '(Verwaltung) Der Reiter „Wartung“ zeigt Abstürze, die in einem Browser aufgetreten sind, mit Stelle im Code und Häufigkeit.',
+          '(Verwaltung) Vor dem Ausrollen einer neuen Version wird die Datenbank gesichert. Startet die neue Version nicht, wird automatisch auf die vorige zurückgeschaltet; der Reiter „Wartung“ zeigt den Fehlschlag.',
+        ],
+      },
     ],
   },
   {

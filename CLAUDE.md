@@ -223,6 +223,15 @@ and a table basis that all assumed one width), so:
   any new bare button; if one really is styled by its container, raise that
   file's allowance there on purpose.
 
+- **Source maps are never served.** The build moves them from `client/dist`
+  (public) to `client/dist-karten`, where the server uses them to turn a reported
+  browser error into source lines (`server/src/clientFehler.ts`).
+- **Scroll position belongs to the history entry** (`components/scrollMerker.ts`,
+  once in `App`): back, forward and reload return to it, a new page starts at the
+  top. Pages don't restore their own; the sheet's per-tab memory is the exception.
+- **The app doesn't play the game for people.** No applying damage, no simulated
+  fights: rolls and values are shown, what follows from them stays at the table.
+
 - **VTT toolbar sub-options open as a flyout, never as inline buttons.**
   `TilePicker`/`HighlightPicker` open as a floating panel below the toolbar
   (`.vtt-tile-picker`, `position: absolute`) rather than as inline buttons —
