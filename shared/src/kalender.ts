@@ -301,8 +301,3 @@ export interface KalenderAntwort {
   eintraege: KalenderEintrag[];
 }
 
-/** The calendar's live channel (/ws/kalender/<gruppeId>) only ever says "refetch". */
-export interface KalenderLiveNachricht {
-  type: 'kalender.geaendert';
-  gruppeId: number;
-}

@@ -516,12 +516,3 @@ export function berechneReise(etappen: readonly Etappe[], rastAlle = 0): Reiseer
   return { km, stunden, reisetage, rasttage, tage: reisetage + rasttage, etappen: ergebnisse };
 }
 
-/**
- * The only message on the map's live socket (/ws/weltkarte/<mapId>?gruppe=).
- * Deliberately content-free: the client refetches over REST, where the
- * visibility rules apply. A socket never carries place data.
- */
-export interface WeltkarteLiveNachricht {
-  type: 'weltkarte.geaendert';
-  mapId: number;
-}
