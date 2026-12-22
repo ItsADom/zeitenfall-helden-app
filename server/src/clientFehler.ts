@@ -16,6 +16,10 @@ const MAX_ZEILEN = 50;
 // not inside it: that directory is public, the source is not.
 const KARTEN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'client', 'dist-karten');
 
+// Reading one takes up to 100 ms, and a broken release crashes for everybody at once.
+const karten = new Map<string, SourceMap>();
+const MAX_KARTEN = 4;
+
 const kurz = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '');
 
 /**
@@ -24,17 +28,17 @@ const kurz = (v: unknown, max: number): string => (typeof v === 'string' ? v.sli
  * server) stays as it is.
  */
 export function loeseStackAuf(stack: string, verzeichnis = KARTEN): string {
-  const karten = new Map<string, SourceMap | null>();
   const karte = (datei: string) => {
-    let k = karten.get(datei);
-    if (k === undefined) {
-      try {
-        k = new SourceMap(JSON.parse(fs.readFileSync(path.join(verzeichnis, `${datei}.map`), 'utf8')));
-      } catch {
-        k = null;
-      }
-      karten.set(datei, k);
+    const pfad = path.join(verzeichnis, `${datei}.map`);
+    let k = karten.get(pfad);
+    if (k) return k;
+    try {
+      k = new SourceMap(JSON.parse(fs.readFileSync(pfad, 'utf8')));
+    } catch {
+      return null;
     }
+    if (karten.size >= MAX_KARTEN) karten.delete(karten.keys().next().value!);
+    karten.set(pfad, k);
     return k;
   };
   return stack.replace(/https?:\/\/[^\s()]*\/assets\/([\w-]+\.js):(\d+):(\d+)/g, (roh, datei: string, zeile: string, spalte: string) => {
