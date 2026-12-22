@@ -30,7 +30,7 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
 
 ## Mid-Prio
 
-- [concept] **"What's new" pop-up for the 1.0 release.** Agreed so far: once per
+- [sketch] **"What's new" pop-up for the 1.0 release.** Agreed so far: once per
   account after the update, one highlight at a time (picture, two sentences, a
   button to the feature), closable, reopenable from the changelog page, one or
   two extra GM slides players don't see. Small updates get none. Its content must
