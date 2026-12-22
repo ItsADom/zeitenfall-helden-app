@@ -117,6 +117,10 @@ not general DSA5 knowledge.
   „(Spielleiter)" or „(Verwaltung)"), so players reading it know it doesn't
   affect them.
 
+- **The showcase group are the app's mascots.** Before making a picture, text or page
+  with Jorunde, Borgrim, Adalmar, Silvio or Grauohr, read `docs/concepts/mascots.md`
+  and keep their looks and character as described there.
+
 ### Versioning & releases
 
 - **An unversioned entry is a draft — and invisible.** A `CHANGELOG` entry with

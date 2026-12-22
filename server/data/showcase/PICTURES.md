@@ -6,6 +6,9 @@ on Hugging Face. The free account allows about eight pictures a day.
 The seed leaves out what is missing here, so a picture only has to be saved
 under the right name, then run `npm run seed:showcase -w server` again.
 
+Who the characters are, how they look and the full portrait prompts:
+`docs/concepts/mascots.md`.
+
 Common style: "Painterly fantasy … illustration, classic oil painting style of a
 tabletop roleplaying rulebook … muted earthy colors, visible brush strokes, no
 people, no text, no frame."
