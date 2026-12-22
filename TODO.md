@@ -49,8 +49,8 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
    - Listing companions in the Verwaltung (they show on the owner's sheet, the
      character overview and the GM group overview / VTT roster).
    - Open decisions from the concept doc: may players delete their own
-     companions; talents pre-selected by the animal template; item transfers
-     owner ↔ companion (via item ops); hit zones for non-humanoid bodies.
+     companions; talents pre-selected by the animal template; hit zones for
+     non-humanoid bodies.
 - [ready] **Multiple sheets per character (shapeshifting)**: concept settled,
   see `docs/concepts/shapeshifting.md` ("Revised direction" and "Build plan").
   Phases 1 and 2 (separate sheets, active vs viewed, carry-over dialog, sync, detach
@@ -140,9 +140,21 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
     reachable), and the floating "Bemalen" tool chip slightly overlaps the right
     edge of an open VTT picker.
 - [onHold] **Use up ammunition and energy**: shooting reduces the count of the
-  selected ammunition, casting deducts the cost. On hold until the Discord poll is
-  in. If it comes, per user and off by default is an option (setting). Ammunition is
-  simple; spell costs are free text today and would need a numeric field.
+  selected ammunition, casting deducts the cost. On hold until the Discord poll
+  closes (2026-12-22: 4 "good feature", 4 "good, but let the player decide").
+   - A switch per player, off by default (decided).
+   - **1.0: ammunition only** (decided).
+   - **Later: costs of spells and abilities** [sketch]. Decided: two fields in the
+     dialog, the cost as a number and a selector with the energies the character
+     has (fixed and special ones). Open: mixed costs. Proposal: the pair is a
+     row and "+ Kosten" adds another one (5 ASP + 2 LP = two rows). Also open:
+     variable costs ("4 bis X"; proposal: the number is the minimum, the amount
+     is asked for when casting) and existing free text (proposal: it stays as
+     text, only a plain number moves into the new field, nothing is lost).
+- [sketch] **Travel route into the calendar** (after 1.0; the developer collects
+  opinions first): a button in the travel calculator writes its result as a
+  calendar entry ("Birkenfurt → Hohenwacht, 3 Reisetage"). It only writes the
+  note and never moves the group's date.
 - [sketch] **Look-up lists** (needs GM data; none yet): e.g. which attributes can be raised
   per weapon level / per spell level. Separate from the catalogues — a different
   kind of list.

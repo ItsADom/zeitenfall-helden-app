@@ -33,13 +33,7 @@ import type { ChangelogEntry, KnownBug } from './changelogFormat.js';
 //     sagen ist (fehlende werden einfach nicht gezeigt).
 //   • Spieler-Sicht, sachlich und knapp; kein Fehler-Tracker.
 //   • Wird NICHT nach Discord gespiegelt (der Server liest nur CHANGELOG).
-export const KNOWN_BUGS: KnownBug[] = [
-  {
-    title: 'Seltsames Scrollverhalten',
-    description: 'Seiten scrollen zurück nach oben, wenn man sie wieder in den Fokus nimmt.',
-    status: 'nicht zuverlässig replizierbar',
-  },
-];
+export const KNOWN_BUGS: KnownBug[] = [];
 
 // Vorschau auf Geplantes: wird auf der Changelog-Seite immer ganz oben als
 // eigener Abschnitt gezeigt (ohne Version/Datum). Leeren, wenn nichts ansteht.
@@ -110,30 +104,21 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       {
         title: 'Weltkarte',
         added: [
-          'Neue Seite „Karte“ in der Kopfleiste: eine zoombare Weltkarte, auf der jede Gruppe ihr eigenes Wissen über die Welt sammelt.',
+          'Neue Seite „Karte“ in der Kopfleiste: eine zoombare Weltkarte, auf der jede Gruppe ihr eigenes Wissen über die Welt sammelt. Was eine Gruppe verändert, etwa ein erobertes Gebiet oder ein zerstörtes Dorf, ändert sich nur auf ihrer Karte.',
           'Orte lassen sich mit einem Typ (z. B. Stadt, Gasthaus, Ruine) auf die Karte setzen, umbenennen und verschieben. Zu jedem Ort gehören Einträge mit Thema, etwa über eine Person, Handel, Gerüchte oder Gefahren.',
-          'Orte und Einträge einer Gruppe sind ein gemeinsames Notizbuch: Alle Mitglieder sehen und bearbeiten sie, andere Gruppen sehen davon nichts. Bei Charakteren in mehreren Gruppen wird oben in der Seitenleiste gewählt, aus welcher Gruppe heraus die Karte gezeigt wird.',
-          'Was die Spielleitung einer Gruppe aufdeckt, erscheint dort sofort, gegebenenfalls unter dem Namen, unter dem die Gruppe den Ort kennt. Auch Änderungen der übrigen Gruppenmitglieder erscheinen ohne Neuladen.',
-          'Suche sowie Filter nach Ortstyp, Thema der Einträge und Herkunft. Seitenleiste und Filter lassen sich einklappen.',
-          'Die Einträge eines Ortes sind zugeklappt und zeigen nur Titel und Thema; ein Klick klappt einen Eintrag auf. Bei längeren Listen gibt es zusätzlich eine eigene Suche in den Einträgen des Ortes.',
-          'Reiserechner: Eine Route aus Wegpunkten (ein Klick auf einen Ort rastet dort ein) wird in Etappen mit eigener Reiseart, eigenem Tempo, Reisestunden pro Tag und Gelände aufgeteilt, auf Wunsch mit Rasttagen. Ergebnis sind Strecke, Stunden in Bewegung und Reisetage. Strecken lassen sich auch von Hand eintragen, und ein Maßstab unten links zeigt die Entfernungen.',
-          'Karten an Orten: Ein Ort kann eigene Karten haben, etwa einen Stadtplan oder die Stockwerke eines Gebäudes, und auch darauf lassen sich wieder Orte setzen. Gruppen können eigene Karten anlegen, die nur sie sehen.',
+          'Orte und Einträge einer Gruppe sind ein gemeinsames Notizbuch: Alle Mitglieder sehen und bearbeiten sie, andere Gruppen sehen davon nichts. Was die Spielleitung aufdeckt, erscheint dort sofort, gegebenenfalls unter dem Namen, unter dem die Gruppe den Ort kennt. Bei Charakteren in mehreren Gruppen wird die Gruppe oben in der Seitenleiste gewählt.',
+          'Suche und Filter nach Ortstyp, Thema der Einträge und Herkunft. Bei vielen Einträgen hat ein Ort zusätzlich eine eigene Suche.',
+          'Reiserechner: Eine Route aus Wegpunkten wird in Etappen mit eigener Reiseart, eigenem Tempo, Reisestunden pro Tag und Gelände aufgeteilt, auf Wunsch mit Rasttagen. Ergebnis sind Strecke, Stunden in Bewegung und Reisetage. Strecken lassen sich auch von Hand eintragen.',
+          'Gebiete und Linien: Ebenen wie Reviere, Reiche, Grenzen oder Wege haben eine Legende in der Seitenleiste und lassen sich ein- und ausblenden. Ein Klick auf einen Legendeneintrag hebt dessen Gebiete hervor. Gebiete, von denen nur der Umriss bekannt ist, erscheinen schraffiert und ohne Namen.',
+          'Mehrere Karten: Die Kartenauswahl in der Werkzeugleiste wechselt zwischen Kontinenten, Ebenen oder anderen Welten. Auch ein Ort kann eigene Karten haben, etwa einen Stadtplan oder die Stockwerke eines Gebäudes, auf denen sich wieder Orte setzen lassen. Gruppen können eigene Karten anlegen, die nur sie sehen.',
           'Ortspläne: Eine Szene am Virtuellen Tisch lässt sich als Plan an einem Ort speichern und erscheint dann auf der Weltkarte. Umgekehrt wird ein Plan zur neuen Szene. Verborgenes bleibt dabei verborgen. Für Spielende gibt es dafür das neue Tisch-Recht „Ortspläne“.',
-          'Von der Karte eines Ortes führt ein Knopf in der Werkzeugleiste zurück zur Karte darüber, dort ist der Ort gleich ausgewählt.',
-          'Mehrere Karten: Über die Kartenauswahl in der Werkzeugleiste lässt sich zwischen Kontinenten, Ebenen oder anderen Welten wechseln, jede mit eigenen Orten. Beim nächsten Öffnen erscheint die zuletzt gezeigte Karte.',
-          'Eingezeichnete Gebiete und Linien: Die Karte zeigt Ebenen wie Reviere, Reiche, Grenzen oder Wege, jeweils mit Legende in der Seitenleiste. Ebenen lassen sich ein- und ausblenden, ein Klick auf einen Legendeneintrag hebt dessen Gebiete hervor.',
-          'Von manchen Gebieten ist nur der Umriss bekannt: Sie erscheinen schraffiert und ohne Namen.',
           'Man berichet von einem seltsamen Krieger, der mit einem Otterwesen durch die Lande reist.',
-          'Jede Gruppe sieht die Welt so, wie sie durch ihre eigenen Taten geworden ist. Was eine Gruppe verändert, etwa ein erobertes Gebiet oder ein zerstörtes Dorf, ändert sich nur auf ihrer Karte.',
         ],
         admin: [
           '(Spielleiter) Die Spielleitung lädt das Kartenbild hoch und setzt eigene Orte und Einträge, die zunächst nur für sie sichtbar sind. Beides lässt sich einzeln für bestimmte Gruppen oder für alle aufdecken, ein Ort auf Wunsch je Gruppe unter einem eigenen Namen. Die Notizen aller Gruppen sind für die Spielleitung einsehbar.',
-          '(Spielleiter) Die Auswahl „Gruppe im Blick“ hebt hervor, was eine Gruppe kennt: Unbekannte Orte erscheinen blass auf der Karte und am Ende der Liste. Die Einträge eines Ortes stehen in drei Gruppen: bekannt, noch unbekannt (blass) und aus anderen Zeitlinien (zugeklappt). Kennt die Gruppe einen Ort unter eigenem Namen, steht dieser Name vorn und der echte darunter. Neue Orte und Einträge sind dann gleich für diese Gruppe aufgedeckt.',
-          '(Spielleiter) Farbige Punkte an jedem Eintrag zeigen auch im zugeklappten Zustand, welche Gruppen ihn sehen.',
+          '(Spielleiter) Die Auswahl „Gruppe im Blick“ hebt hervor, was eine Gruppe kennt: Unbekannte Orte erscheinen blass auf der Karte und am Ende der Liste. Die Einträge eines Ortes stehen in drei Gruppen: bekannt, noch unbekannt (blass) und aus anderen Zeitlinien (zugeklappt). Kennt die Gruppe einen Ort unter eigenem Namen, steht dieser Name vorn und der echte darunter. Neue Orte und Einträge sind dann gleich für diese Gruppe aufgedeckt. Farbige Punkte an jedem Eintrag zeigen, welche Gruppen ihn sehen.',
           '(Spielleiter) Orte und Notizen von Gruppen lassen sich übernehmen: Ein Gruppenort wird mit einem Ort der Spielleitung zusammengeführt (Notizen und Karten ziehen mit um, die Gruppe kennt den Ort weiter unter ihrem Namen) oder selbst zum Ort der Spielleitung. Eine Gruppennotiz wird, auf Wunsch umformuliert, zu Wissen der Spielleitung und lässt sich dann weiteren Gruppen aufdecken. Übernommenes kann die Gruppe danach nicht mehr bearbeiten.',
-          '(Spielleiter) Der Maßstab wird einmalig über eine gemessene Strecke mit bekannter Länge festgelegt.',
-          '(Spielleiter) Neue Karten der Spielleitung an Orten sind zunächst Entwürfe und werden erst nach dem Freigeben für Gruppen sichtbar.',
-          '(Spielleiter) Weitere Karten wie Kontinente oder Ebenen werden in der Kartenauswahl angelegt, sortiert und gelöscht. Sie sind sofort für alle Gruppen sichtbar, ihre Orte wie gewohnt erst nach dem Aufdecken.',
+          '(Spielleiter) Weitere Karten wie Kontinente oder Ebenen werden in der Kartenauswahl angelegt, sortiert und gelöscht. Sie sind sofort für alle Gruppen sichtbar, ihre Orte wie gewohnt erst nach dem Aufdecken. Karten an Orten sind dagegen zunächst Entwürfe, bis sie freigegeben werden. Der Maßstab wird einmalig über eine gemessene Strecke mit bekannter Länge festgelegt.',
           '(Spielleiter) Gebiete und Linien werden am Rechner gezeichnet: Eine Fläche entsteht Punkt für Punkt und schließt sich mit einem Klick auf den Startpunkt. Ecken rasten an benachbarten Gebieten ein und bleiben mit ihnen verbunden, sodass eine gemeinsame Grenze beim Verschieben auf beiden Seiten mitzieht. Im Zeichenmodus ist eine Übersicht der Tastenkürzel eingeblendet.',
           '(Spielleiter) Im Modus „Bearbeiten“ lassen sich Ecken verschieben, einfügen und löschen. Je Gebiet werden Name und Legendeneintrag (vorhanden oder neu) festgelegt sowie für jede Gruppe, ob sie das Gebiet nicht kennt, nur seinen Umriss oder alles. Legende und Ebene lassen sich dort umbenennen, umfärben, sortieren und löschen. Ein Rechtsklick auf ein Gebiet öffnet dessen Angaben auch ohne diesen Modus.',
           '(Spielleiter) Ebenen lassen sich auf bestimmte Gruppen begrenzen: Mit „Gruppe im Blick“ blendet „Ausblenden“ eine Ebene für diese Gruppe aus, unter „weitere Ebenen“ lässt sie sich wieder hinzufügen. Ohne Gruppe im Blick legt „Gilt für …“ im Modus „Bearbeiten“ alle Gruppen auf einmal fest.',
@@ -254,6 +239,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
           'Charaktere können Begleiter haben: Tiere, Vertraute oder Gefolgsleute wie ein Knappe. Jeder Begleiter hat einen vollständigen eigenen Bogen mit Eigenschaften, Energien, Talenten, Fähigkeiten, Gegenständen und Wunden, aber kein Geld und keine Schicksalspunkte.',
           'Angelegt werden Begleiter über „+ Begleiter“ in der Seitenleiste des eigenen Charakters. Eine Vorlage (Tier, Vertrauter, Gefolgsperson) füllt den neuen Bogen vor, etwa mit Kategorien wie „Ausbildung“ für die Fähigkeiten. Unarten eines Tiers stehen als Nachteile im Reiter „Vorteile & Nachteile“.',
           'Begleiter erscheinen unter ihrem Charakter (Seitenleiste und Charakterübersicht) und zählen nicht als eigene Gruppenmitglieder.',
+          'Gegenstände lassen sich über „Verschieben nach…“ an Begleiter der Gruppe geben und von dort weitergeben, auch wenn der Charakter in keiner Gruppe ist.',
           'Am Virtuellen Tisch hat jeder Begleiter eine eigene Marke und einen eigenen Platz in der Initiative. Die Marken der eigenen Begleiter lassen sich wie die des eigenen Charakters verschieben.',
           'Für Begleiter würfelt in der Regel die Spielleitung direkt von deren Bogen; im Feed steht der Wurf dann unter ihrem Namen. Auf dem Bogen des Begleiters ist angegeben, wer würfelt. Würfelt die Spielleitung, gibt es für den Spieler dort keine Würfel-Knöpfe.',
         ],

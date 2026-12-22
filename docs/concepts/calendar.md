@@ -140,4 +140,5 @@ calendar_entry_notes   (id, entry_id, author_user_id, text, created_at)
   group overview becomes the same action.
 - GM in Verwaltung or on the page: month subtitles and year count per group,
   weekday anchor once.
-- Later: an „Im Kalender" list in a world-map place's panel.
+- No „Im Kalender" list in a world-map place's panel (decided 2026-12-22): the
+  calendar is for journaling, the map doesn't need to know about its entries.
