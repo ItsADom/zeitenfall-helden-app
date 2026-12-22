@@ -613,6 +613,18 @@ body.resizing-dice {
   margin-top: 0.25rem;
   font-size: 0.75rem;
 }
+.feed-kosten,
+.feed-kosten-betrag {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.feed-kosten-betrag input {
+  width: 3.5rem;
+  padding: 0.125rem 0.25rem;
+  font-size: 0.75rem;
+}
 .feed-pending-row {
   display: inline-flex;
   align-items: center;

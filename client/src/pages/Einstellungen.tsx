@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { DynTab } from '@shared/dynamicSections';
@@ -625,49 +625,69 @@ export default function EinstellungenPage() {
 }
 
 /** Account-wide switches for what a roll takes off by itself (server/src/abzug.ts). */
+type Abzug = { munition: boolean; energie: boolean };
+const ABZUG_SCHALTER: { key: keyof Abzug; name: string; hinweis: string }[] = [
+  {
+    key: 'munition',
+    name: 'Munition',
+    hinweis: 'Jede Fernkampf-Probe verbraucht ein Stück der an der Waffe gewählten Munition, ob getroffen oder nicht.',
+  },
+  {
+    key: 'energie',
+    name: 'Energie',
+    hinweis:
+      'Zauber und Fähigkeiten ziehen ihre Kosten ab, sobald das Ergebnis der Probe feststeht: bei Erfolg und Patzer voll, bei einem Fehlschlag zur Hälfte (aufgerundet). Kosten, die nur als Text eingetragen sind, zählen nicht mit.',
+  },
+];
+
 function AbzugPanel() {
-  const [munition, setMunition] = useState<boolean | null>(null);
+  const [an, setAn] = useState<Abzug | null>(null);
   const [fehler, setFehler] = useState('');
   useEffect(() => {
-    apiGet<{ munition: boolean }>('/api/me/abzug')
-      .then((d) => setMunition(d.munition))
+    apiGet<Abzug>('/api/me/abzug')
+      .then(setAn)
       .catch(() => setFehler('Die Einstellung konnte nicht geladen werden.'));
   }, []);
-  const schalte = (an: boolean) => {
+  const schalte = (key: keyof Abzug, wert: boolean) => {
+    const setze = (w: boolean) => setAn((alt) => alt && { ...alt, [key]: w });
     setFehler('');
-    setMunition(an);
-    apiPut<{ munition: boolean }>('/api/me/abzug', { munition: an })
-      .then((d) => setMunition(d.munition))
+    setze(wert);
+    apiPut<Abzug>('/api/me/abzug', { [key]: wert })
+      .then((d) => setze(d[key]))
       .catch(() => {
-        setMunition(!an);
+        setze(!wert);
         setFehler('Die Einstellung wurde nicht gespeichert.');
       });
   };
   return (
     <div className="panel" id="abzug">
       <h3>Automatisch abziehen</h3>
-      <div className="set-row">
-        <span className="set-label">Munition</span>
-        <button
-          type="button"
-          className={`theme-switch${munition ? ' on' : ''}`}
-          role="switch"
-          aria-checked={!!munition}
-          aria-label="Munition automatisch abziehen"
-          disabled={munition === null}
-          onClick={() => schalte(!munition)}
-        >
-          <span className="theme-switch-track" aria-hidden>
-            <span className="theme-switch-knob" />
-          </span>
-          <span className="theme-switch-text">{munition ? 'An' : 'Aus'}</span>
-        </button>
-      </div>
+      {ABZUG_SCHALTER.map(({ key, name, hinweis }) => (
+        <Fragment key={key}>
+          <div className="set-row">
+            <span className="set-label">{name}</span>
+            <button
+              type="button"
+              className={`theme-switch${an?.[key] ? ' on' : ''}`}
+              role="switch"
+              aria-checked={!!an?.[key]}
+              aria-label={`${name} automatisch abziehen`}
+              disabled={an === null}
+              onClick={() => schalte(key, !an?.[key])}
+            >
+              <span className="theme-switch-track" aria-hidden>
+                <span className="theme-switch-knob" />
+              </span>
+              <span className="theme-switch-text">{an?.[key] ? 'An' : 'Aus'}</span>
+            </button>
+          </div>
+          <p className="muted">{hinweis}</p>
+        </Fragment>
+      ))}
       {fehler && <p className="error">{fehler}</p>}
       <p className="muted">
-        Jede Fernkampf-Probe verbraucht ein Stück der an der Waffe gewählten Munition, ob getroffen oder nicht. Im Chat
-        steht darunter, wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung. „Zurücklegen“
-        macht es rückgängig. Gilt für alle eigenen Charaktere und Begleiter, sofort wirksam.
+        Im Chat steht unter dem Wurf, wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung.
+        „Zurücklegen“ macht es rückgängig. Gilt für alle eigenen Charaktere und Begleiter, sofort wirksam.
       </p>
     </div>
   );

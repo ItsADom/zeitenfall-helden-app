@@ -1,4 +1,5 @@
 import { ATTR_CODES, ATTR_LABELS, RESOURCE_KEYS } from '@shared/types';
+import { KOSTEN_KUERZEL } from '@shared/kosten';
 import type { ResourceKey } from '@shared/types';
 import { applyFilterBonus, computeResource, psycheMax, psycheProzent } from '@shared/rules';
 import { attrsMitBoni, resourceInputMitBoni } from '@shared/items';
@@ -32,7 +33,6 @@ const TRAINING_LESE_MAX = 4;
 // weiterhin alles im Detail, die Leiste die stets sichtbare Teilmenge.
 
 // Kurzformen für die enge Spalte — im Spiel ohnehin so gerufen.
-const RES_ABBR: Record<ResourceKey, string> = { le: 'LP', aus: 'AUS', ase: 'ASP' };
 const RES_FULL: Record<ResourceKey, string> = { le: 'Lebensenergie', aus: 'Ausdauer', ase: 'Astralenergie' };
 
 // Die Breite ist frei einstellbar, aber gedeckelt: zu schmal zerdrückt die
@@ -183,7 +183,7 @@ function SidebarPools() {
           const prozent = maxEff > 0 ? Math.round((akt / maxEff) * 100) : null;
           return (
             <div className={`side-pool${cls ? ` ${cls}` : ''}`} key={key}>
-              <PoolHead label={RES_ABBR[key]} title={key === 'ase' && meta.gefiltert ? `${RES_FULL[key]} (gefiltert)` : RES_FULL[key]} prozent={prozent} />
+              <PoolHead label={KOSTEN_KUERZEL[key]} title={key === 'ase' && meta.gefiltert ? `${RES_FULL[key]} (gefiltert)` : RES_FULL[key]} prozent={prozent} />
               <AktuellFeld value={akt} max={maxEff} onChange={(v) => setAktuell(key, v)} />
             </div>
           );

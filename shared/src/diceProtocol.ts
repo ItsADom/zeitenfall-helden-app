@@ -80,6 +80,33 @@ export interface Verbrauch {
   zurueck?: true;
 }
 
+/** One energy a spell or ability costs. */
+export interface EnergiePosten {
+  /** A ResourceKey or the name of a special energy (shared/src/kosten.ts). */
+  energie: string;
+  name: string;
+  /** What it costs: the full price while `offen`, afterwards what the result made of it. */
+  betrag: number;
+  /** What was really taken off; less than `betrag` when there wasn't enough. */
+  genommen: number;
+  /** What was left right after. */
+  rest: number;
+  /** "4 bis X": the real amount can be entered under the roll. */
+  variabel?: true;
+}
+
+/** Energy a spell or ability costs (server/src/abzug.ts). Sent only to the roller and the GM. */
+export interface EnergieKosten {
+  charId: number;
+  /** The form whose energies pay for it. */
+  sheetId: number;
+  posten: EnergiePosten[];
+  /** Nothing taken off yet: a confirmation is still to be rolled. */
+  offen?: true;
+  /** Given back afterwards. */
+  zurueck?: true;
+}
+
 export interface ProbeRollPayload {
   mode: 'probe';
   source: ProbeSource;
@@ -131,6 +158,7 @@ export interface ProbeRollPayload {
    */
   forcedByGm?: boolean;
   verbrauch?: Verbrauch;
+  kosten?: EnergieKosten;
 }
 
 export interface ExpressionRollPayload {
@@ -444,8 +472,10 @@ export type ClientToServerMessage =
   // Einen offenen Bestätigungswurf erledigen: werfen, oder mit skip:true
   // verwerfen (nicht jeder W20-Wurf kennt Patzer). Nur der Werfer selbst.
   | { type: 'roll.confirm'; reqId: string; entryId: number; dieIndex: number; skip?: boolean }
-  // „Zurücklegen": gives back the ammunition this roll used up. The roller or the GM.
+  // „Zurücklegen": gives back the ammunition or energy this roll used up. The roller or the GM.
   | { type: 'roll.zuruecklegen'; reqId: string; entryId: number }
+  // The real amount of a variable cost („4 bis X"): what is taken off in the end. The roller or the GM.
+  | { type: 'roll.kosten'; reqId: string; entryId: number; index: number; betrag: number }
   | { type: 'roll.pending.request'; reqId: string; source: ProbeSource; targetUserId: number; targetCharId: number; modifier?: number }
   | { type: 'roll.pending.accept'; reqId: string; requestId: string; modifier?: number }
   | { type: 'roll.pending.decline'; reqId: string; requestId: string }

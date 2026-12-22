@@ -1,12 +1,14 @@
+import { useState } from 'react';
 import type { DieConfirmation, PendingConfirmation, TripleEvent } from '@shared/dice';
 import { detectTripleEvent, diceSidesForExpression } from '@shared/dice';
 import { formulaToText, type FormulaNode } from '@shared/formula';
-import type { FeedEntry, RollFeedEntry, RollVisibility } from '@shared/diceProtocol';
+import type { EnergieKosten, FeedEntry, RollFeedEntry, RollVisibility } from '@shared/diceProtocol';
+import { MAX_KOSTEN } from '@shared/kosten';
 import { useAuth } from '../../App';
 import { useDicePanel } from './DicePanelProvider';
 import Die from './Die';
 // Sämtliche Wortlaute stehen in labels.ts — hier wird nur ausgewählt, welcher.
-import { CONFIRM, OUTCOME, PART, PENDING, TRIPLE, VERBRAUCH, VISIBILITY } from './labels';
+import { CONFIRM, KOSTEN, OUTCOME, PART, PENDING, TRIPLE, VERBRAUCH, VISIBILITY } from './labels';
 
 function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -133,6 +135,51 @@ function PendingConfirmations({ entryId, pending, mine }: { entryId: number; pen
 // dabei ablesbar bleibt.
 function TripleBanner({ event }: { event: TripleEvent }) {
   return <div className={`feed-triple feed-triple--${event}`}>{TRIPLE[event].title}</div>;
+}
+
+/** What the roll cost in energy, with undo and, for „4 bis X", the real amount. */
+function KostenZeile({ entryId, kosten }: { entryId: number; kosten: EnergieKosten }) {
+  const { legeZurueck, setzeKosten } = useDicePanel();
+  // Not taken off yet: a confirmation is still open.
+  if (kosten.offen) return null;
+  return (
+    <div className="feed-verbrauch muted">
+      {kosten.posten.map((p, i) => (
+        <span className="feed-kosten" key={p.energie}>
+          {kosten.zurueck ? KOSTEN.zurueck(p) : KOSTEN.text(p)}
+          {p.variabel && !kosten.zurueck && (
+            // A new amount from the server starts the field afresh.
+            <KostenBetrag key={p.betrag} name={p.name} betrag={p.betrag} onSetze={(b) => setzeKosten(entryId, i, b)} />
+          )}
+        </span>
+      ))}
+      {!kosten.zurueck && kosten.posten.some((p) => p.genommen > 0) && (
+        <button className="small" title={KOSTEN.zurueckHint} onClick={() => legeZurueck(entryId)}>
+          {VERBRAUCH.zurueck}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function KostenBetrag({ name, betrag, onSetze }: { name: string; betrag: number; onSetze: (betrag: number) => void }) {
+  const [text, setText] = useState(String(betrag));
+  const wert = /^\d+$/.test(text.trim()) ? Number(text) : null;
+  const gueltig = wert !== null && wert <= MAX_KOSTEN && wert !== betrag;
+  return (
+    <form
+      className="feed-kosten-betrag"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (gueltig) onSetze(wert);
+      }}
+    >
+      <input inputMode="numeric" value={text} aria-label={KOSTEN.betrag(name)} title={KOSTEN.betragHint} onChange={(e) => setText(e.target.value)} />
+      <button type="submit" className="small" disabled={!gueltig}>
+        {KOSTEN.setzen}
+      </button>
+    </form>
+  );
 }
 
 function RollView({ entry, grouped }: { entry: RollFeedEntry; grouped?: boolean }) {
@@ -323,6 +370,7 @@ function RollView({ entry, grouped }: { entry: RollFeedEntry; grouped?: boolean 
       {tripleEvent && <TripleBanner event={tripleEvent} />}
       <Confirmations confirmations={roll.confirmations} />
       <PendingConfirmations entryId={entry.id} pending={roll.pending} mine={canConfirm} />
+      {isProbe && roll.kosten && <KostenZeile entryId={entry.id} kosten={roll.kosten} />}
       {verbrauch && (
         <div className="feed-verbrauch muted">
           {VERBRAUCH.text(verbrauch)}

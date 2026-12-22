@@ -32,7 +32,7 @@ export interface Ability {
   kategorien: string[]; // Namen aus der Kategorie-Liste des Charakters
   stufe: number; // Zauberstufe bzw. Fähigkeitsstufe (Ganzzahl)
   komplexitaet: number; // nur magisch sinnvoll — speist die Magiepunkte
-  kosten: string; // AP-Kosten, Freitext („2 bis X", „min 20")
+  kosten: string; // Text („5 ASP + 2 LP", „2 bis X"), read through leseKosten (kosten.ts)
   probe: string; // Probenausdruck „FF+FF+KL" (frei, auch mehr als drei Attribute)
   effekt: string;
   fortschritt: number; // Lernfortschritt / investierte Punkte (im Reiter editierbar)

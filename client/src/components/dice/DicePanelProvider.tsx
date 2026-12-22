@@ -241,8 +241,10 @@ interface DicePanelCtxValue {
   ) => void;
   /** Offenen Bestätigungswurf erledigen — werfen, oder mit skip verwerfen. */
   confirmDie: (entryId: number, dieIndex: number, skip?: boolean) => void;
-  /** Gives back the ammunition a roll used up. */
+  /** Gives back the ammunition or energy a roll used up. */
   legeZurueck: (entryId: number) => void;
+  /** The real amount of a variable cost („4 bis X"). */
+  setzeKosten: (entryId: number, index: number, betrag: number) => void;
   /** Offene „SL + Spieler"-Anfragen, die diesen Nutzer betreffen. */
   pendingRequests: PendingRollRequest[];
   /**
@@ -498,6 +500,7 @@ export function useDicePanel(): DicePanelCtxValue {
       rollWaffenlosDamage: () => {},
       confirmDie: () => {},
       legeZurueck: () => {},
+      setzeKosten: () => {},
       pendingRequests: [],
       groupRequests: [],
       coopPools: [],
@@ -1377,6 +1380,11 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
     [sendMsg],
   );
 
+  const setzeKosten = useCallback(
+    (entryId: number, index: number, betrag: number) => sendMsg({ type: 'roll.kosten', reqId: crypto.randomUUID(), entryId, index, betrag }),
+    [sendMsg],
+  );
+
   const requestProbe = useCallback(
     (forGroupId: number, targetUserId: number, targetCharId: number, source: ProbeSource, modifier?: number) => {
       // Wie beim Würfeln vom Bogen: erst in den Raum dieser Gruppe, dann
@@ -1786,6 +1794,7 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
         rollWaffenlosDamage,
         confirmDie,
         legeZurueck,
+        setzeKosten,
         pendingRequests,
         groupRequests,
         coopPools,

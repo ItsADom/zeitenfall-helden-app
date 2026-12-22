@@ -91,13 +91,9 @@ export const TALENT_BONUS_FELDER: TalentBonusFeld[] = ['taw', 'at', 'pa', 'bl', 
 // Nur bei kind === 'element' relevant: was der Bonus innerhalb des Elements
 // trifft. 'probe' ist wie bei talent eine direkte, unskalierte Erschwernis/
 // Erleichterung auf die Probe-Zahl (siehe elementProbeBonus() unten). Die
-// drei ResourceKeys (le/aus/ase) zielen auf die Zauberkosten — ABER: `kosten`
-// bei Ability ist Freitext ("2 bis X", "min 20") und Kosten können mehrere
-// Energien gleichzeitig mischen (z. B. Blutmagie: LE + AsP), es gibt also
-// keine einheitliche Formel, die ein Bonus rechnerisch anfassen könnte. Ein
-// Kosten-Bonus wirkt deshalb NICHT auf die Formel selbst, sondern wird nur
-// als beschriftete Anmerkung danebengestellt (siehe elementKostenBoni()) —
-// eine Zeile pro betroffener Energie, falls die Kosten gemischt sind.
+// drei ResourceKeys (le/aus/ase) zielen auf die Zauberkosten: one bonus per
+// energy, shown as a note next to the costs (the text itself stays as typed)
+// and counted in by the automatic deduction (kostenMitBoni in kosten.ts).
 export type ElementBonusFeld = 'probe' | ResourceKey;
 export const ELEMENT_BONUS_FELDER: ElementBonusFeld[] = ['probe', ...RESOURCE_KEYS];
 
@@ -1105,8 +1101,7 @@ export function elementProbeBonus(element: string, boni: StatBoni): number {
   return boni.elementProbe[element] ?? 0;
 }
 
-// Kosten-Anmerkung für ein Element: Energie -> Bonuszahl, reine Anzeige (siehe
-// ElementBonusFeld) — es gibt kein Feld, das mechanisch verändert würde.
+// Bonus on an element's costs: energy -> number (see ElementBonusFeld).
 export function elementKostenBoni(element: string, boni: StatBoni): Partial<Record<ResourceKey, number>> {
   return boni.elementKosten[element] ?? {};
 }

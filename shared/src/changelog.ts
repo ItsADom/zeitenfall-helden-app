@@ -278,6 +278,17 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         ],
       },
       {
+        title: 'Zauber und Fähigkeiten verbrauchen Energie',
+        added: [
+          'Auf Wunsch ziehen Zauber und Fähigkeiten beim Würfeln ihre Kosten selbst ab, auch von Spezialenergien. Bei Erfolg und Patzer sind es die vollen Kosten, bei einem Fehlschlag die Hälfte (aufgerundet). Boni auf die Kosten eines Elements zählen mit. Eingeschaltet wird das in den Einstellungen unter „Automatisch abziehen“, getrennt von der Munition.',
+          'Abgezogen wird erst, wenn das Ergebnis feststeht, also nach einer Bestätigung. Unter dem Wurf im Chat steht, was abgezogen wurde und wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung. „Zurücklegen“ macht es rückgängig. Reicht die Energie nicht, bleibt der Wurf möglich, und der Vorrat sinkt höchstens auf 0.',
+          'Bei Kosten wie „4 bis X“ wird zuerst das Minimum abgezogen. Der tatsächliche Betrag lässt sich danach unter dem Wurf eintragen.',
+        ],
+        changed: [
+          'Kosten bestehen im Dialog aus Betrag und Energie, mit „+ Kosten“ auch aus mehreren (z. B. 5 ASP + 2 LP). Bestehende Angaben wie „5 AP“ oder eine reine Zahl bei Zaubern werden als Astralenergie verstanden. Andere Angaben wie „1 AP pro Satz“ bleiben als Text stehen und werden nicht abgezogen, ebenso eine reine Zahl bei Fähigkeiten, bis eine Energie gewählt ist.',
+        ],
+      },
+      {
         title: 'Tage im Chat',
         added: [
           'Eine schmale Linie mit Datum trennt im Chat die Tage voneinander (z. B. „03. März 2026“). So ist erkennbar, welche Würfe zu welchem Spielabend gehören. Um Mitternacht beginnt ein neuer Tag.',

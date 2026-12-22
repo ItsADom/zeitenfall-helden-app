@@ -23,11 +23,11 @@ export function canSeeFeedEntry(
   return entry.authorUserId === viewer.userId || entry.gmUserId === viewer.userId;
 }
 
-/** What this viewer may see OF an entry they may see: a player's ammunition concerns only them and the GM. */
+/** What this viewer may see OF an entry they may see: what a roll used up concerns only the roller and the GM. */
 export function fuerBetrachter(entry: FeedEntry, viewer: { userId: number; isGm: boolean }): FeedEntry {
-  if (entry.kind !== 'roll' || entry.roll.mode !== 'probe' || !entry.roll.verbrauch) return entry;
+  if (entry.kind !== 'roll' || entry.roll.mode !== 'probe' || (!entry.roll.verbrauch && !entry.roll.kosten)) return entry;
   if (viewer.isGm || entry.authorUserId === viewer.userId) return entry;
-  const { verbrauch: _verbrauch, ...roll } = entry.roll;
+  const { verbrauch: _verbrauch, kosten: _kosten, ...roll } = entry.roll;
   return { ...entry, roll };
 }
 

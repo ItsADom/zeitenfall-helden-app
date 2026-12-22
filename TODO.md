@@ -140,31 +140,6 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
     Verwaltung > Benutzer role column is cut off (the table scrolls, so it is
     reachable), and the floating "Bemalen" tool chip slightly overlaps the right
     edge of an open VTT picker.
-- [sketch] **Use up energy for spells and abilities** (the last feature for 1.0,
-  then only polishing and the "Was ist neu" pop-up): like the ammunition counter
-  (`server/src/abzug.ts`). The poll approved both.
-   - Decided: two fields in the dialog, the cost as a number and a selector with
-     the energies the character has (fixed and special ones). Own switch in the
-     settings, per account, off by default. A failed probe costs half, a critical
-     failure the full cost.
-   - Proposed, not confirmed yet:
-     - Each cost is a row, "+ Kosten" adds another one (5 ASP + 2 LP = two rows).
-     - Deduct once the result is final, so after any confirmation roll (it decides
-       about the critical failure).
-     - Line under the roll ("5 ASP, noch 18") with an undo button, only for the
-       player and the GM.
-     - Not enough energy: the roll still works, the energy stops at 0, with a hint.
-     - Without a roll (passive abilities) nothing is deducted.
-   - **Questions to answer before building:**
-     1. Rounding: what is half of 5? Proposal: round up to 3.
-     2. Variable costs ("2 bis X", "min 20"): take off the minimum, and the player
-        enters the real amount under the roll. OK?
-     3. Existing costs: convert plain numbers and "5 AP" automatically, keep the
-        rest ("1 AP pro Satz") as text until someone edits it. Does "AP" always
-        mean astral energy, and does a plain number on a spell mean it too?
-     4. Item bonuses on an element's costs (`elementKostenBoni`, only shown so
-        far): should they count when deducting? Proposal: yes, never below 0.
-     5. Does a critical success cost the full amount too, or less?
 - [sketch] **Travel route into the calendar** (after 1.0; the developer collects
   opinions first): a button in the travel calculator writes its result as a
   calendar entry ("Birkenfurt → Hohenwacht, 3 Reisetage"). It only writes the

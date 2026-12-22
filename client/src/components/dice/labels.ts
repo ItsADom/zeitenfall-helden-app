@@ -76,6 +76,19 @@ export const VERBRAUCH = {
   zurueckHint: 'Der Schuss fand nicht statt: das verbrauchte Stück kommt zurück ins Inventar',
 };
 
+/** Energy a spell or ability cost. Only the roller and the GM get to see it. */
+export const KOSTEN = {
+  text: (p: { name: string; betrag: number; genommen: number; rest: number }): string =>
+    p.genommen < p.betrag
+      ? `${p.genommen} von ${p.betrag} ${p.name} abgezogen, mehr war nicht da`
+      : `${p.betrag} ${p.name}, noch ${p.rest}`,
+  zurueck: (p: { name: string; rest: number }): string => `${p.name}: zurückgelegt, noch ${p.rest}`,
+  zurueckHint: 'Der Zauber oder die Fähigkeit fand nicht statt: die abgezogene Energie kommt zurück',
+  betrag: (name: string): string => `Tatsächlich verbraucht (${name})`,
+  betragHint: 'Die Kosten sind nach oben offen: Hier lässt sich eintragen, wie viel insgesamt abgezogen wird',
+  setzen: 'Setzen',
+};
+
 /** Hinweis an Einträgen, die nicht alle sehen. */
 export const VISIBILITY = {
   hidden: '🔒 nur für dich',

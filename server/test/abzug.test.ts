@@ -76,7 +76,7 @@ const schuss = (itemId = bogen) => ({ type: 'roll.probe', charId: held, visibili
 
 describe('ammunition counter', () => {
   it('is off by default and changes nothing', async () => {
-    expect((await s.api('GET', '/me/abzug', createUser())).body).toEqual({ munition: false });
+    expect((await s.api('GET', '/me/abzug', createUser())).body).toEqual({ munition: false, energie: false });
     const p = await raum(spieler);
     expect(await p.sende(schuss())).toBe('ok');
     expect(bestand()).toBe(2);

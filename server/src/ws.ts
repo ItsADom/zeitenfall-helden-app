@@ -56,7 +56,7 @@ import {
 } from 'shared';
 import { getSessionToken, userForToken } from './auth.js';
 import { activeSheetId, displayName as formDisplayName, loadItems, loadList, loadNaturalArmor } from './characterData.js';
-import { legeZurueck, verbrauche } from './abzug.js';
+import { legeZurueck, setzeKosten, verbrauche, verrechneKosten } from './abzug.js';
 import { db } from './db.js';
 import { performExpressionRoll, performProbeRoll, rollD20, rollSeed } from './dice.js';
 import { computeProbeForCharacter, makeNameLookup, parseProbeSource, type NamedProbe } from './diceSource.js';
@@ -817,7 +817,7 @@ function revealGroupResults(request: GroupRollRequest, order: number[], held: Ma
     // groupRollId (request.id) markiert nur die WÜRFE/PÄSSE selbst, nicht die
     // Kopfzeile — die zieht ihre eigene, unverwechselbare Optik schon aus der
     // „/me"-Formatierung.
-    if (entry.kind === 'roll') insertFeedRoll(request.groupId, entry.author, null, 'public', entry.roll, request.id);
+    if (entry.kind === 'roll') insertFeedRoll(request.groupId, entry.author, null, 'public', verrechneKosten(entry.roll), request.id);
     else insertFeedMessage(request.groupId, entry.author, 'hat gepasst.', true, request.id);
   }
   broadcastToGroupRequest(request, { type: 'roll.group.revealed', requestId: request.id });
@@ -1177,7 +1177,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         narrow: result.narrow,
         criticalSuccess: result.criticalSuccess,
       };
-      insertFeedRoll(meta.groupId, author, gmUserId, visibility, roll);
+      insertFeedRoll(meta.groupId, author, gmUserId, visibility, verrechneKosten(roll));
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
     }
@@ -1213,10 +1213,11 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         roll.mode === 'probe'
           ? { ...roll, ...resolveProbeRoll(roll.dice, done, roll.probeZahl, roll.modifier) }
           : { ...roll, ...resolveExpressionRoll(roll.expression, roll.dice, done, roll.rawSum) };
-      updateFeedRoll(loaded.entry.id, meta.groupId, next);
+      updateFeedRoll(loaded.entry.id, meta.groupId, verrechneKosten(next));
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
     }
+    case 'roll.kosten':
     case 'roll.zuruecklegen': {
       const loaded = loadFeedEntry(Number(msg.entryId));
       const entry = loaded?.entry;
@@ -1227,7 +1228,8 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Wurf nicht gefunden' });
         return;
       }
-      const fehler = legeZurueck(entry, meta.groupId);
+      const fehler =
+        msg.type === 'roll.kosten' ? setzeKosten(entry, meta.groupId, msg.index, msg.betrag) : legeZurueck(entry, meta.groupId);
       send(ws, fehler ? { type: 'error', reqId: msg.reqId, message: fehler } : { type: 'ack', reqId: msg.reqId });
       return;
     }
@@ -1521,6 +1523,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
           roll: {
             mode: 'probe',
             source: pool.source,
+            ...verbrauche(m.charId, pool.source),
             label: computed.label,
             n: computed.n,
             probeZahl: computed.probeZahl,
@@ -1547,7 +1550,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
           pool.mode === 'competitive' ? `schlägt einen Wettstreit vor: ${pool.label}` : `schlägt eine Kooperationsprobe vor: ${pool.label}`,
           true,
         );
-        for (const r of rolls) insertFeedRoll(meta.groupId, r.author, null, 'public', r.roll, pool.id, pool.mode);
+        for (const r of rolls) insertFeedRoll(meta.groupId, r.author, null, 'public', verrechneKosten(r.roll), pool.id, pool.mode);
       }
       broadcastUngefiltert(meta.groupId, { type: 'roll.coop.closed', poolId: pool.id });
       send(ws, { type: 'ack', reqId: msg.reqId });
@@ -1641,7 +1644,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         if (groupReq) broadcastGroupMember(groupReq, request.targetCharId, 'rolled');
         if (done && groupReq) revealGroupResults(groupReq, done.order, done.held);
       } else {
-        insertFeedRoll(meta.groupId, resolveAuthor(meta, request.targetCharId), request.gmUserId, 'gm_player', roll);
+        insertFeedRoll(meta.groupId, resolveAuthor(meta, request.targetCharId), request.gmUserId, 'gm_player', verrechneKosten(roll));
       }
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
@@ -1709,7 +1712,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         if (groupReq) broadcastGroupMember(groupReq, request.targetCharId, 'rolled');
         if (done && groupReq) revealGroupResults(groupReq, done.order, done.held);
       } else {
-        insertFeedRoll(meta.groupId, author, request.gmUserId, 'gm_player', roll);
+        insertFeedRoll(meta.groupId, author, request.gmUserId, 'gm_player', verrechneKosten(roll));
       }
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;

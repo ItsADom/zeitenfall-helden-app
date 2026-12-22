@@ -1088,6 +1088,7 @@ db.exec(`
   if (!cols.has('dice_shortcuts')) db.exec("ALTER TABLE users ADD COLUMN dice_shortcuts TEXT NOT NULL DEFAULT ''");
   // „Automatisch abziehen" (abzug.ts): off until the player switches it on.
   if (!cols.has('abzug_munition')) db.exec('ALTER TABLE users ADD COLUMN abzug_munition INTEGER NOT NULL DEFAULT 0');
+  if (!cols.has('abzug_energie')) db.exec('ALTER TABLE users ADD COLUMN abzug_energie INTEGER NOT NULL DEFAULT 0');
 }
 
 // Migration: Selbst-Anlage von Charakteren mit ausstehender Gruppen-Freigabe.

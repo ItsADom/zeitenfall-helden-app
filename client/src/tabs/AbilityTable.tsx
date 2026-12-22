@@ -1,11 +1,11 @@
 import { Fragment, useState } from 'react';
 import type { Ability, Attributes } from '@shared/abilities';
 import { ABILITY_FORTSCHRITT_MAX, abilityGrade, abilityGradeLabel, groupAbilities } from '@shared/abilities';
+import { KOSTEN_KUERZEL } from '@shared/kosten';
 import type { StatBoni } from '@shared/items';
 import { elementKostenBoni, elementKostenBonusKey, elementProbeBonus, elementProbeBonusKey } from '@shared/items';
 import { probeExprHasWeaponTerm, probeExprZahl, signaturErleichterung } from '@shared/rules';
 import { RESOURCE_KEYS } from '@shared/types';
-import type { ResourceKey } from '@shared/types';
 import { AbilityEditDialog } from '../components/AbilityEditDialog';
 import { BonusWert } from '../components/BonusWert';
 import { AlwaysEditable, useDialogeOffen } from '../components/displayMode';
@@ -16,9 +16,6 @@ import { Field, NumInput } from '../components/inputs';
 import { CollapsedText } from '../components/notes';
 import { usePersistedState } from '../components/persist';
 import { useChar } from '../pages/Character';
-
-// Kürzel wie in der Charakterbogen-Seitenleiste (CharacterSidebar.tsx RES_ABBR).
-const RES_ABBR: Record<ResourceKey, string> = { le: 'LP', aus: 'AUS', ase: 'ASP' };
 
 // Gemeinsame Ansicht für die Reiter „Zauber" und „Fähigkeiten" auf die eine
 // Stammliste (data.abilities). Bearbeitet wird direkt hier: „+ Zauber" bzw.
@@ -331,6 +328,7 @@ export function AbilityTable({
         abilities={data.abilities}
         elements={elementVorschlaege}
         kategorien={kategorieVorschlaege}
+        spezialenergien={data.special.map((s) => s.name)}
         onSave={(p) => dlg?.uid && patch(dlg.uid, p)}
         onAdd={addNew}
         onDelete={() => dlg?.uid && remove(dlg.uid)}
@@ -384,9 +382,8 @@ function AbilityRow({
   const signaturBonus = a.signatur ? signaturErleichterung(a.probe) : 0;
   const pz = pzBase != null ? pzBase + elementProbeBonus(a.element, stats) + signaturBonus : pzBase;
   const needsWeapon = probeExprHasWeaponTerm(a.probe);
-  // Anmerkung neben `kosten` statt Verrechnung — siehe elementKostenBoni
-  // (shared/src/items.ts): kosten ist Freitext und kann mehrere Energien
-  // mischen (z. B. Blutmagie LE+AsP), es gibt keine Formel zum Anfassen.
+  // Shown next to the costs as typed; the automatic deduction counts it in
+  // (kostenMitBoni, shared/src/kosten.ts).
   const kostenBoni = elementKostenBoni(a.element, stats);
   return (
     <tr
@@ -450,7 +447,7 @@ function AbilityRow({
               <span className="muted">
                 {' '}
                 {v > 0 ? '+' : ''}
-                {v} {RES_ABBR[k]}
+                {v} {KOSTEN_KUERZEL[k]}
               </span>
             </BonusWert>
           );

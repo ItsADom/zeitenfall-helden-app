@@ -2,6 +2,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { patchAbgleichen } from '@shared/abgleich';
 import type { Ability } from '@shared/abilities';
 import { ABILITY_GRADE_MAX, ABILITY_STUFE_MAX, abilityGrade, abilityGradeLabel, makeAbilityUid } from '@shared/abilities';
+import type { KostenTeil } from '@shared/kosten';
+import { leseKosten, MAX_KOSTEN, schreibeKosten } from '@shared/kosten';
+import { RESOURCE_KEYS, RESOURCE_LABELS } from '@shared/types';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
 import { useGeaendert } from './useGeaendert';
@@ -26,6 +29,7 @@ export function AbilityEditDialog({
   abilities,
   elements,
   kategorien,
+  spezialenergien,
   onSave,
   onAdd,
   onDelete,
@@ -40,6 +44,8 @@ export function AbilityEditDialog({
   abilities: Ability[];
   elements: string[];
   kategorien: string[];
+  /** Names of the character's special energies, offered next to the fixed three. */
+  spezialenergien: string[];
   onSave?: (patch: Partial<Ability>) => void;
   onAdd?: (a: Ability) => void;
   onDelete?: () => void;
@@ -50,7 +56,8 @@ export function AbilityEditDialog({
   const [kategorienText, setKategorienText] = useState('');
   const [stufe, setStufe] = useState(0);
   const [komplexitaet, setKomplexitaet] = useState(0);
-  const [kosten, setKosten] = useState('');
+  const [teile, setTeile] = useState<KostenTeil[]>([]);
+  const [zusatz, setZusatz] = useState('');
   const [probe, setProbe] = useState('');
   const [effekt, setEffekt] = useState('');
   const [notiz, setNotiz] = useState('');
@@ -63,6 +70,8 @@ export function AbilityEditDialog({
 
   // As it was when the dialog opened: only what the dialog changed is saved.
   const anfang = useRef<Ability | undefined>(undefined);
+  // The costs as read on opening: untouched ones keep the player's own spelling.
+  const kostenAnfang = useRef('');
   // Layout effect, not a plain effect: the fields must be (re)filled BEFORE the
   // freshly opened dialog is painted. With useEffect the first frame showed
   // the previously edited entry's values, and fast typing (autofocus) could
@@ -70,6 +79,10 @@ export function AbilityEditDialog({
   useLayoutEffect(() => {
     if (!open) return;
     anfang.current = ability;
+    const kosten = leseKosten(ability?.kosten ?? '', isMagisch, spezialenergien);
+    kostenAnfang.current = JSON.stringify(kosten);
+    setTeile(kosten.teile);
+    setZusatz(kosten.zusatz);
     if (ability) {
       setName(ability.name);
       setElement(ability.element);
@@ -77,7 +90,6 @@ export function AbilityEditDialog({
       setKategorienText(ability.kategorien.join(', '));
       setStufe(ability.stufe);
       setKomplexitaet(ability.komplexitaet);
-      setKosten(ability.kosten);
       setProbe(ability.probe);
       setEffekt(ability.effekt);
       setNotiz(ability.notiz);
@@ -92,7 +104,6 @@ export function AbilityEditDialog({
       setKategorienText('');
       setStufe(magisch ? 1 : 0);
       setKomplexitaet(magisch ? 1 : 0);
-      setKosten('');
       setProbe('');
       setEffekt('');
       setNotiz('');
@@ -105,7 +116,7 @@ export function AbilityEditDialog({
   }, [open, ability?.uid, magisch]);
   const geaendert = useGeaendert(
     open,
-    [name, element, kategorienText, stufe, komplexitaet, kosten, probe, effekt, notiz, passiv, signatur, favorit, derivedFrom],
+    [name, element, kategorienText, stufe, komplexitaet, teile, zusatz, probe, effekt, notiz, passiv, signatur, favorit, derivedFrom],
     [ability?.uid, magisch],
   );
 
@@ -135,6 +146,14 @@ export function AbilityEditDialog({
   );
   const grade = ability ? abilityGrade(ability, byUid) : 1;
 
+  const setTeil = (i: number, patch: Partial<KostenTeil>) => setTeile((alt) => alt.map((t, j) => (j === i ? { ...t, ...patch } : t)));
+
+  // The usual energy first, for a further row one that isn't in use yet.
+  const naechsteEnergie = () => {
+    const ueblich = isMagisch ? 'ase' : 'aus';
+    return [ueblich, ...RESOURCE_KEYS].find((k) => teile.every((t) => t.energie !== k)) ?? ueblich;
+  };
+
   const close = () => onClose();
 
   const commit = () => {
@@ -145,7 +164,7 @@ export function AbilityEditDialog({
       kategorien: kategorienVal,
       stufe,
       komplexitaet: isMagisch ? komplexitaet : 0,
-      kosten,
+      kosten: ability && JSON.stringify({ teile, zusatz }) === kostenAnfang.current ? (anfang.current ?? ability).kosten : schreibeKosten({ teile, zusatz }),
       probe,
       effekt,
       notiz,
@@ -261,10 +280,55 @@ export function AbilityEditDialog({
         </select>
       </label>
 
-      <label className="dlg-field">
+      <div className="dlg-field" role="group" aria-label="Kosten">
         Kosten
-        <input value={kosten} placeholder="AP, frei" onChange={(e) => setKosten(e.target.value)} />
-      </label>
+        {teile.map((t, i) => (
+          <div className="dlg-kosten" key={i}>
+            <input
+              type="number"
+              min={0}
+              max={MAX_KOSTEN}
+              value={t.betrag}
+              aria-label="Kosten, Betrag"
+              onChange={(e) => setTeil(i, { betrag: Math.min(MAX_KOSTEN, Math.floor(num(e.target.value))) })}
+            />
+            <select value={t.energie} aria-label="Kosten, Energie" onChange={(e) => setTeil(i, { energie: e.target.value })}>
+              {RESOURCE_KEYS.map((k) => (
+                <option key={k} value={k}>
+                  {RESOURCE_LABELS[k].label}
+                </option>
+              ))}
+              {[...new Set([...spezialenergien, ...teile.map((x) => x.energie)])]
+                .filter((n) => n.trim() && !(RESOURCE_KEYS as string[]).includes(n))
+                .map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+            </select>
+            <label className="dlg-kosten-x" title="Der Betrag ist das Minimum. Wie viel es wirklich war, lässt sich nach dem Wurf im Chat eintragen.">
+              <input type="checkbox" checked={t.variabel} onChange={(e) => setTeil(i, { variabel: e.target.checked })} />
+              bis X
+            </label>
+            <button type="button" className="small" aria-label="Kosten entfernen" title="Entfernen" onClick={() => setTeile(teile.filter((_, j) => j !== i))}>
+              ✕
+            </button>
+          </div>
+        ))}
+        <div className="dlg-kosten">
+          <button
+            type="button"
+            className="small"
+            onClick={() => setTeile([...teile, { betrag: 1, energie: naechsteEnergie(), variabel: false }])}
+          >
+            + Kosten
+          </button>
+          <input value={zusatz} aria-label="Kosten, Zusatz" placeholder="Zusatz, z. B. pro Satz" onChange={(e) => setZusatz(e.target.value)} />
+        </div>
+        {teile.length === 0 && zusatz.trim() !== '' && (
+          <span className="dlg-kosten-hinweis">Reiner Text: Davon wird nichts automatisch abgezogen.</span>
+        )}
+      </div>
       <label className="dlg-field">
         Probe
         <input value={probe} placeholder="FF+FF+KL" onChange={(e) => setProbe(e.target.value)} />
