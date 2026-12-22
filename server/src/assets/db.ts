@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Database as DatenbankTyp } from 'better-sqlite3';
+import { merkeAnweisungen } from '../anweisungen.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data');
 
@@ -108,6 +109,7 @@ export function assetsDb(): DatenbankTyp | null {
   try {
     fs.mkdirSync(path.dirname(ASSETS_PFAD), { recursive: true });
     const datenbank = new Database(ASSETS_PFAD);
+    merkeAnweisungen(datenbank);
     datenbank.pragma('journal_mode = WAL');
     datenbank.exec(SCHEMA);
     geoeffnet = datenbank;

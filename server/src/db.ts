@@ -4,11 +4,13 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ATTR_ROW_CODES, BASE_VALUE_KEYS, LIST_SECTIONS, RESOURCE_KEYS } from 'shared';
 import type { ColumnDef } from 'shared';
+import { merkeAnweisungen } from './anweisungen.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
 fs.mkdirSync(dir, { recursive: true });
 
 export const db = new Database(process.env.HELDEN_DB ?? path.join(dir, 'helden.db'));
+merkeAnweisungen(db);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
