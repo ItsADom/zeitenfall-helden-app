@@ -438,35 +438,6 @@
 .row-grip:active {
   cursor: grabbing;
 }
-/* Behälter-Name direkt in der (einklappbaren) Überschrift editierbar. */
-.cont-name {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  border: 1px solid transparent;
-  background: transparent;
-  padding: 0.125rem 0.25rem;
-  border-radius: var(--radius-sm);
-}
-.cont-name:hover,
-.cont-name:focus {
-  border-color: var(--border);
-  background: transparent;
-}
-.cont-props {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-.cont-props label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.1875rem;
-}
-.cont-props input {
-  width: 4.5em;
-}
 .panel-info.over {
   color: var(--crit-line);
   font-weight: 700;

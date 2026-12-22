@@ -166,7 +166,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         changed: [
           'Haus und Raum eines Gegenstands im Gruppeninventar werden jetzt aus einer Liste gewählt statt frei getippt. Über „+ Neues Haus…“ und „+ Neuer Raum…“ lassen sich neue Einträge direkt im Dialog anlegen. Ein getippter Name, der einem vorhandenen bis auf Groß- und Kleinschreibung gleicht, wird auf den vorhandenen gesetzt.',
           'Bisher nur an Gegenständen getippte Häuser und Räume erscheinen automatisch auch unter „Häuser verwalten“.',
-          'Das Gruppeninventar hat keinen eigenen Bearbeiten-Schalter mehr: „+ Behälter“ und „+ Gegenstand“ stehen immer bereit, und Behälter lassen sich direkt bearbeiten.',
+          'Das Gruppeninventar hat keinen eigenen Bearbeiten-Schalter mehr: „+ Behälter“ und „+ Gegenstand“ stehen immer bereit.',
         ],
       },
       {
@@ -201,7 +201,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
           'Den Knopf „Bearbeiten“ gibt es nur noch auf Heldenbrief, Talente, Sprachen und eigenen Reitern, also dort, wo Werte direkt auf der Seite eingetippt werden. Alle anderen Reiter lassen sich jederzeit ändern, ohne ihn einzuschalten.',
           'Der Bearbeiten-Modus bleibt je Charakter auch nach dem Neuladen eingeschaltet, bis er beendet oder der Browser-Tab geschlossen wird.',
           'Waffen, Waffenloser Kampf und Kampfstile werden über einen Dialog angelegt und bearbeitet. Die aufgeklappte Karte zeigt nur noch die Werte; der Munitionsbestand lässt sich dort weiterhin direkt ändern.',
-          'Name, Kapazität und Gewichtsreduktion eines Behälters stehen jetzt in dessen Dialog („Bearbeiten“ im Kopf des Behälters). Natürliche Rüstung und Traglast-Bonus haben eigene kleine Dialoge.',
+          'Name, Kapazität und Gewichtsreduktion eines Behälters stehen jetzt in dessen Dialog („Bearbeiten“ im Kopf des Behälters), auch im Gruppeninventar. Natürliche Rüstung und Traglast-Bonus haben eigene kleine Dialoge.',
         ],
         fixed: [
           'Das Mausrad verstellt keine Zahlenfelder mehr. Bisher konnte Scrollen direkt nach einem Klick in ein Feld unbemerkt den Wert ändern.',
