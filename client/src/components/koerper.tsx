@@ -35,7 +35,7 @@ export const ART_FARBE: Record<KoerperArt, string> = {
 /** "Arm links · vorne", or null without a place. */
 export function stelleText(e: Pick<KoerperEintrag, 'ansicht' | 'teil'>): string | null {
   if (!istPlatziert(e) || e.ansicht === '') return null;
-  return `${teilZone(e.ansicht, e.teil)} · ${ANSICHT_LABELS[e.ansicht].toLowerCase()}`;
+  return `${teilZone(e.ansicht, e.teil)} · ${ANSICHT_LABELS[e.ansicht].replace(/^./, (c) => c.toLowerCase())}`;
 }
 
 /** Heals a wound: it becomes a scar (keeps place and text) or disappears. */
