@@ -309,8 +309,12 @@ function CardHead({
       tabIndex={0}
       aria-expanded={open}
       title={open ? 'Einklappen' : 'Ausklappen'}
-      onClick={onToggle}
+      // The dice in the head roll; only a click beside them opens or closes the card.
+      onClick={(e) => {
+        if (!(e.target as Element).closest('.probe-roll')) onToggle();
+      }}
       onKeyDown={(e) => {
+        if ((e.target as Element).closest('.probe-roll')) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onToggle();

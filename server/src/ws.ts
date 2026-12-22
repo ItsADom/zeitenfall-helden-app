@@ -56,6 +56,7 @@ import {
 } from 'shared';
 import { getSessionToken, userForToken } from './auth.js';
 import { activeSheetId, displayName as formDisplayName, loadItems, loadList, loadNaturalArmor } from './characterData.js';
+import { legeZurueck, verbrauche } from './abzug.js';
 import { db } from './db.js';
 import { performExpressionRoll, performProbeRoll, rollD20, rollSeed } from './dice.js';
 import { computeProbeForCharacter, makeNameLookup, parseProbeSource, type NamedProbe } from './diceSource.js';
@@ -159,6 +160,7 @@ import { liveUpgrade } from './live/hub.js';
 import { meldeCharakter } from './live/themen.js';
 import {
   canSeeFeedEntry,
+  fuerBetrachter,
   insertFeedMessage,
   insertFeedRoll,
   loadFeedEntry,
@@ -492,7 +494,7 @@ function broadcast(groupId: number, entry: FeedEntry, type: 'feed.append' | 'fee
     const meta = socketMeta.get(ws);
     if (!meta) continue;
     if (!canSeeFeedEntry(entry, { userId: meta.userId })) continue;
-    send(ws, { type, entry } as ServerToClientMessage);
+    send(ws, { type, entry: fuerBetrachter(entry, meta) } as ServerToClientMessage);
   }
 }
 
@@ -1157,6 +1159,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       const roll: ProbeRollPayload = {
         mode: 'probe',
         source,
+        ...verbrauche(char.id, source),
         label: computed.label,
         n: computed.n,
         probeZahl: computed.probeZahl,
@@ -1212,6 +1215,20 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
           : { ...roll, ...resolveExpressionRoll(roll.expression, roll.dice, done, roll.rawSum) };
       updateFeedRoll(loaded.entry.id, meta.groupId, next);
       send(ws, { type: 'ack', reqId: msg.reqId });
+      return;
+    }
+    case 'roll.zuruecklegen': {
+      const loaded = loadFeedEntry(Number(msg.entryId));
+      const entry = loaded?.entry;
+      if (
+        entry?.kind !== 'roll' || loaded!.groupId !== meta.groupId ||
+        !canSeeFeedEntry(entry, meta) || (entry.authorUserId !== meta.userId && !meta.isGm)
+      ) {
+        send(ws, { type: 'error', reqId: msg.reqId, message: 'Wurf nicht gefunden' });
+        return;
+      }
+      const fehler = legeZurueck(entry, meta.groupId);
+      send(ws, fehler ? { type: 'error', reqId: msg.reqId, message: fehler } : { type: 'ack', reqId: msg.reqId });
       return;
     }
     case 'roll.pending.request': {
@@ -1591,6 +1608,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       const roll: ProbeRollPayload = {
         mode: 'probe',
         source: request.source,
+        ...verbrauche(request.targetCharId, request.source),
         label: computed.label,
         n: computed.n,
         probeZahl: computed.probeZahl,
@@ -1660,6 +1678,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       const roll: ProbeRollPayload = {
         mode: 'probe',
         source: request.source,
+        ...verbrauche(request.targetCharId, request.source),
         label: computed.label,
         n: computed.n,
         probeZahl: computed.probeZahl,

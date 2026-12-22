@@ -293,6 +293,7 @@ export default function EinstellungenPage() {
 
   const navLinks: [string, string][] = [
     ['anzeige', 'Anzeige'],
+    ['abzug', 'Automatisch abziehen'],
     ['ton', 'Benachrichtigungston'],
     ...(user.isGm ? ([['wuerfel-sl', 'Würfel-Favoriten (SL)']] as [string, string][]) : []),
     ['charakter', 'Charakter'],
@@ -381,6 +382,8 @@ export default function EinstellungenPage() {
           </select>
         </div>
       </div>
+
+      <AbzugPanel />
 
       <TonPanel />
 
@@ -618,6 +621,55 @@ export default function EinstellungenPage() {
       )}
       {loading && <p className="muted">Lade…</p>}
     </>
+  );
+}
+
+/** Account-wide switches for what a roll takes off by itself (server/src/abzug.ts). */
+function AbzugPanel() {
+  const [munition, setMunition] = useState<boolean | null>(null);
+  const [fehler, setFehler] = useState('');
+  useEffect(() => {
+    apiGet<{ munition: boolean }>('/api/me/abzug')
+      .then((d) => setMunition(d.munition))
+      .catch(() => setFehler('Die Einstellung konnte nicht geladen werden.'));
+  }, []);
+  const schalte = (an: boolean) => {
+    setFehler('');
+    setMunition(an);
+    apiPut<{ munition: boolean }>('/api/me/abzug', { munition: an })
+      .then((d) => setMunition(d.munition))
+      .catch(() => {
+        setMunition(!an);
+        setFehler('Die Einstellung wurde nicht gespeichert.');
+      });
+  };
+  return (
+    <div className="panel" id="abzug">
+      <h3>Automatisch abziehen</h3>
+      <div className="set-row">
+        <span className="set-label">Munition</span>
+        <button
+          type="button"
+          className={`theme-switch${munition ? ' on' : ''}`}
+          role="switch"
+          aria-checked={!!munition}
+          aria-label="Munition automatisch abziehen"
+          disabled={munition === null}
+          onClick={() => schalte(!munition)}
+        >
+          <span className="theme-switch-track" aria-hidden>
+            <span className="theme-switch-knob" />
+          </span>
+          <span className="theme-switch-text">{munition ? 'An' : 'Aus'}</span>
+        </button>
+      </div>
+      {fehler && <p className="error">{fehler}</p>}
+      <p className="muted">
+        Jede Fernkampf-Probe verbraucht ein Stück der an der Waffe gewählten Munition, ob getroffen oder nicht. Im Chat
+        steht darunter, wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung. „Zurücklegen“
+        macht es rückgängig. Gilt für alle eigenen Charaktere und Begleiter, sofort wirksam.
+      </p>
+    </div>
   );
 }
 

@@ -67,6 +67,19 @@ export interface ProbeRollPart {
   probeZahl: number;
 }
 
+/** Ammunition a ranged probe used up (server/src/abzug.ts). Sent only to the roller and the GM. */
+export interface Verbrauch {
+  charId: number;
+  uid: string;
+  name: string;
+  /** What was left right after the roll (or after putting it back). */
+  rest: number;
+  /** There was none left: nothing was deducted. */
+  leer?: true;
+  /** Put back afterwards. */
+  zurueck?: true;
+}
+
 export interface ProbeRollPayload {
   mode: 'probe';
   source: ProbeSource;
@@ -117,6 +130,7 @@ export interface ProbeRollPayload {
    * unterscheiden, damit es beim Zurückkommen transparent ist.
    */
   forcedByGm?: boolean;
+  verbrauch?: Verbrauch;
 }
 
 export interface ExpressionRollPayload {
@@ -430,6 +444,8 @@ export type ClientToServerMessage =
   // Einen offenen Bestätigungswurf erledigen: werfen, oder mit skip:true
   // verwerfen (nicht jeder W20-Wurf kennt Patzer). Nur der Werfer selbst.
   | { type: 'roll.confirm'; reqId: string; entryId: number; dieIndex: number; skip?: boolean }
+  // „Zurücklegen": gives back the ammunition this roll used up. The roller or the GM.
+  | { type: 'roll.zuruecklegen'; reqId: string; entryId: number }
   | { type: 'roll.pending.request'; reqId: string; source: ProbeSource; targetUserId: number; targetCharId: number; modifier?: number }
   | { type: 'roll.pending.accept'; reqId: string; requestId: string; modifier?: number }
   | { type: 'roll.pending.decline'; reqId: string; requestId: string }

@@ -241,6 +241,8 @@ interface DicePanelCtxValue {
   ) => void;
   /** Offenen Bestätigungswurf erledigen — werfen, oder mit skip verwerfen. */
   confirmDie: (entryId: number, dieIndex: number, skip?: boolean) => void;
+  /** Gives back the ammunition a roll used up. */
+  legeZurueck: (entryId: number) => void;
   /** Offene „SL + Spieler"-Anfragen, die diesen Nutzer betreffen. */
   pendingRequests: PendingRollRequest[];
   /**
@@ -495,6 +497,7 @@ export function useDicePanel(): DicePanelCtxValue {
       rollWeaponDamage: () => {},
       rollWaffenlosDamage: () => {},
       confirmDie: () => {},
+      legeZurueck: () => {},
       pendingRequests: [],
       groupRequests: [],
       coopPools: [],
@@ -1369,6 +1372,11 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
     [sendMsg],
   );
 
+  const legeZurueck = useCallback(
+    (entryId: number) => sendMsg({ type: 'roll.zuruecklegen', reqId: crypto.randomUUID(), entryId }),
+    [sendMsg],
+  );
+
   const requestProbe = useCallback(
     (forGroupId: number, targetUserId: number, targetCharId: number, source: ProbeSource, modifier?: number) => {
       // Wie beim Würfeln vom Bogen: erst in den Raum dieser Gruppe, dann
@@ -1777,6 +1785,7 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
         rollWeaponDamage,
         rollWaffenlosDamage,
         confirmDie,
+        legeZurueck,
         pendingRequests,
         groupRequests,
         coopPools,

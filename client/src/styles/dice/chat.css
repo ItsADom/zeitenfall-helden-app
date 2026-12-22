@@ -588,7 +588,8 @@ body.resizing-dice {
 .feed-group-block .feed-msg + .feed-msg {
   border-top: 1px dashed var(--border-soft);
 }
-.feed-pending {
+.feed-pending,
+.feed-verbrauch {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

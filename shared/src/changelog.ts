@@ -268,6 +268,16 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         ],
       },
       {
+        title: 'Munition zählt mit',
+        added: [
+          'Auf Wunsch verbraucht jede Fernkampf-Probe automatisch ein Stück der an der Waffe gewählten Munition, ob getroffen oder nicht. Eingeschaltet wird das in den Einstellungen unter „Automatisch abziehen“, je Konto; ohne Einschalten bleibt alles wie bisher.',
+          'Unter dem Wurf im Chat steht, wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung. „Zurücklegen“ gibt das Stück zurück, falls der Schuss doch nicht stattfand. Auch ohne Munition bleibt der Wurf möglich.',
+        ],
+        fixed: [
+          'Ein Klick auf den Würfel an einer Waffe klappt deren Karte nicht mehr auf oder zu.',
+        ],
+      },
+      {
         title: 'Navigation und Stabilität',
         changed: [
           '„Zurück“ im Browser führt wieder an die Stelle der Seite, an der sie verlassen wurde, statt an den Anfang. Dasselbe gilt beim Neuladen.',

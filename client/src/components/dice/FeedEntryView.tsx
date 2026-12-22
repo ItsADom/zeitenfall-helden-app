@@ -6,7 +6,7 @@ import { useAuth } from '../../App';
 import { useDicePanel } from './DicePanelProvider';
 import Die from './Die';
 // Sämtliche Wortlaute stehen in labels.ts — hier wird nur ausgewählt, welcher.
-import { CONFIRM, OUTCOME, PART, PENDING, TRIPLE, VISIBILITY } from './labels';
+import { CONFIRM, OUTCOME, PART, PENDING, TRIPLE, VERBRAUCH, VISIBILITY } from './labels';
 
 function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -137,9 +137,10 @@ function TripleBanner({ event }: { event: TripleEvent }) {
 
 function RollView({ entry, grouped }: { entry: RollFeedEntry; grouped?: boolean }) {
   const { user } = useAuth();
-  const { diceCode } = useDicePanel();
+  const { diceCode, legeZurueck } = useDicePanel();
   const { roll } = entry;
   const isProbe = roll.mode === 'probe';
+  const verbrauch = isProbe ? roll.verbrauch : undefined;
   const mine = entry.authorUserId === user.id;
   // Ein erzwungener Wurf (siehe ForcedTag/roll.pending.force) hat nie einen
   // wartenden Werfer, der bestätigen könnte — die Spielleitung darf hier
@@ -322,6 +323,16 @@ function RollView({ entry, grouped }: { entry: RollFeedEntry; grouped?: boolean 
       {tripleEvent && <TripleBanner event={tripleEvent} />}
       <Confirmations confirmations={roll.confirmations} />
       <PendingConfirmations entryId={entry.id} pending={roll.pending} mine={canConfirm} />
+      {verbrauch && (
+        <div className="feed-verbrauch muted">
+          {VERBRAUCH.text(verbrauch)}
+          {!verbrauch.leer && !verbrauch.zurueck && (
+            <button className="small" title={VERBRAUCH.zurueckHint} onClick={() => legeZurueck(entry.id)}>
+              {VERBRAUCH.zurueck}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

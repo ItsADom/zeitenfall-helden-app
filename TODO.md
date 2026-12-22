@@ -41,7 +41,8 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
    - Slides and pictures must not be public before the release (same rule as
      the changelog drafts), so the server hands them out, not the client build.
    - Pictures come from the showcase group (`npm run seed:showcase -w server`,
-     then `npm run showcase -w server`). Its own missing pictures are optional,
+     then `npm run showcase -w server`), taken by `bilder.mjs` next to the draft.
+     The group's own missing pictures are optional,
      see `server/data/showcase/PICTURES.md`.
 - [ready] **Companion sheets (Begleiter: animals, familiars, squires)**: concept
   in `docs/concepts/companions.md`; phases 1–3 (sheet, rolls, VTT) are built.
@@ -139,18 +140,19 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
     Verwaltung > Benutzer role column is cut off (the table scrolls, so it is
     reachable), and the floating "Bemalen" tool chip slightly overlaps the right
     edge of an open VTT picker.
-- [onHold] **Use up ammunition and energy**: shooting reduces the count of the
-  selected ammunition, casting deducts the cost. On hold until the Discord poll
-  closes (2026-12-22: 4 "good feature", 4 "good, but let the player decide").
-   - A switch per player, off by default (decided).
-   - **1.0: ammunition only** (decided).
-   - **Later: costs of spells and abilities** [sketch]. Decided: two fields in the
-     dialog, the cost as a number and a selector with the energies the character
-     has (fixed and special ones). Open: mixed costs. Proposal: the pair is a
-     row and "+ Kosten" adds another one (5 ASP + 2 LP = two rows). Also open:
-     variable costs ("4 bis X"; proposal: the number is the minimum, the amount
-     is asked for when casting) and existing free text (proposal: it stays as
-     text, only a plain number moves into the new field, nothing is lost).
+- [sketch] **Use up energy for spells and abilities** (after 1.0): like the
+  ammunition counter (`server/src/abzug.ts`), with its own switch in the
+  settings, per account and off by default. The poll approved both.
+   - Decided: two fields in the dialog, the cost as a number and a selector with
+     the energies the character has (fixed and special ones). A failed probe costs
+     half, a critical failure the full cost.
+   - Open: mixed costs. Proposal: the pair is a row and "+ Kosten" adds another
+     one (5 ASP + 2 LP = two rows).
+   - Open: variable costs ("4 bis X"; proposal: the number is the minimum, the
+     amount is asked for when casting), existing free text (proposal: it stays as
+     text, only a plain number moves into the new field, nothing is lost), how
+     half costs round, and when to deduct while a confirmation roll is pending
+     (it decides about the critical failure).
 - [sketch] **Travel route into the calendar** (after 1.0; the developer collects
   opinions first): a button in the travel calculator writes its result as a
   calendar entry ("Birkenfurt → Hohenwacht, 3 Reisetage"). It only writes the

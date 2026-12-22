@@ -23,6 +23,14 @@ export function canSeeFeedEntry(
   return entry.authorUserId === viewer.userId || entry.gmUserId === viewer.userId;
 }
 
+/** What this viewer may see OF an entry they may see: a player's ammunition concerns only them and the GM. */
+export function fuerBetrachter(entry: FeedEntry, viewer: { userId: number; isGm: boolean }): FeedEntry {
+  if (entry.kind !== 'roll' || entry.roll.mode !== 'probe' || !entry.roll.verbrauch) return entry;
+  if (viewer.isGm || entry.authorUserId === viewer.userId) return entry;
+  const { verbrauch: _verbrauch, ...roll } = entry.roll;
+  return { ...entry, roll };
+}
+
 interface FeedRow {
   id: number;
   group_id: number;
@@ -238,7 +246,7 @@ export function updateFeedRoll(entryId: number, groupId: number, roll: RollPaylo
 
 export function loadFeedPage(
   groupId: number,
-  viewer: { userId: number },
+  viewer: { userId: number; isGm: boolean },
   before: number | null,
   limit: number,
 ): { entries: FeedEntry[]; hasMore: boolean } {
@@ -262,7 +270,7 @@ export function loadFeedPage(
         hasMore = true;
         break outer;
       }
-      entries.push(entry);
+      entries.push(fuerBetrachter(entry, viewer));
     }
     cursor = rows[rows.length - 1].id;
     if (rows.length < BATCH) break; // table exhausted, nothing left at all

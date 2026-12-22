@@ -40,6 +40,7 @@ import {
 import { chimeInfo, ladeChime, loescheChime, speichereChime } from './assets/chimes.js';
 import { db, initCharacterRows } from './db.js';
 import { EASTER_EGG_CATALOG } from './easterEggs.js';
+import { ladeAbzug, speichereAbzug } from './abzug.js';
 import { loadFeedPage } from './feed.js';
 import {
   MAX_FORMS,
@@ -416,6 +417,15 @@ api.put('/me/dice-shortcuts', requireAuth, (req, res) => {
   const text = String((req.body as { text?: unknown })?.text ?? '').slice(0, 8000);
   db.prepare('UPDATE users SET dice_shortcuts = ? WHERE id = ?').run(text, req.user!.id);
   res.json({ diceShortcuts: text });
+});
+
+// Automatic deductions (abzug.ts), per account.
+api.get('/me/abzug', requireAuth, (req, res) => {
+  res.json(ladeAbzug(req.user!.id));
+});
+
+api.put('/me/abzug', requireAuth, (req, res) => {
+  res.json(speichereAbzug(req.user!.id, req.body));
 });
 
 // --- Eigener Benachrichtigungston (WAV-Blob) ---
@@ -1047,7 +1057,7 @@ api.get('/groups/:id/feed', requireAuth, (req, res) => {
   }
   const before = req.query.before != null ? Number(req.query.before) : null;
   const limit = Math.min(Math.max(Number(req.query.limit) || 30, 1), 100);
-  const { entries, hasMore } = loadFeedPage(groupId, { userId: req.user!.id }, before, limit);
+  const { entries, hasMore } = loadFeedPage(groupId, { userId: req.user!.id, isGm: req.user!.isGm }, before, limit);
   res.json({ entries, hasMore });
 });
 

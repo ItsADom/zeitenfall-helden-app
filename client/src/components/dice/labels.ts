@@ -68,6 +68,14 @@ export const PENDING = {
     count === 1 ? 'Bestätigung ausstehend …' : `${count} Bestätigungen ausstehend …`,
 };
 
+/** Ammunition a roll used up. Only the roller and the GM get to see it. */
+export const VERBRAUCH = {
+  text: (v: { name: string; rest: number; leer?: true; zurueck?: true }): string =>
+    v.leer ? `${v.name}: nichts mehr übrig` : `${v.name}: ${v.zurueck ? 'zurückgelegt, ' : ''}noch ${v.rest}`,
+  zurueck: 'Zurücklegen',
+  zurueckHint: 'Der Schuss fand nicht statt: das verbrauchte Stück kommt zurück ins Inventar',
+};
+
 /** Hinweis an Einträgen, die nicht alle sehen. */
 export const VISIBILITY = {
   hidden: '🔒 nur für dich',
