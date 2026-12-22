@@ -128,7 +128,10 @@ function MagierPanel() {
         {magierstufe >= 1 && reichweiteBasis != null && (
           <div className="magier-reichweite muted">
             Reichweite {reichweiteBasis} m + Bonus{' '}
-            <NumInput value={reichweiteBonus} onChange={(v) => update('meta', { ...data.meta, reichweiteBonus: v })} /> m ={' '}
+            <AlwaysEditable>
+              <NumInput value={reichweiteBonus} onChange={(v) => update('meta', { ...data.meta, reichweiteBonus: v })} />
+            </AlwaysEditable>{' '}
+            m ={' '}
             <strong>{reichweiteBasis + reichweiteBonus} m</strong>
           </div>
         )}

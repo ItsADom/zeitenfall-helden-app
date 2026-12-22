@@ -11,7 +11,9 @@
 //   edit      Eingabefelder — der Normalzustand beim Bearbeiten.
 //   readonly  fester Text. Der VOREINGESTELLTE Zustand eines Charakterblatts:
 //             Bearbeiten wird bewusst eingeschaltet, damit niemand im Vorbeigehen
-//             die Werte eines anderen verstellt.
+//             die Werte eines anderen verstellt. Only some tabs have that switch
+//             (`geschuetzt` in Character.tsx); the others are always `readonly`
+//             and change through dialogs (useDialogeOffen).
 //   print     fester Text. Getrennt von `readonly`, weil der Druck zusätzlich
 //             eingeklappte Tabellen aufklappt (siehe tableLayout) und die
 //             Ausnahme-Inseln unten NICHT gelten dürfen.

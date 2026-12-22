@@ -26,9 +26,8 @@ const RES_ABBR: Record<ResourceKey, string> = { le: 'LP', aus: 'AUS', ase: 'ASP'
 // im Nur-Lesen-Modus (wie AddItemDialog im Inventar): ein Dialog mit
 // Speichern ändert nichts im Vorbeigehen, und dort dient er zugleich als
 // Detailansicht. Nur Verwaltung (inspect) und Druck öffnen ihn nicht. Der
-// Griff ⠿ sortiert nur im Bearbeiten-Modus um, weil ein Ziehen sehr wohl
-// versehentlich passieren kann. Fortschritt und Würfel-Favorit bleiben auch
-// im Nur-Lesen-Modus editierbar, weil sie im Spiel oft angefasst werden. Suchen, Filtern, Sortieren und
+// Griff ⠿ sortiert um. Fortschritt und Würfel-Favorit bleiben auch
+// ohne Dialog editierbar, weil sie im Spiel oft angefasst werden. Suchen, Filtern, Sortieren und
 // Gruppieren helfen, wenn die Liste groß wird.
 
 export type GroupBy = 'element' | 'kategorie';
@@ -69,9 +68,7 @@ export function AbilityTable({
   const [sort, setSort] = useState<SortBy>('');
 
   const mode = useDisplayMode();
-  // Umsortieren (Griff) nur im Bearbeiten-Modus; Dialog und „+" auch im
-  // Nur-Lesen-Modus, aber nie in der Verwaltung (inspect) oder im Druck.
-  const canEdit = mode === 'edit';
+  // Nie in der Verwaltung (inspect) oder im Druck.
   const canOpen = useDialogeOffen();
   // Dialog: uid gesetzt = diesen Eintrag bearbeiten, null = neu anlegen.
   const [dlg, setDlg] = useState<{ uid: string | null } | null>(null);
@@ -141,8 +138,8 @@ export function AbilityTable({
   const groups = by === 'none' ? null : groupAbilities(rest, by);
   const filtering = needle !== '' || fEl !== '' || fKat !== '' || fPassiv !== '';
   // Umsortieren nur, wenn die Anzeige die gespeicherte Reihenfolge zeigt.
-  const canReorder = canEdit && !filtering && sort === '' && by === 'none';
-  const cols = (magisch ? 7 : 6) + (canEdit ? 1 : 0);
+  const canReorder = canOpen && !filtering && sort === '' && by === 'none';
+  const cols = (magisch ? 7 : 6) + (canOpen ? 1 : 0);
   const editing = dlg?.uid ? data.abilities.find((a) => a.uid === dlg.uid) : undefined;
   // Element and Kategorie are free text; suggestions = what the server sent
   // (stored + in use at load time) plus whatever was typed since, over BOTH
@@ -163,7 +160,7 @@ export function AbilityTable({
     onFort: (v: number) => setFort(a.uid, v),
     onFavorit: (v: boolean) => setFavorit(a.uid, v),
     onOpen: canOpen ? () => setDlg({ uid: a.uid }) : undefined,
-    edit: canEdit
+    edit: canOpen
       ? {
           canReorder,
           dragging: dragUid === a.uid,
@@ -277,7 +274,7 @@ export function AbilityTable({
         <div className="table-wrap">
           <table className="sheet abil-tab">
             <colgroup>
-              {canEdit && <col style={{ width: '1.75rem' }} />}
+              {canOpen && <col style={{ width: '1.75rem' }} />}
               <col />
               <col style={{ width: 52 }} />
               {magisch && <col style={{ width: 52 }} />}
@@ -288,7 +285,7 @@ export function AbilityTable({
             </colgroup>
             <thead>
               <tr>
-                {canEdit && <th aria-label="Umsortieren" />}
+                {canOpen && <th aria-label="Umsortieren" />}
                 <th>Name</th>
                 <th className="num">Stufe</th>
                 {magisch && <th className="num">Kx</th>}
@@ -380,7 +377,7 @@ function AbilityRow({
   pinned?: boolean;
   /** Klick auf die Zeile öffnet den Dialog (fehlt in Verwaltung und Druck). */
   onOpen?: () => void;
-  /** Gesetzt im Bearbeiten-Modus: Griff sortiert um. */
+  /** Gesetzt, wo Änderungen erlaubt sind: Griff sortiert um. */
   edit?: RowEdit;
 }) {
   const grade = abilityGrade(a, byUid);

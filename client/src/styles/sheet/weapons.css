@@ -137,9 +137,8 @@
       bricht „Besonderes" auch mal um und zöge dann alle Beschriftungen der
       Reihe mit nach unten. Oben ausgerichtet stehen sie auf EINER Linie.
    2. Schriftgröße: `.static-value` bringt keine eigene mit und erbte damit die
-      11px der Beschriftung. In der Ausrüstung öffnet der Editor nur im
-      Bearbeiten-Modus, wo echte Eingabefelder (13px) stehen — hier ist er auch
-      in Nur-Lesen offen, und der Wert wurde winzig. */
+      11px der Beschriftung. Hier steht fast nur fester Text,
+      und der Wert wurde winzig. */
 .wpn-card .chip-editor {
   border: none;
   /* Untere Ecken der Karte selbst nachbilden — ohne `overflow: hidden` auf

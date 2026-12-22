@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Vorteil, VorteilArt } from '@shared/vorteile';
 import { VORTEIL_ART_EINZELN, VORTEIL_ART_LABELS, VORTEIL_ARTEN } from '@shared/vorteile';
 import { bonusLabel } from '../components/bonusLabel';
-import { useDialogeOffen, useDisplayMode } from '../components/displayMode';
+import { useDialogeOffen } from '../components/displayMode';
 import { CollapsedText } from '../components/notes';
 import { VorteilEditDialog } from '../components/VorteilEditDialog';
 import { useChar } from '../pages/Character';
@@ -11,13 +11,11 @@ import { useChar } from '../pages/Character';
 // table per type, in VORTEIL_ARTEN order. Same workflow as the Zauber/
 // Fähigkeiten tabs: „+ …" and a click on a row open VorteilEditDialog, also in
 // read-only mode (the dialog doubles as the detail view); only the Verwaltung
-// view (inspect) and print don't open it. The grip ⠿ reorders within a table,
-// in edit mode only. An entry's bonuses count on the whole sheet (bogenBoni).
+// view (inspect) and print don't open it. The grip ⠿ reorders within a table.
+// An entry's bonuses count on the whole sheet (bogenBoni).
 
 export default function VorteileTab() {
   const { data, update, catalogs } = useChar();
-  const mode = useDisplayMode();
-  const canEdit = mode === 'edit';
   const canOpen = useDialogeOffen();
   // uid set = edit that entry; null = create one of type `art`.
   const [dlg, setDlg] = useState<{ uid: string | null; art: VorteilArt } | null>(null);
@@ -69,7 +67,7 @@ export default function VorteileTab() {
               <div className="table-wrap">
                 <table className="sheet abil-tab vorteil-tab">
                   <colgroup>
-                    {canEdit && <col style={{ width: '1.75rem' }} />}
+                    {canOpen && <col style={{ width: '1.75rem' }} />}
                     <col style={{ width: '22%' }} />
                     <col style={{ width: '5rem' }} />
                     <col />
@@ -77,7 +75,7 @@ export default function VorteileTab() {
                   </colgroup>
                   <thead>
                     <tr>
-                      {canEdit && <th aria-label="Umsortieren" />}
+                      {canOpen && <th aria-label="Umsortieren" />}
                       <th>Name</th>
                       <th>Wert</th>
                       <th>Beschreibung</th>
@@ -103,7 +101,7 @@ export default function VorteileTab() {
                             : undefined
                         }
                         onDragOver={
-                          canEdit && dragUid
+                          canOpen && dragUid
                             ? (e) => {
                                 // Only within the same table.
                                 if (list.find((x) => x.uid === dragUid)?.art !== art) return;
@@ -113,7 +111,7 @@ export default function VorteileTab() {
                             : undefined
                         }
                         onDrop={
-                          canEdit
+                          canOpen
                             ? (e) => {
                                 e.preventDefault();
                                 if (dragUid) reorder(dragUid, v.uid);
@@ -123,7 +121,7 @@ export default function VorteileTab() {
                             : undefined
                         }
                       >
-                        {canEdit && (
+                        {canOpen && (
                           <td className="grip-cell">
                             <span
                               className="row-grip"

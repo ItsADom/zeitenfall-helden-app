@@ -196,11 +196,22 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         ],
       },
       {
+        title: 'Bearbeiten-Modus nur noch, wo er nötig ist',
+        changed: [
+          'Den Knopf „Bearbeiten“ gibt es nur noch auf Heldenbrief, Talente, Sprachen und eigenen Reitern, also dort, wo Werte direkt auf der Seite eingetippt werden. Alle anderen Reiter lassen sich jederzeit ändern, ohne ihn einzuschalten.',
+          'Der Bearbeiten-Modus bleibt je Charakter auch nach dem Neuladen eingeschaltet, bis er beendet oder der Browser-Tab geschlossen wird.',
+          'Waffen, Waffenloser Kampf und Kampfstile werden über einen Dialog angelegt und bearbeitet. Die aufgeklappte Karte zeigt nur noch die Werte; der Munitionsbestand lässt sich dort weiterhin direkt ändern.',
+          'Name, Kapazität und Gewichtsreduktion eines Behälters stehen jetzt in dessen Dialog („Bearbeiten“ im Kopf des Behälters). Natürliche Rüstung und Traglast-Bonus haben eigene kleine Dialoge.',
+        ],
+        fixed: [
+          'Das Mausrad verstellt keine Zahlenfelder mehr. Bisher konnte Scrollen direkt nach einem Klick in ein Feld unbemerkt den Wert ändern.',
+        ],
+      },
+      {
         title: 'Eingaben in Dialogen',
         changed: [
           'Ein Klick neben einen Dialog, die Escape-Taste oder das ✕ verwirft Eingaben nicht mehr ohne Rückfrage. Ohne Änderungen schließt der Dialog wie bisher sofort.',
           'Beim Anlegen eines Gegenstands steht „Gegenstand anlegen“ bereit, sobald ein Name eingetragen ist. Die übrigen Schritte sind freiwillig.',
-          '„+ Gegenstand“, „+ Behälter“ und „Kategorien verwalten“ stehen auf dem Charakterbogen auch ohne eingeschalteten Bearbeiten-Modus bereit.',
         ],
         fixed: [
           '„Duplizieren“, „Verschieben“ und „Ladung verwenden“ im Gegenstands-Dialog übernehmen jetzt vorher eingetippte Änderungen. Bisher gingen sie dabei verloren.',
@@ -209,7 +220,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       {
         title: 'Zauber und Fähigkeiten',
         changed: [
-          'Zauber und Fähigkeiten werden jetzt direkt in den Reitern „Zauber“ und „Fähigkeiten“ angelegt und bearbeitet: „+ Zauber“ bzw. „+ Fähigkeit“ öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten (beides auch ohne eingeschalteten Bearbeiten-Modus, wie bei Gegenständen). Über den Griff ⠿ lässt sich im Bearbeiten-Modus die Reihenfolge ändern. Die eigene Seite „Zauber & Fähigkeiten verwalten“ entfällt.',
+          'Zauber und Fähigkeiten werden jetzt direkt in den Reitern „Zauber“ und „Fähigkeiten“ angelegt und bearbeitet: „+ Zauber“ bzw. „+ Fähigkeit“ öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten. Über den Griff ⠿ lässt sich die Reihenfolge ändern. Die eigene Seite „Zauber & Fähigkeiten verwalten“ entfällt.',
           'Element und Kategorie sind freie Felder. Bereits verwendete Werte werden beim Tippen vorgeschlagen; die getrennt gepflegten Listen dafür entfallen.',
           'Der alte Reiter „Zauber/Fähigkeiten“ wird, wo noch nicht geschehen, automatisch in die neue Liste übernommen. Ein leerer alter Reiter verschwindet. Einer mit Inhalt bleibt als „Zauber/Fähigkeiten (alt)“ erhalten und lässt sich nach dem Vergleichen löschen.',
         ],
@@ -224,7 +235,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
           'Vorteile, Nachteile, Titel und Professionsboni können Boni tragen, genau wie Gegenstände: etwa +1 KO, +2 auf ein Talent oder −10 kg Traglast. Diese Boni wirken dauerhaft, solange der Eintrag besteht, und fließen in Bogen und Würfe ein. Der Hinweis an einem bonusierten Wert nennt den Eintrag als Quelle.',
         ],
         changed: [
-          'Der Reiter „Vorteile & Nachteile“ ist jetzt ein fester Reiter mit vier Tabellen (Professionsboni, Vorteile, Nachteile, Titel / Orden) und funktioniert wie die Reiter „Zauber“ und „Fähigkeiten“: „+ Vorteil“ usw. öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten (auch ohne eingeschalteten Bearbeiten-Modus). Im Dialog lässt sich die Art eines Eintrags auch nachträglich ändern.',
+          'Der Reiter „Vorteile & Nachteile“ ist jetzt ein fester Reiter mit vier Tabellen (Professionsboni, Vorteile, Nachteile, Titel / Orden) und funktioniert wie die Reiter „Zauber“ und „Fähigkeiten“: „+ Vorteil“ usw. öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten. Im Dialog lässt sich die Art eines Eintrags auch nachträglich ändern.',
           'Die bisherigen Einträge wurden übernommen. Spalten, die es im neuen Reiter nicht mehr gibt (etwa GP), stehen in der Notiz des Eintrags. Weitere Tabellen des alten Reiters, etwa „20+ Perks“, bleiben im Reiter „Vorteile (alt)“ erhalten.',
           'Ob Gruppenmitglieder die Vorteile & Nachteile sehen, wird jetzt wie bei Talenten oder Sprachen in den Einstellungen unter „Sichtbarkeit“ festgelegt.',
           'Formeln wurden so überarbeitet, dass sie sich subjektiv fairer anfühlen, objektiv aber identisch bleiben.',
@@ -254,7 +265,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       {
         title: 'Körper',
         added: [
-          'Neuer Reiter „Körper“: eine Körperansicht von vorne und hinten, auf der Wunden, Narben, Brandmale, Tätowierungen, Muttermale und magische Male an der Stelle eingetragen werden, an der sie sitzen. Ein Klick setzt einen Punkt, Ziehen zeichnet einen Strich, etwa für eine lange Narbe. Markierungen lassen sich verschieben, und jeder Eintrag hat Bezeichnung, Herkunft und Notiz.',
+          'Neuer Reiter „Körper“: eine Körperansicht von vorne und hinten, auf der Wunden, Narben, Brandmale, Tätowierungen, Muttermale und magische Male an der Stelle eingetragen werden, an der sie sitzen. Zuerst wird die Art gewählt, dann setzt ein Klick auf die Figur einen Punkt, und Ziehen zeichnet einen Strich, etwa für eine lange Narbe. Mit „Verschieben“ lassen sich Markierungen versetzen, und jeder Eintrag hat Bezeichnung, Herkunft und Notiz.',
           'Zur Wahl stehen die Körperformen schlank, kräftig, klein & stämmig und Vierbeiner (mit Ansicht von links und rechts). Neu angelegte Tierbegleiter beginnen als Vierbeiner; bei bestehenden lässt sich die Körperform im Reiter umstellen. Beim Wechsel bleiben die Markierungen am selben Körperteil.',
           'Unter dem Körper stehen zwei Listen: Wunden sowie Narben & Male. Wer einen Bogen ansehen darf, sieht auch dessen Körper. Jede Form eines Gestaltwandlers hat ihren eigenen Körper.',
         ],

@@ -253,6 +253,17 @@ and a table basis that all assumed one width), so:
   display mode themselves), which is why one provider flips a whole sheet at once.
   Structural buttons (`+ Zeile`, columns, delete, tab reorder, portrait) do NOT
   pass through them and must be gated one by one.
+- **„Bearbeiten" (edit mode) guards only tabs whose values are typed straight
+  into the page and saved at once:** Heldenbrief, Talente, Sprachen and the free
+  content tabs (`geschuetzt` in `Character.tsx`; remembered per character in
+  sessionStorage). Every other tab always runs in `readonly`, so a bare
+  `NumInput`/`TextInput` there is plain text forever. Changes on those tabs go
+  through a dialog with „Speichern" (`BogenItemDialog` for items and weapons,
+  `FeldDialog` for a few plain values), a deliberate tool (Körper: choose the
+  mark first) or `ConfirmDeleteButton`, gated by `useDialogeOffen()`. Only
+  values that move constantly in play (counts, progress) stay inline, in
+  `<AlwaysEditable>`. A new tab follows that pattern instead of joining the
+  guarded ones.
 - **No data loss on migration** (top-ranking rule): map known fields and fold any
   unmapped/custom column into the row's `notiz` as `Label: value`. Nothing a
   player typed is ever silently dropped.

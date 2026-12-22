@@ -43,6 +43,21 @@ export { useChar };
 export type { Catalogs, FullData, LanguageCatalogRow, LanguageScriptLink, RaceCatalogRow, TalentCatalogRow };
 
 
+// Tabs whose values are typed straight into the page and saved at once: only
+// they are guarded by „Bearbeiten" (free content tabs too, see `geschuetzt`).
+// Everywhere else changes go through a dialog with „Speichern", an explicit
+// tool or a two-click button, so there is nothing to guard.
+const GESCHUETZTE_REITER = new Set(['Heldenbrief', 'Talente', 'Sprachen']);
+
+const bearbeitenKey = (charId: number) => `bogen.bearbeiten:${charId}`;
+const bearbeitenGemerkt = (charId: number) => {
+  try {
+    return sessionStorage.getItem(bearbeitenKey(charId)) === '1';
+  } catch {
+    return false;
+  }
+};
+
 export default function CharacterPage() {
   const { id } = useParams();
   const charId = Number(id);
@@ -87,10 +102,20 @@ export default function CharacterPage() {
     setSearchParams(next, { replace: true });
   };
   const [printing, setPrinting] = useState(false);
-  // Nur-Lesen ist der Normalfall: das Blatt öffnet sich zum Ansehen, Bearbeiten
-  // wird bewusst eingeschaltet. Absichtlich NICHT gemerkt — jedes Öffnen fängt
-  // wieder geschützt an, sonst wäre der Schutz nach dem ersten Mal weg.
-  const [editing, setEditing] = useState(false);
+  // Read-only is the normal state on the tabs in GESCHUETZTE_REITER; editing is
+  // switched on there on purpose. Remembered per character until the browser
+  // tab is closed, so a reload in the middle of levelling up doesn't end it.
+  const [bearbeiten, setBearbeiten] = useState<Record<number, boolean>>({});
+  const gemerkt = bearbeiten[charId] ?? bearbeitenGemerkt(charId);
+  const merkeBearbeiten = (an: boolean) => {
+    setBearbeiten((b) => ({ ...b, [charId]: an }));
+    try {
+      if (an) sessionStorage.setItem(bearbeitenKey(charId), '1');
+      else sessionStorage.removeItem(bearbeitenKey(charId));
+    } catch {
+      // Storage blocked: it then only lasts until the next reload.
+    }
+  };
 
   // Namensänderung: null = Anzeige, sonst der Entwurf im Eingabefeld.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
@@ -250,6 +275,9 @@ export default function CharacterPage() {
   // Eine andere Form hat unter Umständen den Reiter nicht, der gerade offen war.
   const shownKey = order.includes(activeKey) ? activeKey : 'Heldenbrief';
   const activeContentTab = tabByKey(shownKey);
+  const geschuetzt = !!activeContentTab || GESCHUETZTE_REITER.has(shownKey);
+  const kannBearbeiten = geschuetzt && !viewAs && !inspecting;
+  const editing = kannBearbeiten && gemerkt;
   // Mehrere Bögen: teilt diese Form den gerade offenen Reiter mit der Grundform?
   const linkedDomain = tabKeyDomain(shownKey);
   const linkedHint: LinkedHint | null =
@@ -350,7 +378,7 @@ export default function CharacterPage() {
               </div>
               {/* Im Ansehen-als-Modus UND in der Verwaltungs-Einsicht bewusst
                   ausgeblendet: beides ist rein lesend. */}
-              {!viewAs && !inspecting && editing && (
+              {editing && (
                 <button className="small" onClick={() => setNameDraft(info.name)} title="Namen ändern" aria-label="Namen ändern">
                   ✏️
                 </button>
@@ -427,20 +455,21 @@ export default function CharacterPage() {
           <span className="savestate">{saveState}</span>
           {/* Im Ansehen-als-Modus UND in der Verwaltungs-Einsicht gibt es
               nichts zu bearbeiten — ein Bearbeiten-Knopf wäre dort eine Falle
-              (die Verwaltung hat serverseitig ohnehin keine Schreibrechte). */}
-          {!viewAs && !inspecting && (
+              (die Verwaltung hat serverseitig ohnehin keine Schreibrechte).
+              Reiter, die nur über Dialoge ändern, brauchen ihn nicht. */}
+          {kannBearbeiten && (
             <button
               className={editing ? 'btn-action' : 'primary'}
               onClick={() => {
                 // Beim Verlassen sofort sichern statt auf die Entprellung zu
                 // warten: wer „Fertig" drückt, ist unter Umständen gleich weg.
                 if (editing) void flush();
-                setEditing((v) => !v);
+                merkeBearbeiten(!editing);
               }}
               title={
                 editing ?
                   'Bearbeiten beenden — das Blatt ist danach wieder geschützt'
-                : 'Blatt bearbeiten. Die laufenden Werte in der Seitenleiste gehen auch ohne das.'
+                : 'Werte auf Heldenbrief, Talente, Sprachen und eigenen Reitern bearbeiten. Alle anderen Reiter und die Seitenleiste gehen auch ohne das.'
               }
             >
               {editing ? '🔓 Fertig' : '🔒 Bearbeiten'}

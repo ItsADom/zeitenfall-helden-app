@@ -13,7 +13,7 @@ import {
   passtZurForm,
   teilZone,
 } from '@shared/koerper';
-import { useDisplayMode } from '../components/displayMode';
+import { useDialogeOffen, useDisplayMode } from '../components/displayMode';
 import type { NeueStelle } from '../components/koerper';
 import { ART_FARBE, KoerperEintragDialog, KoerperFigur, KoerperIcon, WundZaehler, heilen, stelleText } from '../components/koerper';
 import { usePersistedState } from '../components/persist';
@@ -21,10 +21,11 @@ import { useChar } from '../pages/Character';
 
 // Tab „Körper": where on the body this sheet has wounds, scars and marks
 // (the original paper sheet's body page; mockup in docs/concepts/body-map-
-// mockup). A click on the figure sets a point, a drag a line; both open the
-// entry dialog. The wound entries are the wound counters (sidebar, VTT).
-// Placing and moving marks needs edit mode; a click on a mark or a row opens
-// the entry (read-only outside edit mode). Zone display and the shaded style
+// mockup). With a kind of mark chosen, a click on the figure sets a point and
+// a drag a line; both open the entry dialog and put the choice away again.
+// Marks move only while „Verschieben" is on. With neither, the figure does
+// nothing but open marks, so a stray click changes nothing. The wound entries
+// are the wound counters (sidebar, VTT). Zone display and the shaded style
 // are the viewer's own preferences (localStorage), not sheet data.
 
 type DialogZustand = { eintrag: KoerperEintrag; neu: boolean } | null;
@@ -32,13 +33,14 @@ type DialogZustand = { eintrag: KoerperEintrag; neu: boolean } | null;
 export default function KoerperTab() {
   const { data, update } = useChar();
   const mode = useDisplayMode();
-  const editierbar = mode === 'edit';
+  const editierbar = useDialogeOffen();
   const kannOeffnen = mode !== 'print';
   const list = data.koerper;
   const form: KoerperForm = data.koerperform;
   const ansichten = ANSICHTEN_JE_FAMILIE[familieVon(form)];
 
-  const [werkzeug, setWerkzeug] = usePersistedState<KoerperArt>('koerper.werkzeug', 'narbe');
+  // Deliberately not remembered: the figure starts out inert.
+  const [werkzeug, setWerkzeug] = useState<KoerperArt | 'verschieben' | null>(null);
   const [zonen, setZonen] = usePersistedState('koerper.zonen', false);
   const [schattiert, setSchattiert] = usePersistedState('koerper.schattiert', false);
   const [versteckt, setVersteckt] = useState<Set<KoerperArt>>(new Set());
@@ -48,16 +50,18 @@ export default function KoerperTab() {
   const [platzieren, setPlatzieren] = useState<string | null>(null);
   const platzEintrag = platzieren ? list.find((e) => e.uid === platzieren) : undefined;
 
+  const aktiv = platzieren !== null || werkzeug !== null;
   useEffect(() => {
-    if (!platzieren) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPlatzieren(null);
+    if (!aktiv) return;
+    const onKey = (e: KeyboardEvent) => {
+      // An open dialog takes the Escape for itself.
+      if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return;
+      setPlatzieren(null);
+      setWerkzeug(null);
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [platzieren]);
-  // Leaving edit mode ends a pending placement.
-  useEffect(() => {
-    if (!editierbar) setPlatzieren(null);
-  }, [editierbar]);
+  }, [aktiv]);
 
   const patch = (uid: string, p: Partial<KoerperEintrag>) => update('koerper', list.map((e) => (e.uid === uid ? { ...e, ...p } : e)));
   // The dialog hands back the whole entry; of an existing one only what the
@@ -72,7 +76,9 @@ export default function KoerperTab() {
       setPlatzieren(null);
       return;
     }
+    if (!werkzeug || werkzeug === 'verschieben') return;
     setDlg({ eintrag: makeKoerperEintrag({ art: werkzeug, ...s }), neu: true });
+    setWerkzeug(null);
   };
 
   // What the figure shows: the list, filtered by type, plus a just-drawn
@@ -88,7 +94,14 @@ export default function KoerperTab() {
         <>
           <span className="koerper-badge koerper-badge--offen">Ort offen</span>
           {editierbar && (
-            <button type="button" className="small koerper-ort-knopf" onClick={() => setPlatzieren(e.uid)}>
+            <button
+              type="button"
+              className="small koerper-ort-knopf"
+              onClick={() => {
+                setWerkzeug(null);
+                setPlatzieren(e.uid);
+              }}
+            >
               Ort festlegen
             </button>
           )}
@@ -131,29 +144,42 @@ export default function KoerperTab() {
     </tr>
   );
 
-  const hinweis = platzEintrag ? null : !editierbar
-    ? mode === 'readonly' && 'Markierungen lassen sich im Bearbeiten-Modus setzen und verschieben. Ein Klick auf eine Markierung zeigt den Eintrag.'
-    : 'Ein Klick auf den Körper setzt einen Punkt, Ziehen zeichnet einen Strich (z. B. eine Narbe). Markierungen lassen sich verschieben.';
+  const hinweis =
+    platzEintrag || !editierbar ? null
+    : werkzeug === 'verschieben' ? 'Markierungen lassen sich jetzt an eine andere Stelle ziehen. Escape oder ein zweiter Klick auf „Verschieben“ beendet das.'
+    : werkzeug ? 'Ein Klick auf den Körper setzt einen Punkt, Ziehen zeichnet einen Strich (z. B. eine Narbe). Escape bricht ab.'
+    : 'Neue Markierung: erst oben die Art wählen, dann auf den Körper klicken. Ein Klick auf eine Markierung öffnet ihren Eintrag.';
 
   return (
     <>
       <div className="koerper-layout">
         <section className={`panel koerper-figur-panel${platzEintrag ? ' koerper-figur-panel--platzieren' : ''}`}>
           {editierbar && !platzEintrag && (
-            <div className="koerper-werkzeuge" role="group" aria-label="Art der neuen Markierung">
-              <span className="muted">Setzen als</span>
+            <div className="koerper-werkzeuge" role="group" aria-label="Markierungen setzen und verschieben">
+              <span className="muted">Neu setzen</span>
               {KOERPER_ARTEN.map((a) => (
                 <button
                   key={a}
                   type="button"
                   className={`koerper-chip${werkzeug === a ? ' koerper-chip--an' : ''}`}
                   aria-pressed={werkzeug === a}
-                  onClick={() => setWerkzeug(a)}
+                  onClick={() => setWerkzeug(werkzeug === a ? null : a)}
                 >
                   <span className="koerper-sw" style={{ background: ART_FARBE[a] }} />
                   {KOERPER_ART_LABELS[a]}
                 </button>
               ))}
+              {list.some((e) => istPlatziert(e) && passtZurForm(e, form)) && (
+                <button
+                  type="button"
+                  className={`koerper-chip${werkzeug === 'verschieben' ? ' koerper-chip--an' : ''}`}
+                  aria-pressed={werkzeug === 'verschieben'}
+                  title="Vorhandene Markierungen an eine andere Stelle ziehen"
+                  onClick={() => setWerkzeug(werkzeug === 'verschieben' ? null : 'verschieben')}
+                >
+                  ✥ Verschieben
+                </button>
+              )}
             </div>
           )}
           {platzEintrag && (
@@ -171,7 +197,8 @@ export default function KoerperTab() {
                 form={form}
                 ansicht={a}
                 eintraege={gezeigt}
-                editierbar={editierbar && !platzEintrag}
+                zeichnen={!platzEintrag && werkzeug !== null && werkzeug !== 'verschieben'}
+                verschieben={!platzEintrag && werkzeug === 'verschieben'}
                 platzieren={!!platzEintrag}
                 hl={hl}
                 onHl={setHl}
@@ -333,6 +360,7 @@ export default function KoerperTab() {
         onOrtSetzen={(e) => {
           speichern(e);
           setDlg(null);
+          setWerkzeug(null);
           setPlatzieren(e.uid);
         }}
         onHeilen={(e, wie) => update('koerper', heilen(mitDialog(e), e.uid, wie))}

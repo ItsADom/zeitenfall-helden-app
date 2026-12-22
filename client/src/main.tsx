@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 import App from './App';
+import './zahlenfeldRad';
 // Leaflet's base styles first, so the world map's own rules (styles/pages/weltkarte.css) override them.
 import 'leaflet/dist/leaflet.css';
 import './styles/index.css';

@@ -158,15 +158,18 @@ const kurz = (zone: string) => zone.replace(/ links$/, ' l.').replace(/ rechts$/
 
 /**
  * One view (front, back, left or right side) of a body. A click on a part
- * reports a point, a drag a line (onNeu); a mark can be opened (onOeffnen) and,
- * when editable, dragged elsewhere (onVerschieben). In `platzieren` mode a
- * click only reports the spot (onNeu), for a wound that has no place yet.
+ * reports a point, a drag a line (onNeu), but only with `zeichnen`; a mark can
+ * be opened (onOeffnen) and, with `verschieben`, dragged elsewhere
+ * (onVerschieben). In `platzieren` mode a click only reports the spot (onNeu),
+ * for a wound that has no place yet. With none of the three the figure is
+ * just a picture: a stray click or swipe changes nothing.
  */
 export function KoerperFigur({
   form,
   ansicht,
   eintraege,
-  editierbar,
+  zeichnen,
+  verschieben,
   platzieren,
   hl,
   onHl,
@@ -179,7 +182,8 @@ export function KoerperFigur({
   form: KoerperForm;
   ansicht: KoerperAnsicht;
   eintraege: readonly KoerperEintrag[];
-  editierbar: boolean;
+  zeichnen: boolean;
+  verschieben: boolean;
   platzieren: boolean;
   hl: string | null;
   onHl: (uid: string | null) => void;
@@ -200,7 +204,7 @@ export function KoerperFigur({
   const sichtbar = eintraege.filter((e) => e.ansicht === ansicht && passtZurForm(e, form));
   const anzahlJeTeil = new Map<string, number>();
   for (const e of sichtbar) anzahlJeTeil.set(e.teil, (anzahlJeTeil.get(e.teil) ?? 0) + 1);
-  const darfZeichnen = editierbar || platzieren;
+  const darfZeichnen = zeichnen || platzieren;
 
   const lokal = (ev: React.PointerEvent): Punkt | null => {
     const ctm = svgRef.current?.getScreenCTM();
@@ -257,7 +261,7 @@ export function KoerperFigur({
     const dy = p.y - a.start.y;
     if (a.kind === 'zeichnen') {
       if (!platzieren && Math.hypot(dx, dy) > 5) setVorschau({ x: a.start.x, y: a.start.y, x2: p.x, y2: p.y });
-    } else if (editierbar) {
+    } else if (verschieben) {
       if (Math.hypot(dx, dy) > 3) a.bewegt = true;
       if (a.bewegt) setZug({ uid: a.uid, dx, dy });
     }
@@ -270,7 +274,7 @@ export function KoerperFigur({
     ende();
     if (!p) return;
     if (a.kind === 'marke') {
-      if (!a.bewegt || !editierbar) {
+      if (!a.bewegt || !verschieben) {
         onOeffnen?.(a.uid);
         return;
       }
@@ -294,7 +298,7 @@ export function KoerperFigur({
     onNeu({ ansicht, teil: a.teil, u: r.u, v: r.v, u2: r2?.u ?? null, v2: r2?.v ?? null });
   };
 
-  const klassen = ['koerper-svg', darfZeichnen && 'koerper-svg--edit', zonen && 'koerper-svg--zonen', schattiert && 'koerper-svg--schattiert']
+  const klassen = ['koerper-svg', (darfZeichnen || verschieben) && 'koerper-svg--edit', verschieben ? 'koerper-svg--verschieben' : darfZeichnen && 'koerper-svg--zeichnen', zonen && 'koerper-svg--zonen', schattiert && 'koerper-svg--schattiert']
     .filter(Boolean)
     .join(' ');
 

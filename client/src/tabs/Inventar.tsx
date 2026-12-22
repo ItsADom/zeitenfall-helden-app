@@ -1,16 +1,16 @@
 import { Fragment, useState } from 'react';
-import type { Item, ItemLocation, KapazitaetArt } from '@shared/items';
-import { containerFuellungAnzeige, dupliziereIn, itemGewicht, itemNotizGesamt, itemsInContainer, lastInfo, makeItem, mitPatch, reorderItems, verwendeLadung } from '@shared/items';
-import { useAuth } from '../App';
+import type { Item, ItemLocation } from '@shared/items';
+import { containerFuellungAnzeige, itemGewicht, itemNotizGesamt, itemsInContainer, makeItem, mitPatch, reorderItems } from '@shared/items';
+import { BogenItemDialog } from '../components/BogenItemDialog';
+import type { BogenItemZustand } from '../components/BogenItemDialog';
 import { CategoryManagerDialog } from '../components/CategoryManagerDialog';
-import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
-import { AlwaysEditable, useDialogeOffen, useReadOnly } from '../components/displayMode';
-import { AddContainerDialog, AddItemDialog, useMoveTargets } from '../components/itemDialogs';
-import type { MoveTarget } from '../components/itemDialogs';
+import { AlwaysEditable, useDialogeOffen } from '../components/displayMode';
+import { AddContainerDialog } from '../components/itemDialogs';
 import { Field, NumInput } from '../components/inputs';
 import { ItemTexteAnzeige } from '../components/ItemTexte';
 import { CollapsedText } from '../components/notes';
 import { usePersistedState } from '../components/persist';
+import { TraglastPanel } from '../components/TraglastPanel';
 import { useSearchHeight } from '../components/stickyChrome';
 import { useChar } from '../pages/Character';
 
@@ -18,7 +18,8 @@ import { useChar } from '../pages/Character';
 // Alt-Topf aus der Migration). Getragene Ausrüstung lebt im Ausrüstungs-Reiter.
 // Innerhalb eines Behälters sind die Gegenstände nach Kategorie gruppiert (kleine
 // Kopfzeile, keine Spalte); Ziehen zwischen den Kategorie-Gruppen ordnet um.
-// Ziehen und das Ändern der Anzahl gehen auch im Nur-Lesen-Modus.
+// Ziehen und die Anzahl wirken sofort, alles andere läuft über Dialoge: der
+// Reiter kennt keinen Bearbeiten-Modus.
 
 const kg = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 3 });
 
@@ -52,18 +53,13 @@ function catsOf(list: Item[]): string[] {
 
 export default function InventarTab() {
   const { data, update, moveItem, reload, charId, groupId, catalogs, stats } = useChar();
-  const { user } = useAuth();
-  const ro = useReadOnly();
   const kannAnlegen = useDialogeOffen();
   const items = data.items;
   const byUid = new Map(items.map((it) => [it.uid, it]));
   const [over, setOver] = useState<string | null>(null);
   const [addContainerOpen, setAddContainerOpen] = useState(false);
   const [catDialogOpen, setCatDialogOpen] = useState(false);
-  // uid des Behälters, für den der Gegenstand-Dialog gerade offen ist (null = zu).
-  const [addItemFor, setAddItemFor] = useState<string | null>(null);
-  // uid des Items, das gerade im Bearbeiten-Dialog offen ist (null = zu).
-  const [editUid, setEditUid] = useState<string | null>(null);
+  const [itemDlg, setItemDlg] = useState<BogenItemZustand>(null);
   const [collapsed, setCollapsed] = usePersistedState<string[]>('inv:collapsed', []);
   const isColl = (k: string) => collapsed.includes(k);
   const toggleColl = (k: string) => setCollapsed((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
@@ -75,31 +71,8 @@ export default function InventarTab() {
   const searchRef = useSearchHeight();
   const q = search.trim().toLowerCase();
   const matches = (it: Item) => it.name.toLowerCase().includes(q) || itemNotizGesamt(it).toLowerCase().includes(q);
-  // Shared inventories: „Verschieben
-  // nach…"-Ziele fürs Item-Dialog — siehe Ausruestung.tsx für dieselbe Zeile.
-  const moveTargets = useMoveTargets(groupId, { type: 'character', id: charId });
-
   const setItems = (next: Item[]) => update('items', next);
   const patchItem = (uid: string, patch: Partial<Item>) => setItems(mitPatch(items, uid, patch));
-  // The dialog's actions come with its unsaved changes; both go into ONE new
-  // list, a second setItems from the same `items` would not see the first.
-  const duplicateItemAt = (uid: string, patch: Partial<Item>) => setItems(dupliziereIn(mitPatch(items, uid, patch), uid));
-  // Ladung (TODO.md "Potion charges"): reine Array-Funktion, spaltet bei
-  // anzahl > 1 selbst ein Exemplar ab (siehe verwendeLadung in shared/src/items.ts).
-  const useLadungAt = (uid: string, patch: Partial<Item>) => setItems(verwendeLadung(mitPatch(items, uid, patch), uid));
-
-  const removeItem = (uid: string) =>
-    setItems(
-      items
-        .filter((it) => it.uid !== uid)
-        .map((it) => (it.containerUid === uid ? { ...it, location: 'inventar', containerUid: '' } : it)),
-    );
-
-  // Verschieben ist ein eigener Endpunkt, kein Op (siehe moveItem in
-  // server/src/characterData.ts) — nicht zu verwechseln mit moveTo unten, das
-  // nur innerhalb DIESES Bestands zwischen Kategorien/Behältern zieht.
-  const moveItemToOwner = (uid: string, target: MoveTarget) => void moveItem(uid, target);
-
   const ancestors = (uid: string): Set<string> => {
     const seen = new Set<string>();
     let cur = byUid.get(uid);
@@ -150,15 +123,6 @@ export default function InventarTab() {
 
   const storageConts = items.filter((it) => it.istBehaelter && it.containerArt === 'storage');
   const loose = items.filter((it) => it.location === 'inventar' && !it.istBehaelter);
-  // Kategorien für das Anlegen-Formular: verwaltete Liste + tatsächlich benutzte.
-  const catOptions = [...new Set([...(data.itemCategories ?? []), ...items.map((it) => it.kategorie).filter(Boolean)])].sort((a, b) =>
-    a.localeCompare(b, 'de'),
-  );
-
-  const load = lastInfo(items, data.attributes, data.meta.traglastBonus, stats);
-  const pct = load.max > 0 ? Math.min(100, (load.getragen / load.max) * 100) : 0;
-  const setTraglastBonus = (v: number) => update('meta', { ...data.meta, traglastBonus: v });
-
   const colgroup = (
     <colgroup>
       <col style={{ width: 28 }} />
@@ -184,7 +148,7 @@ export default function InventarTab() {
       key={it.uid}
       className={`inv-row${isOver(target, it.uid) ? ' inv-row-drop-before' : ''}`}
       title="Klicken für Details — Bearbeiten, Duplizieren, Löschen"
-      onClick={() => setEditUid(it.uid)}
+      onClick={() => setItemDlg({ uid: it.uid })}
       {...dropHandlers(target, it.uid)}
     >
       <td className="grip-cell" onClick={(e) => e.stopPropagation()}>
@@ -277,23 +241,7 @@ export default function InventarTab() {
           </button>
         )}
       </div>
-      <div className="panel">
-        <h3>Traglast</h3>
-        <div className={`last-meter${load.ueberladen ? ' over' : ''}`}>
-          <div className="last-bar" aria-hidden>
-            <div className="last-fill" style={{ width: `${pct}%` }} />
-          </div>
-          <div className="last-num">
-            <strong>{kg(load.getragen)}</strong> / {kg(load.max)} kg
-            {load.ueberladen && <span className="last-warn"> · überladen</span>}
-            {!ro && (
-              <label className="last-bonus" title="Zusatz auf die maximale Traglast (kg). Additiv, darf negativ sein.">
-                Bonus<NumInput value={data.meta.traglastBonus} onChange={setTraglastBonus} />
-              </label>
-            )}
-          </div>
-        </div>
-      </div>
+      <TraglastPanel />
 
       {/* Zu Ausrüstung — auch im Nur-Lesen-Modus (Ziehen ist erlaubt). Klebt oben
           (siehe .inv-equip-drop): sonst ist die Ablage außer Sicht, sobald man
@@ -356,51 +304,18 @@ export default function InventarTab() {
               }}
               title={open ? 'Behälter einklappen' : 'Behälter ausklappen'}
             >
-              {ro ? (
-                <span className="panel-title"> {c.name || '(ohne Name)'}</span>
-              ) : (
-                <span className="panel-title" onClick={(e) => e.stopPropagation()}>
-                  {' '}
-                  <input className="cont-name" value={c.name} onChange={(e) => patchItem(c.uid, { name: e.target.value })} placeholder="Behälter" />
-                </span>
-              )}
+              <span className="panel-title"> {c.name || '(ohne Name)'}</span>
               <span className={`panel-info${voll ? ' over' : ''}`}>
                 {inside.length} · {stueck ? fuell : kg(fuell)}
                 {c.kapazitaet > 0 ? ` / ${stueck ? c.kapazitaet : kg(c.kapazitaet)}` : ''} {stueck ? 'Stück' : 'kg'}
                 {!stueck && c.gewichtsreduktion > 0 && ` · ${c.gewichtsreduktion}% Reduktion`}
               </span>
               <span className="head-rule" aria-hidden />
-              {!ro && (
-                <span className="panel-actions cont-props" onClick={(e) => e.stopPropagation()}>
-                  <label title="Eigengewicht des Behälters selbst (kg), zählt zur Traglast wie jeder andere Gegenstand.">
-                    Gew.<NumInput value={c.gewicht} min={0} onChange={(v) => patchItem(c.uid, { gewicht: v })} />
-                  </label>
-                  <label title="Womit das Fassungsvermögen gemessen wird.">
-                    <select
-                      value={c.kapazitaetArt}
-                      onChange={(e) => patchItem(c.uid, { kapazitaetArt: e.target.value as KapazitaetArt })}
-                    >
-                      <option value="gewicht">kg</option>
-                      <option value="stueck">Stück</option>
-                    </select>
-                  </label>
-                  <label title={stueck ? 'Fassungsvermögen (Stück, 0 = ohne Angabe)' : 'Fassungsvermögen (kg, 0 = ohne Angabe)'}>
-                    Kap.<NumInput value={c.kapazitaet} min={0} onChange={(v) => patchItem(c.uid, { kapazitaet: v })} />
-                  </label>
-                  {!stueck && (
-                    <label title="Gewichtsreduktion des Inhalts. 100 % = zählt gar nicht (Beutel des Fassungsvermögens).">
-                      −%<NumInput value={c.gewichtsreduktion} min={0} max={100} onChange={(v) => patchItem(c.uid, { gewichtsreduktion: v })} />
-                    </label>
-                  )}
-                  <button
-                    type="button"
-                    className="small"
-                    title="Weitere Details, Duplizieren, Verschieben…"
-                    onClick={() => setEditUid(c.uid)}
-                  >
-                    ⇄
+              {kannAnlegen && (
+                <span className="panel-actions" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" className="small" onClick={() => setItemDlg({ uid: c.uid })}>
+                    Bearbeiten
                   </button>
-                  <ConfirmDeleteButton title="Behälter entfernen (Inhalt wird lose)" onConfirm={() => removeItem(c.uid)} />
                 </span>
               )}
               <span className="chev" aria-hidden>{open ? '▾' : '▸'}</span>
@@ -424,7 +339,7 @@ export default function InventarTab() {
                 </div>
                 {kannAnlegen && (
                   <div className="inv-add-trigger">
-                    <button className="small" onClick={() => setAddItemFor(c.uid)}>
+                    <button className="small" onClick={() => setItemDlg({ neu: { location: 'behaelter', containerUid: c.uid } })}>
                       + Gegenstand
                     </button>
                   </div>
@@ -473,36 +388,7 @@ export default function InventarTab() {
         onClose={() => setAddContainerOpen(false)}
         onAdd={(fields) => setItems([...items, makeItem(fields)])}
       />
-      <AddItemDialog
-        open={addItemFor !== null}
-        onClose={() => setAddItemFor(null)}
-        categories={catOptions}
-        talents={catalogs.talents}
-        specialEnergies={catalogs.specialEnergies}
-        elements={data.abilityLists.element}
-        isGm={user.isGm}
-        onAdd={(fields) => setItems([...items, makeItem({ ...fields, location: 'behaelter', containerUid: addItemFor! })])}
-      />
-      <AddItemDialog
-        open={editUid !== null && byUid.has(editUid)}
-        onClose={() => setEditUid(null)}
-        categories={catOptions}
-        item={editUid !== null ? byUid.get(editUid) : undefined}
-        talents={catalogs.talents}
-        specialEnergies={catalogs.specialEnergies}
-        elements={data.abilityLists.element}
-        isGm={user.isGm}
-        onSave={(patch) => editUid && patchItem(editUid, patch)}
-        onDuplicate={(patch) => editUid && duplicateItemAt(editUid, patch)}
-        onDelete={() => editUid && removeItem(editUid)}
-        onUseLadung={(patch) => editUid && useLadungAt(editUid, patch)}
-        moveTargets={moveTargets}
-        onMove={(target, patch) => {
-          if (!editUid) return;
-          patchItem(editUid, patch); // moveItem saves it before moving
-          moveItemToOwner(editUid, target);
-        }}
-      />
+      <BogenItemDialog zustand={itemDlg} onClose={() => setItemDlg(null)} />
     </>
   );
 }

@@ -3,16 +3,11 @@ import type { Item, ItemBonus, ItemLocation } from '@shared/items';
 import {
   BODY_ZONES,
   containerFuellungAnzeige,
-  dupliziereIn,
   haltbarkeitPct,
   isPairedZone,
   itemsInContainer,
-  lastInfo,
-  makeItem,
   mitPatch,
   reorderItems,
-  TRAGLAST_BONUS_KEY,
-  verwendeLadung,
   zoneRs,
   zoneView,
   itemNotizGesamt,
@@ -24,13 +19,15 @@ import type { AttrCode, BaseValueKey, ResourceKey } from '@shared/types';
 import { ATTR_LABELS, BASE_VALUE_LABELS, RESOURCE_LABELS } from '@shared/types';
 import type { SpecialEnergyCatalogRow, TalentCatalogRow } from '../components/charSheet';
 import { useAuth } from '../App';
-import { BonusWert } from '../components/BonusWert';
+import { BogenItemDialog } from '../components/BogenItemDialog';
+import type { BogenItemZustand } from '../components/BogenItemDialog';
 import { bonusLabel } from '../components/bonusLabel';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
-import { useDialogeOffen, useReadOnly } from '../components/displayMode';
-import { AddItemDialog, useMoveTargets } from '../components/itemDialogs';
-import type { MoveTarget } from '../components/itemDialogs';
-import { NumInput, TextInput } from '../components/inputs';
+import { AlwaysEditable, useDialogeOffen } from '../components/displayMode';
+import { FeldDialog } from '../components/FeldDialog';
+import { TextInput } from '../components/inputs';
+import type { Row } from '../components/inputs';
+import { TraglastPanel } from '../components/TraglastPanel';
 import { useChar } from '../pages/Character';
 
 // Ausrüstung (Cluster 5b): verfolgt, WAS der Charakter trägt — nicht das Inventar
@@ -40,7 +37,7 @@ import { useChar } from '../pages/Character';
 // Inventar (Behälter-Inhalt); hierher zieht man Gerät.
 //
 // Ziehen geht auch im Nur-Lesen-Modus (Umrüsten ist eine schnelle Spielaktion);
-// nur das Anlegen/Bearbeiten der Detailfelder braucht den Bearbeiten-Modus.
+// alles Weitere läuft über Dialoge, der Reiter kennt keinen Bearbeiten-Modus.
 
 const kg = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 3 });
 
@@ -57,26 +54,14 @@ const dropKey = (t: DropTarget) => `${t.location}:${t.zone ?? ''}:${t.containerU
 export default function AusruestungTab() {
   const { charId, groupId, data, update, moveItem, catalogs, stats } = useChar();
   const { user } = useAuth();
-  const ro = useReadOnly();
   const kannAnlegen = useDialogeOffen();
   const items = data.items;
   const byUid = new Map(items.map((it) => [it.uid, it]));
   const [over, setOver] = useState<string | null>(null);
-  const [addItemOpen, setAddItemOpen] = useState(false);
-  const [editUid, setEditUid] = useState<string | null>(null);
-  // Shared inventories: „Verschieben
-  // nach…"-Ziele fürs Item-Dialog — eigene Gruppe + ihre Charaktere + SL-Vorrat,
-  // ausgeschlossen der eigene Charakter selbst (kein Ziel für die eigenen Sachen).
-  const moveTargets = useMoveTargets(groupId, { type: 'character', id: charId });
-
+  const [itemDlg, setItemDlg] = useState<BogenItemZustand>(null);
+  const [naturOffen, setNaturOffen] = useState(false);
   const setItems = (next: Item[]) => update('items', next);
   const patchItem = (uid: string, patch: Partial<Item>) => setItems(mitPatch(items, uid, patch));
-  // Verschieben ist ein eigener Endpunkt, kein Op (siehe moveItem in
-  // server/src/characterData.ts / ItemOwnerType in shared/src/items.ts) — die
-  // Antwort trägt den vollen verbleibenden Bestand, den Rest übernimmt der
-  // normale Speicherpfad wie jede andere Item-Änderung.
-  const moveItemTo = (uid: string, target: MoveTarget) => void moveItem(uid, target);
-
   // Ausrüstungs-Sets: Anwenden ist ein
   // reiner Client-Vorgang auf `items` (kein eigener Endpunkt) — die Sets
   // selbst speichern über ihre eigene, ganze-Liste-ersetzende Route, wie
@@ -101,28 +86,12 @@ export default function AusruestungTab() {
     setPendingApply(null);
     setPresetFlyoutOpen(false);
   };
-  // Anwenden geht auch im Nur-Lesen-Modus (wie jedes Umrüsten hier) — nur
-  // Anlegen/Umbenennen/Neu-speichern/Löschen eines Sets ist eine strukturelle,
-  // bearbeiten-gebundene Aktion (siehe die !ro-Gates im Markup unten).
+  // Anwenden/Umbenennen/Neu-speichern/Löschen: siehe das Flyout unten.
   const requestApplyPreset = (preset: EquipmentPreset) => {
     const missing = missingPresetItems(items, preset);
     if (missing.length > 0) setPendingApply({ preset, missing });
     else doApplyPreset(preset);
   };
-
-  // The dialog's actions come with its unsaved changes; both go into ONE new
-  // list, a second setItems from the same `items` would not see the first.
-  const duplicateItemAt = (uid: string, patch: Partial<Item>) => setItems(dupliziereIn(mitPatch(items, uid, patch), uid));
-  // Ladung (TODO.md "Potion charges"): reine Array-Funktion, spaltet bei
-  // anzahl > 1 selbst ein Exemplar ab (siehe verwendeLadung in shared/src/items.ts).
-  const useLadungAt = (uid: string, patch: Partial<Item>) => setItems(verwendeLadung(mitPatch(items, uid, patch), uid));
-
-  const removeItem = (uid: string) =>
-    setItems(
-      items
-        .filter((it) => it.uid !== uid)
-        .map((it) => (it.containerUid === uid ? { ...it, location: 'inventar', containerUid: '' } : it)),
-    );
 
   const ancestors = (uid: string): Set<string> => {
     const seen = new Set<string>();
@@ -245,7 +214,7 @@ export default function AusruestungTab() {
     <ItemChip
       key={it.uid}
       item={it}
-      onEdit={() => setEditUid(it.uid)}
+      onEdit={() => setItemDlg({ uid: it.uid })}
       bonusTitle={it.bonusse.length > 0 ? it.bonusse.map((b) => bonusLabel(b, catalogs.talents, catalogs.specialEnergies)).join(', ') : ''}
       isGm={user.isGm}
       reorderDrop={reorderDropProps(ctx, it.uid)}
@@ -262,60 +231,49 @@ export default function AusruestungTab() {
     </ItemChip>
   );
 
-  const load = lastInfo(items, data.attributes, data.meta.traglastBonus, stats);
-  const pct = load.max > 0 ? Math.min(100, (load.getragen / load.max) * 100) : 0;
   // Natürlicher Rüstungsschutz je Zone (pro Bogen). Der Wert einer Zone und der Hand-Bonus aufs
   // Raufen nehmen jeweils den höchsten Wert aus getragenem Stück und natürlichem Schutz.
   const natural = data.naturalArmor ?? {};
-  const setNatural = (zone: BodyZone, v: number) => {
+  const setNatural = (werte: Row) => {
     const next = { ...natural };
-    if (v > 0) next[zone] = v;
-    else delete next[zone];
+    for (const [zone, v] of Object.entries(werte)) {
+      if (Number(v) > 0) next[zone as BodyZone] = Number(v);
+      else delete next[zone as BodyZone];
+    }
     update('naturalArmor', next);
   };
-  const setTraglastBonus = (v: number) => update('meta', { ...data.meta, traglastBonus: v });
 
   const bench = items.filter((it) => it.location === 'bench');
   const storageConts = items.filter((it) => it.istBehaelter && it.containerArt === 'storage');
   const wornNoZone = items.filter((it) => it.location === 'getragen' && !BODY_ZONES.includes(it.zone as never));
-  const catOptions = [...new Set([...(data.itemCategories ?? []), ...items.map((it) => it.kategorie).filter(Boolean)])].sort((a, b) =>
-    a.localeCompare(b, 'de'),
-  );
-
   return (
     <>
-      <div className="panel">
-        <h3>Traglast</h3>
-        <div className={`last-meter${load.ueberladen ? ' over' : ''}`}>
-          <div className="last-bar" aria-hidden>
-            <div className="last-fill" style={{ width: `${pct}%` }} />
-          </div>
-          <div className="last-num">
-            <strong>{kg(load.getragen)}</strong> /{' '}
-            <BonusWert quellen={stats.quellen[TRAGLAST_BONUS_KEY]}>{kg(load.max)}</BonusWert> kg
-            {load.ueberladen && <span className="last-warn"> · überladen</span>}
-            {!ro && (
-              <label className="last-bonus" title="Zusatz auf die maximale Traglast (kg). Additiv, darf negativ sein.">
-                Bonus<NumInput value={data.meta.traglastBonus} onChange={setTraglastBonus} />
-              </label>
-            )}
-          </div>
-        </div>
-      </div>
+      <TraglastPanel />
 
       {/* Am Körper — Körperzonen */}
       <div className="panel">
         <div className="subhead-row equip-preset-anchor">
           <h3>Am Körper</h3>
-          <button
-            className="small"
-            onClick={() => {
-              setPresetFlyoutOpen((o) => !o);
-              setPendingApply(null);
-            }}
-          >
-            Sets{presets.length > 0 ? ` (${presets.length})` : ''}
-          </button>
+          <span>
+            {kannAnlegen && (
+              <button
+                className="small"
+                title="Natürlicher Rüstungsschutz je Körperstelle (Schuppen, Fell, Panzer …)"
+                onClick={() => setNaturOffen(true)}
+              >
+                Natürliche Rüstung
+              </button>
+            )}
+            <button
+              className="small"
+              onClick={() => {
+                setPresetFlyoutOpen((o) => !o);
+                setPendingApply(null);
+              }}
+            >
+              Sets{presets.length > 0 ? ` (${presets.length})` : ''}
+            </button>
+          </span>
           {presetFlyoutOpen && (
             <div className="equip-preset-flyout">
               {pendingApply ? (
@@ -337,25 +295,27 @@ export default function AusruestungTab() {
                   {presets.length === 0 && <p className="muted">Noch kein Set gespeichert.</p>}
                   {presets.map((preset, i) => (
                     <div className="equip-preset-row" key={preset.id || `neu-${i}`}>
-                      <TextInput value={preset.name} onChange={(v) => setPreset(i, { name: v })} />
+                      <AlwaysEditable>
+                        <TextInput value={preset.name} onChange={(v) => setPreset(i, { name: v })} />
+                      </AlwaysEditable>
                       <button className="small" title="Dieses Set anziehen" onClick={() => requestApplyPreset(preset)}>
                         Anwenden
                       </button>
-                      {!ro && (
+                      {kannAnlegen && (
                         <>
-                          <button
-                            className="small"
-                            title="Set mit den aktuell getragenen Gegenständen überschreiben"
-                            onClick={() => resavePreset(i)}
+                          {/* Two clicks: it sits next to „Anwenden" and replaces the set for good. */}
+                          <ConfirmDeleteButton
+                            title="Set mit den aktuell getragenen Gegenständen überschreiben (zweimal klicken)"
+                            onConfirm={() => resavePreset(i)}
                           >
                             Neu speichern
-                          </button>
+                          </ConfirmDeleteButton>
                           <ConfirmDeleteButton onConfirm={() => removePreset(i)} title="Set löschen" />
                         </>
                       )}
                     </div>
                   ))}
-                  {!ro && (
+                  {kannAnlegen && (
                     <button className="small add-row" onClick={addPreset}>
                       + Set aus aktuellem Zustand
                     </button>
@@ -381,14 +341,14 @@ export default function AusruestungTab() {
                   {zi.map((it) => chip(it, { location: 'getragen', zone: z }))}
                   {zi.length === 0 && <span className="zone-empty">—</span>}
                 </div>
-                {(!ro || (natural[z] ?? 0) > 0) && (
-                  <label
+                {(natural[z] ?? 0) > 0 && (
+                  <div
                     className="zone-natural"
                     title="Natürlicher Rüstungsschutz an dieser Stelle (Schuppen, Fell, Panzer …). Zählt wie ein getragenes Stück: es gilt der höchste Wert, nichts wird summiert."
                   >
                     Natürliche Rüstung
-                    <NumInput value={natural[z] ?? 0} onChange={(v) => setNatural(z, v)} min={0} max={999} />
-                  </label>
+                    <span className="static-value static-num">{natural[z]}</span>
+                  </div>
                 )}
                 {isPairedZone(z) && (
                   <div
@@ -422,7 +382,7 @@ export default function AusruestungTab() {
         </div>
         {kannAnlegen && (
           <div className="inv-add-trigger">
-            <button className="small" onClick={() => setAddItemOpen(true)}>
+            <button className="small" onClick={() => setItemDlg({ neu: { location: 'bench' }, mode: 'ausruestung' })}>
               + Gegenstand
             </button>
           </div>
@@ -463,37 +423,16 @@ export default function AusruestungTab() {
         </div>
       </div>
 
-      <AddItemDialog
-        open={addItemOpen}
-        onClose={() => setAddItemOpen(false)}
-        categories={catOptions}
-        initialMode="ausruestung"
-        talents={catalogs.talents}
-        specialEnergies={catalogs.specialEnergies}
-        elements={data.abilityLists.element}
-        isGm={user.isGm}
-        onAdd={(fields) => setItems([...items, makeItem({ ...fields, location: 'bench' })])}
-      />
-      <AddItemDialog
-        open={editUid !== null && byUid.has(editUid)}
-        onClose={() => setEditUid(null)}
-        categories={catOptions}
-        item={editUid !== null ? byUid.get(editUid) : undefined}
-        talents={catalogs.talents}
-        specialEnergies={catalogs.specialEnergies}
-        elements={data.abilityLists.element}
-        isGm={user.isGm}
-        onSave={(patch) => editUid && patchItem(editUid, patch)}
-        onDuplicate={(patch) => editUid && duplicateItemAt(editUid, patch)}
-        onDelete={() => editUid && removeItem(editUid)}
-        onUseLadung={(patch) => editUid && useLadungAt(editUid, patch)}
-        moveTargets={moveTargets}
-        onMove={(target, patch) => {
-          if (!editUid) return;
-          patchItem(editUid, patch); // moveItem saves it before moving
-          moveItemTo(editUid, target);
-        }}
-      />
+      <BogenItemDialog zustand={itemDlg} onClose={() => setItemDlg(null)} />
+      {naturOffen && (
+        <FeldDialog
+          titel="Natürliche Rüstung"
+          felder={BODY_ZONES.map((z) => ({ key: z, label: z, zahl: true, min: 0, max: 999 }))}
+          wert={Object.fromEntries(BODY_ZONES.map((z) => [z, natural[z] ?? 0]))}
+          onClose={() => setNaturOffen(false)}
+          onSave={setNatural}
+        />
+      )}
     </>
   );
 }

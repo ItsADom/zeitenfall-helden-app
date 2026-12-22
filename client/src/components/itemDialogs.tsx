@@ -11,7 +11,7 @@ import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
 import { useGeaendert } from './useGeaendert';
 import { HausRaumFelder } from './HausRaumFelder';
-import { NumInput, TextInput } from './inputs';
+import { NumInput, SuggestInput, TextInput } from './inputs';
 import { ItemTexteAnzeige, ItemTexteEditor } from './ItemTexte';
 
 // --- Shared inventories: cross-owner move target picker ---
@@ -320,30 +320,31 @@ function WeaponStatRow({
   );
 }
 
-function WeaponTalentRow({
+function WeaponAuswahlRow({
   stat,
-  talents,
+  label,
+  optionen,
   isGm,
   onChange,
   onReveal,
 }: {
   stat: WaffenStat;
-  talents: TalentCatalogRow[];
+  label: string;
+  optionen: { wert: string; name: string }[];
   isGm: boolean;
   onChange: (wert: string) => void;
   onReveal: () => void;
 }) {
-  const kampfTalente = talents.filter((t) => t.kategorie === 'kampf');
   return (
     <label className="dlg-field">
-      Kampftalent
+      {label}
       {!isGm && stat.verborgen ? (
         <span className="dlg-locked" title="Von der Spielleitung noch nicht aufgedeckt">???</span>
       ) : (
-        <select value={Number(stat.wert) || 0} onChange={(e) => onChange(e.target.value)}>
-          <option value={0}>—</option>
-          {kampfTalente.map((t) => (
-            <option key={t.id} value={t.id}>{t.name}</option>
+        <select value={optionen.some((x) => x.wert === stat.wert) ? stat.wert : ''} onChange={(e) => onChange(e.target.value)}>
+          <option value="">—</option>
+          {optionen.map((x) => (
+            <option key={x.wert} value={x.wert}>{x.name}</option>
           ))}
         </select>
       )}
@@ -367,12 +368,15 @@ function WeaponSection({
   onStatsChange,
   talents,
   isGm,
+  munition,
 }: {
   waffenArt: 'nah' | 'fern';
   stats: WaffenStat[];
   onStatsChange: (next: WaffenStat[]) => void;
   talents: TalentCatalogRow[];
   isGm: boolean;
+  /** The owner's ammunition; without it (pools) the field is left out. */
+  munition?: Item[];
 }) {
   // Upsert (patchWaffenStat), nicht reines Map — eine Waffe von vor
   // Einführung eines Felds hat dafür noch keine Zeile (siehe dessen
@@ -384,18 +388,17 @@ function WeaponSection({
 
   return (
     <>
-      {/* munitionUid bewusst ausgelassen: eine Munitionswahl über ein rohes
-          Text-/uid-Feld wäre unbrauchbar — die Auswahl lebt stattdessen in der
-          Fernkampf-Karte selbst (WaffenNeu.tsx), wo bereits die Liste der
-          Munitions-Items des Charakters vorliegt. Dieser Dialog bräuchte dafür
-          eine eigene allItems-Prop durch alle Aufrufer hindurch, für ein
-          einzelnes Feld nicht gerechtfertigt. */}
-      {waffenFelderFuerArt(waffenArt).filter((feld) => feld !== 'munitionUid').map((feld) =>
-        feld === 'talentId' ? (
-          <WeaponTalentRow
+      {waffenFelderFuerArt(waffenArt).filter((feld) => feld !== 'munitionUid' || munition).map((feld) =>
+        feld === 'talentId' || feld === 'munitionUid' ? (
+          <WeaponAuswahlRow
             key={feld}
             stat={statFor(feld)}
-            talents={talents}
+            label={feld === 'talentId' ? 'Kampftalent' : 'Munition'}
+            optionen={
+              feld === 'talentId'
+                ? talents.filter((t) => t.kategorie === 'kampf').map((t) => ({ wert: String(t.id), name: t.name }))
+                : (munition ?? []).map((it) => ({ wert: it.uid, name: it.name || '(ohne Name)' }))
+            }
             isGm={isGm}
             onChange={(v) => patchStat(feld, v)}
             onReveal={() => revealStat(feld)}
@@ -541,6 +544,9 @@ export function AddItemDialog({
   initialHaus,
   initialRaum,
   initialMode = 'allgemein',
+  initialWaffenArt,
+  startSchritt,
+  besitzerItems,
   item,
   talents,
   specialEnergies,
@@ -568,6 +574,13 @@ export function AddItemDialog({
   initialHaus?: string;
   initialRaum?: string;
   initialMode?: 'allgemein' | 'ausruestung' | 'waffe';
+  /** New weapon of a known kind („+ Waffe" on the Waffen tab): skips the step „Art". */
+  initialWaffenArt?: WaffenArt;
+  /** Step an existing item opens on (default „Grunddaten"). */
+  startSchritt?: WizardStepId;
+  /** The owner's items: a ranged weapon picks its ammunition from them, and
+   * weapon groups are suggested. Left out for pools, where neither applies. */
+  besitzerItems?: Item[];
   /** Gesetzt → Bearbeiten-Modus für ein bestehendes Item statt Anlegen. */
   item?: Item;
   talents: TalentCatalogRow[];
@@ -622,6 +635,11 @@ export function AddItemDialog({
   const [bonusse, setBonusse] = useState<ItemBonus[]>([]);
   const [waffenArt, setWaffenArt] = useState<WaffenArt>('');
   const [waffenStats, setWaffenStats] = useState<WaffenStat[]>([]);
+  const [waffenGruppe, setWaffenGruppe] = useState('');
+  // Storage containers only (see isStorageContainer).
+  const [kapazitaet, setKapazitaet] = useState(0);
+  const [kapazitaetArt, setKapazitaetArt] = useState<KapazitaetArt>('gewicht');
+  const [gewichtsreduktion, setGewichtsreduktion] = useState(0);
   const [munitionSchaden, setMunitionSchaden] = useState('');
   const [munitionProbenBonus, setMunitionProbenBonus] = useState(0);
   const [moveTargetKey, setMoveTargetKey] = useState('');
@@ -691,7 +709,11 @@ export function AddItemDialog({
     if (!open) return;
     anfang.current = item;
     setMoveTargetKey('');
-    setStep(item ? 'grunddaten' : 'art');
+    setStep(item ? startSchritt ?? 'grunddaten' : initialWaffenArt ? 'grunddaten' : 'art');
+    setWaffenGruppe(item?.waffenGruppe ?? '');
+    setKapazitaet(item?.kapazitaet ?? 0);
+    setKapazitaetArt(item?.kapazitaetArt ?? 'gewicht');
+    setGewichtsreduktion(item?.gewichtsreduktion ?? 0);
     if (item) {
       setMode(item.waffenArt ? 'waffe' : item.kategorie === AUSRUESTUNG_KATEGORIE ? 'ausruestung' : 'allgemein');
       setName(item.name);
@@ -740,27 +762,27 @@ export function AddItemDialog({
       setNotiz('');
       setTexte([]);
       setBonusse([]);
-      setWaffenArt('');
-      setWaffenStats([]);
+      changeWaffenArt(initialWaffenArt ?? '');
       setMunitionSchaden('');
       setMunitionProbenBonus(0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, item?.uid, initialMode, initialHaus, initialRaum]);
+  }, [open, item?.uid, initialMode, initialWaffenArt, initialHaus, initialRaum]);
   const geaendert = useGeaendert(
     open,
     [
       mode, name, kategorie, haus, raum, anzahl, gewicht, rs, rsVerborgen, haltbarkeitMax, haltbarkeitAktuell, haltbarkeitVerborgen,
-      ladungMax, ladungAktuell, ladungPortion, quickslots, notiz, texte, bonusse, waffenArt, waffenStats, munitionSchaden, munitionProbenBonus,
+      ladungMax, ladungAktuell, ladungPortion, quickslots, notiz, texte, bonusse, waffenArt, waffenStats, waffenGruppe, munitionSchaden, munitionProbenBonus,
+      kapazitaet, kapazitaetArt, gewichtsreduktion,
     ],
-    [item?.uid, initialMode, initialHaus, initialRaum],
+    [item?.uid, initialMode, initialWaffenArt, initialHaus, initialRaum],
   );
 
   const close = () => onClose();
 
   // Ein Item, das schon ein Stauraum-Behälter ist (containerArt === 'storage',
-  // z. B. ein per AddContainerDialog angelegter Rucksack), fasst dieser Dialog
-  // beim Bearbeiten NICHT an seiner Behälter-Konfiguration an — das Quickslots-
+  // z. B. ein per AddContainerDialog angelegter Rucksack), bekommt eigene
+  // Felder für Kapazität & Co. und behält seine Behälterart — das Quickslots-
   // Feld unten ist nur die kompakte Schreibweise für „Ausrüstung mit
   // Schnellzugriffs-Fächern" (Gürtel, Bandelier), keine allgemeine Behälter-
   // Bearbeitung. Ohne diese Sperre würde commit() unten containerArt/
@@ -768,12 +790,16 @@ export function AddItemDialog({
   // einen Stauraum-Rucksack in einen Schnellzugriffs-Behälter verwandeln.
   const isStorageContainer = !!item?.istBehaelter && item.containerArt === 'storage';
 
+  // A weapon keeps the category it was filed under; only a new one, or an item
+  // turned into a weapon, gets „Waffe".
+  const waffenKategorie = item?.waffenArt ? kategorie : WAFFE_KATEGORIE;
+
   const entwurf = (): Partial<Item> => {
     const ausr = mode === 'ausruestung';
     const waffe = mode === 'waffe';
     const patch: Partial<Item> = {
       name: name.trim(),
-      kategorie: ausr ? AUSRUESTUNG_KATEGORIE : waffe ? WAFFE_KATEGORIE : kategorie,
+      kategorie: ausr ? AUSRUESTUNG_KATEGORIE : waffe ? waffenKategorie : kategorie,
       anzahl,
       gewicht,
       notiz,
@@ -821,6 +847,13 @@ export function AddItemDialog({
         patch.kapazitaetArt = 'stueck';
         patch.kapazitaet = quickslots;
       }
+    }
+    if (waffe && besitzerItems) patch.waffenGruppe = waffenGruppe.trim();
+    if (isStorageContainer) {
+      patch.kapazitaet = kapazitaet;
+      patch.kapazitaetArt = kapazitaetArt;
+      // Kept with „Stück": it applies again once the unit is back to kg.
+      patch.gewichtsreduktion = gewichtsreduktion;
     }
     // Munitions-Zusatzfelder (Ammunition, TODO.md): nur einbeziehen, wenn ihr
     // Abschnitt auch sichtbar war (Allgemein-Modus + Kategorie "Munition") —
@@ -1040,6 +1073,27 @@ export function AddItemDialog({
               </label>
             </div>
 
+            {isStorageContainer && (
+              <div className="dlg-row2">
+                <label className="dlg-field" title="Fassungsvermögen (0 = ohne Angabe)">
+                  Kapazität
+                  <div className="dlg-row2">
+                    <NumInput value={kapazitaet} min={0} onChange={setKapazitaet} />
+                    <select aria-label="Einheit" value={kapazitaetArt} onChange={(e) => setKapazitaetArt(e.target.value as KapazitaetArt)}>
+                      <option value="gewicht">kg</option>
+                      <option value="stueck">Stück</option>
+                    </select>
+                  </div>
+                </label>
+                {kapazitaetArt !== 'stueck' && (
+                  <label className="dlg-field" title="Gewichtsreduktion des Inhalts. 100 % = zählt gar nicht (Beutel des Fassungsvermögens).">
+                    Gewichtsreduktion (%)
+                    <NumInput value={gewichtsreduktion} min={0} max={100} onChange={setGewichtsreduktion} />
+                  </label>
+                )}
+              </div>
+            )}
+
             {mode === 'allgemein' ? (
               <label className="dlg-field">
                 Kategorie
@@ -1064,7 +1118,7 @@ export function AddItemDialog({
               <div className="dlg-field">
                 Kategorie
                 <div className="dlg-locked">
-                  <span className="dlg-badge">{mode === 'waffe' ? WAFFE_KATEGORIE : AUSRUESTUNG_KATEGORIE}</span> fest vorgegeben
+                  <span className="dlg-badge">{mode === 'waffe' ? waffenKategorie || 'ohne Kategorie' : AUSRUESTUNG_KATEGORIE}</span> fest vorgegeben
                 </div>
               </div>
             )}
@@ -1160,7 +1214,30 @@ export function AddItemDialog({
                   }}
                   onReveal={() => setHaltbarkeitVerborgen(false)}
                 />
-                <WeaponSection waffenArt={waffenArt} stats={waffenStats} onStatsChange={setWaffenStats} talents={talents} isGm={isGm} />
+                <WeaponSection
+                  waffenArt={waffenArt}
+                  stats={waffenStats}
+                  onStatsChange={setWaffenStats}
+                  talents={talents}
+                  isGm={isGm}
+                  munition={besitzerItems?.filter((it) => istMunitionKategorie(it.kategorie))}
+                />
+                {besitzerItems && (
+                  <label
+                    className="dlg-field"
+                    title="Waffen mit demselben Text stapeln sich im Waffen-Reiter zu einer Karte, unabhängig von ihren übrigen Werten. Leer lassen für eine eigene Karte."
+                  >
+                    Gruppe
+                    <SuggestInput
+                      value={waffenGruppe}
+                      onChange={setWaffenGruppe}
+                      placeholder="— eigene Karte —"
+                      options={[
+                        ...new Set(besitzerItems.filter((it) => it.waffenArt === waffenArt).map((it) => it.waffenGruppe.trim()).filter(Boolean)),
+                      ].sort()}
+                    />
+                  </label>
+                )}
               </div>
             )}
 

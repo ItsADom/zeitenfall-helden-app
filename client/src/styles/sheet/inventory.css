@@ -29,17 +29,9 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* Bonus-Eingabe rechts neben der Zahl (nur im Bearbeiten-Modus sichtbar). */
+/* Knopf für den Traglast-Bonus rechts neben der Zahl. */
 .last-bonus {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
   margin-left: 0.875rem;
-  color: var(--muted);
-  font-weight: 400;
-}
-.last-bonus input {
-  width: 4.5em;
 }
 .last-meter.over .last-num strong,
 .last-warn {
@@ -173,9 +165,6 @@
   margin-top: 0.375rem;
   font-size: 0.75rem;
   color: var(--muted);
-}
-.zone-natural input {
-  width: 4em;
 }
 /* Behälter: je ein Panel mit Kopf (Name + Füllung/Kapazität) und Inhalt. */
 .container-grid {
