@@ -147,7 +147,7 @@ export default function KoerperTab() {
   const hinweis =
     platzEintrag || !editierbar ? null
     : werkzeug === 'verschieben' ? 'Markierungen lassen sich jetzt an eine andere Stelle ziehen. Escape oder ein zweiter Klick auf „Verschieben“ beendet das.'
-    : werkzeug ? 'Ein Klick auf den Körper setzt einen Punkt, Ziehen zeichnet einen Strich (z. B. eine Narbe). Escape bricht ab.'
+    : werkzeug ? 'Ein Klick auf den Körper setzt einen Punkt, Ziehen zeichnet einen Strich (z. B. eine Narbe). Escape oder ein zweiter Klick auf die Art bricht ab.'
     : 'Neue Markierung: erst oben die Art wählen, dann auf den Körper klicken. Ein Klick auf eine Markierung öffnet ihren Eintrag.';
 
   return (

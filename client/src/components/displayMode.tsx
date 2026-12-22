@@ -22,6 +22,8 @@
 //             Bogen einsehen, aber unter keinen Umständen verändern darf, auch
 //             nicht die „laufenden Werte", die Besitzer/Spielleitung mitten im
 //             Spiel anfassen dürfen — siehe access: 'inspect' in routes.ts.
+//             Also „Ansehen als": it shows someone else's view, but would save
+//             with the GM's own rights.
 //
 // Warum fester Text und nicht bloß `disabled`: ein gesperrtes Eingabefeld ist
 // blass und schwer zu lesen, und im Druck kommt es gar nicht erst an — die

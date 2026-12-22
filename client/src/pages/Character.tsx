@@ -355,7 +355,7 @@ export default function CharacterPage() {
   return (
     <CharCtx.Provider value={{ charId, sheetId, groupId: info?.groupId ?? null, isCompanion: !!info?.companion, data, stats, catalogs, update, moveItem, reload, rollCtx, requestCtx }}>
       <TableLayoutProvider widths={data.tableWidths ?? {}} save={setTableWidths}>
-      <DisplayModeProvider mode={inspecting ? 'inspect' : editing ? 'edit' : 'readonly'}>
+      <DisplayModeProvider mode={inspecting || viewAs ? 'inspect' : editing ? 'edit' : 'readonly'}>
       <div className="screen-only">
         {viewAsBar}
         {inspecting && (
