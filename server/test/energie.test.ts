@@ -89,6 +89,7 @@ async function raum(user: TestUser) {
       return a.type === 'error' ? a.message : 'ok';
     },
     wurf: (): FeedEntry | undefined => alles.flatMap((a) => (a.type === 'feed.append' || a.type === 'feed.update' ? [a.entry] : [])).at(-1),
+    pool: () => alles.flatMap((a) => (a.type === 'roll.coop.created' ? [a.pool.id] : [])).at(-1),
     anfrage: () => alles.flatMap((a) => (a.type === 'roll.pending.created' ? [a.request.id] : [])).at(-1),
   };
 }
@@ -217,6 +218,16 @@ describe('energy costs', () => {
     expect(await wirke(g, 'knurren', [20], tier)).toBe('ok');
     expect(await bestaetige(g, 12)).toBe('ok');
     expect(stand('aus', tier)).toBe(15);
+  });
+
+  it('works for cooperation rolls', async () => {
+    const p = await raum(spieler);
+    expect(await p.sende({ type: 'roll.coop.propose', mode: 'coop', source: { kind: 'ability', abilityId: id('strahl') } })).toBe('ok');
+    const poolId = p.pool();
+    expect(await p.sende({ type: 'roll.coop.join', poolId, charId: held })).toBe('ok');
+    wuerfel = [15];
+    expect(await p.sende({ type: 'roll.coop.start', poolId })).toBe('ok');
+    expect(stand('ase')).toBe(17);
   });
 
   it('works for requested, forced and group rolls', async () => {

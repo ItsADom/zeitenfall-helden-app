@@ -31,6 +31,17 @@ describe('leseKosten', () => {
     expect(leseKosten('5 AP', false).teile).toEqual([teil(5, 'ase')]);
   });
 
+  it('reads energy names with brackets, digits or a plus back as they are', () => {
+    const namen = ['Qi', 'Qi (dunkel)', 'Ki 2', 'Blut + 3 Asche'];
+    for (const energie of namen)
+      for (const variabel of [false, true])
+        for (const zusatz of ['', 'je 2 Qi (dunkel)']) {
+          const k = { teile: [teil(3, energie, variabel), teil(1, 'le')], zusatz };
+          expect(leseKosten(schreibeKosten(k), true, namen)).toEqual(k);
+        }
+    expect(leseKosten('3 Qi (laut)', true, namen)).toEqual({ teile: [teil(3, 'Qi')], zusatz: 'laut' });
+  });
+
   it('survives writing and reading', () => {
     for (const k of [
       { teile: [teil(5, 'ase'), teil(2, 'le', true), teil(1, 'Brutmenge/zustand')], zusatz: 'pro Satz (laut)' },

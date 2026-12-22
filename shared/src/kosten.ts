@@ -44,7 +44,7 @@ function energieAus(einheit: string, magisch: boolean, spezial: readonly string[
   return fest ?? spezial.map((s) => s.trim()).find((s) => s && klein(s) === e) ?? null;
 }
 
-function leseTeil(text: string, magisch: boolean, spezial: readonly string[]): KostenTeil | null {
+function leseTeil(text: string, magisch: boolean, spezial: readonly string[], zurueck: (s: string) => string): KostenTeil | null {
   const t = text.trim();
   let m: RegExpExecArray | null;
   let zahl = '';
@@ -56,19 +56,36 @@ function leseTeil(text: string, magisch: boolean, spezial: readonly string[]): K
   else if ((m = /^x(?:\s+(.+))?$/i.exec(t))) [zahl, einheit] = ['0', m[1] ?? ''];
   else if ((m = /^(\d+)\s*(\D*)$/.exec(t))) [zahl, einheit, variabel] = [m[1], m[2], false];
   else return null;
-  const energie = energieAus(einheit, magisch, spezial);
+  const energie = energieAus(zurueck(einheit), magisch, spezial);
   const betrag = Number(zahl);
   return energie === null || betrag > MAX_KOSTEN ? null : { betrag, energie, variabel };
+}
+
+// A special energy's name may itself hold brackets, digits or a "+" ("Qi
+// (dunkel)"), so known names are swapped for one private-use character each
+// before the text is taken apart. Longest first: "Qi (dunkel)" before "Qi".
+const PLATZHALTER = 0xe000;
+function ersetzeNamen(text: string, namen: readonly string[]): string {
+  let out = text;
+  namen.forEach((n, i) => {
+    const muster = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(\\d|x)\\s+${muster}(?=\\s*(?:$|\\+|\\(|bis\\s+x))`, 'gi'), `$1 ${String.fromCharCode(PLATZHALTER + i)}`);
+  });
+  return out;
 }
 
 /** `spezial`: names of the special energies the character has. */
 export function leseKosten(text: string, magisch: boolean, spezial: readonly string[] = []): Kosten {
   const roh = text.trim();
   if (!roh) return { teile: [], zusatz: '' };
-  const mitZusatz = /^([^(]+?)\s*\((.*)\)$/s.exec(roh);
-  const teile = (mitZusatz ? mitZusatz[1] : roh).split(/\s*\+\s*(?=\d|x\b|min|ab\s)/i).map((t) => leseTeil(t, magisch, spezial));
+  const fest = Object.values(EINHEITEN).flat();
+  const namen = [...new Set(spezial.map((s) => s.trim()))].filter((s) => s && !fest.includes(klein(s))).sort((a, b) => b.length - a.length);
+  const zurueck = (s: string): string => s.replace(/[\ue000-\uf8ff]/g, (c) => namen[c.charCodeAt(0) - PLATZHALTER] ?? c);
+  const ohneNamen = ersetzeNamen(roh, namen);
+  const mitZusatz = /^([^(]+?)\s*\((.*)\)$/s.exec(ohneNamen);
+  const teile = (mitZusatz ? mitZusatz[1] : ohneNamen).split(/\s*\+\s*(?=\d|x\b|min|ab\s)/i).map((t) => leseTeil(t, magisch, namen, zurueck));
   if (teile.some((t) => t === null)) return { teile: [], zusatz: roh };
-  return { teile: teile as KostenTeil[], zusatz: mitZusatz ? mitZusatz[2].trim() : '' };
+  return { teile: teile as KostenTeil[], zusatz: mitZusatz ? zurueck(mitZusatz[2]).trim() : '' };
 }
 
 export function schreibeKosten({ teile, zusatz }: Kosten): string {
