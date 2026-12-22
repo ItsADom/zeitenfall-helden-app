@@ -264,10 +264,9 @@ Work on `develop`, one commit per step. Each step leaves the app working.
    (with label), `fuer_alle`, entry visibility, scale, upload. Every
    write re-checks with the shared `darf…` functions; a player can never
    widen visibility or touch GM content.
-5. **Live updates**: after each write, an invalidation ping
-   `weltkarte.geaendert { mapId }`. Settled while building: the map has its
-   **own channel** `/ws/weltkarte/<mapId>?gruppe=<id>` (`weltkarte/live.ts`,
-   hooked into the upgrade handler in `ws.ts`), not the group rooms: those
+5. **Live updates**: after each write, a content-free ping. Settled while
+   building: the map uses the app's live channel with the topic
+   `karte:<mapId>[:<gruppe>]` (`weltkarte/live.ts`), not the group rooms: those
    carry dice, chat and presence, and the group a player looks at on the map
    may differ from the table they sit at. Pings go only to viewers whose view
    may have changed (`betroffeneGruppen`: groups that see the place or entry

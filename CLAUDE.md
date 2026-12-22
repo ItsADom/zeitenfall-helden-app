@@ -314,6 +314,34 @@ and a table basis that all assumed one width), so:
   *throws* (always go through `ftsAnfrage`), `bm25()` returns negative values so
   the sort is `ASC`, and `remove_diacritics 2` folds `ü` but **not** `ß` — which
   is why `wikiSuchtext` indexes a written-out copy alongside the original.
+- **One mechanism for loading, staying current and saving: `client/src/live/`.**
+  No page polls, listens for `focus`/`visibilitychange` to refetch, or opens its
+  own socket for updates. (The table's room socket in `ws.ts` is separate: dice,
+  chat, board, presence.)
+  - `useGeteilt({ schluessel, themen, laden })` loads data, refetches when one of
+    its topics is announced and saves edits part by part (`setze(teil, wert)`).
+    `useLive(themen, fn)` only calls back, for pages with their own loading.
+    Changes with a request of their own (rename, new tab) send it, then call
+    `nachladen()`; don't patch the result into local state by hand.
+  - The server only ever says "topic X changed", never what
+    (`server/src/live/hub.ts`); clients refetch over REST, so all access rules
+    stay in the GET routes. Access is re-checked on every message.
+  - **Every new write route needs a rule in `server/src/live/themen.ts`**, even
+    if it is `NICHTS`; `server/test/live.test.ts` fails otherwise. A GET that
+    writes something must announce only real changes, or the page it belongs to
+    refetches in a loop (`merkeSeiteGelesen`).
+  - Incoming data is merged with unsaved edits (`shared/src/abgleich.ts`, order
+    of events in `shared/src/geteilterStand.ts`). **The base may only move in the
+    same step in which the local state is merged**, or an edit is lost or undone.
+    Blocks are sent as `{ basis, neu }`, the server merges into what is stored
+    and answers `{ wert }`; a plain body still replaces everything (imports).
+    Lists with a uid use ops (next point).
+  - Rows are matched by `uid`/`id`, so a save must not give existing rows new
+    ids: write lists with `ersetzeZeilen` (`server/src/zeilen.ts`), never
+    DELETE+INSERT.
+  - A dialog with its own draft remembers the entry as it was when opened and
+    saves `patchAbgleichen(beimOeffnen, patch, jetzt)`: only what the dialog
+    changed. Seed the draft on opening, not on every data change.
 - **Items save incrementally, not as a whole-list replace — don't regress this.**
   `char_items`/`char_item_bonuses` used to be a full delete+reinsert per save
   (`saveItems`); that's gone. `PUT .../items` is replaced by `POST
@@ -321,8 +349,9 @@ and a table basis that all assumed one width), so:
   add/patch/remove/reorder for items, addBonus/patchBonus/removeBonus for bonus
   rows — both items and bonus rows now carry a stable `uid`) applied by
   `applyItemOps` (`characterData.ts`). The client computes the ops itself via
-  `diffItems(prevSnapshot, next)` in `charSheet.tsx`'s `flush()`, comparing
-  against the last server-confirmed snapshot, not the previous flush — a client
+  `diffItems(basis, neu)` when the part is saved (`itemsSenden` in
+  `client/src/live/teile.ts`), comparing against the last server-confirmed
+  state (`GeteilterStand`), not the previous save — a client
   never has to echo back data it was never shown. This replaced a real bug: two
   people with the sheet open at once (a GM revealing a hidden stat, a player
   saving something unrelated a moment later) — a whole-list save can only ever

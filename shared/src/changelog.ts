@@ -279,6 +279,17 @@ export const CHANGELOG: ChangelogEntry[] = [
         ],
       },
       {
+        title: 'Änderungen erscheinen sofort',
+        changed: [
+          'Änderungen anderer erscheinen jetzt überall ohne Neuladen und ohne Wechsel des Fensters: auf dem Charakterbogen, der Gruppenseite, der Karte, im Kalender und im Wiki. Deckt die Spielleitung etwa einen verborgenen Wert auf, sehen ihn alle im selben Moment.',
+          'Eigene Eingaben bleiben dabei erhalten. Bearbeiten mehrere Personen gleichzeitig dieselbe Seite, werden die Änderungen zusammengeführt, statt dass das spätere Speichern das frühere überschreibt. Nur wenn beide genau dasselbe Feld ändern, zählt die spätere Eingabe.',
+          'Fällt die Verbindung kurz aus, wird Ungespeichertes automatisch nachgereicht, solange die Seite offen bleibt.',
+        ],
+        admin: [
+          '(Spielleiter) Die Gruppenübersicht und die Seitenleiste am Virtuellen Tisch folgen Änderungen an den Bögen jetzt sofort statt in festen Abständen.',
+        ],
+      },
+      {
         title: 'Zauber und Fähigkeiten',
         changed: [
           'Zauber und Fähigkeiten werden jetzt direkt in den Reitern „Zauber“ und „Fähigkeiten“ angelegt und bearbeitet: „+ Zauber“ bzw. „+ Fähigkeit“ öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten (beides auch ohne eingeschalteten Bearbeiten-Modus, wie bei Gegenständen). Über den Griff ⠿ lässt sich im Bearbeiten-Modus die Reihenfolge ändern. Die eigene Seite „Zauber & Fähigkeiten verwalten“ entfällt.',

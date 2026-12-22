@@ -213,7 +213,7 @@ export default function PoolInventory({
   // der schon auf einem Item steht. Der Server legt zu jedem Haus an einem Item
   // eine Zeile an, die Liste ist also im Ruhezustand vollständig. Die Vereinigung
   // fängt das Fenster zwischen „Haus im Dialog neu benannt" und der Antwort des
-  // gedrosselten Speicherns ab (usePoolItems, ca. 1,2 s): ohne sie fiele das neue
+  // gedrosselten Speicherns ab (useGeteilt, 1,2 s): ohne sie fiele das neue
   // Item in dieser Zeit aus jeder Haus-Ansicht heraus.
   const namedHouses = houses
     ? [...new Set([...houses, ...items.map((it) => it.haus).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'de'))
