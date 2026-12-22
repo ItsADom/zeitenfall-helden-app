@@ -24,6 +24,43 @@ concept worked out (and sign-off) before building. Do not assume a sketch to be 
   reverse direction (table image into a house gallery). Not tested with a real
   non-GM account (the `perm_images` gate is the same `canEditBoardImages` as the
   table's own upload).
+- [ready] **Trainings in the GM overview**: each character card shows
+  "Training 2/4" (`trainingLeseHeute`), companions included. Display only.
+- [ready] **Heal several wounds at once**: `HeilDialog` gets checkboxes and
+  "Alle" instead of one radio choice; "Heilt spurlos" / "Wird zur Narbe" applies
+  to everything ticked. Light and heavy wounds stay separate. Used by the sheet
+  and the VTT token.
+- [ready] **Collapsible companions in the GM overview**: "Begleiter (2)" on the
+  owner's card folds its companions in or out. Open at first, remembered per
+  browser.
+- [ready] **Amount field for every energy cost**: not only "bis X" costs. Players
+  can put more into any spell or ability to boost it, so the field under the roll
+  is always there. Unchanged: the listed cost is taken off first, the player enters
+  the full amount, a failure halves it.
+- [ready] **Sort the items inside a container**: a small dropdown in the head of
+  every container. Decided: per container, inline.
+   - Proposed: own order (default), name, weight, amount; sorts within the category
+     groups; remembered per browser; only changes the view, so the own order is
+     kept and dragging to reorder is off while sorted. Same for the group inventory.
+- [ready] **Leave a container out of the item search (Ctrl+K)**: a switch in the
+  container's dialog, stored on the container, so it travels with it and counts for
+  everyone.
+   - Proposed: the search says "3 Treffer in ausgeblendeten Behältern" with a button
+     to show them, so nothing seems lost.
+   - Open: houses and rooms of the group inventory are only names, not items. Same
+     switch there, or containers only?
+- [ready] **Pet details**: a "Tier" block on a companion's sheet. Reitbarkeit (free
+  text), Zugkraft (kg), Bindungsgrad (0 to 100, as a bar; player and GM may change
+  it), Fütterung (what, how often, how much per day). Information only, no hunger
+  tracking. Empty fields stay hidden, so a squire doesn't show them.
+- [sketch] **Sharpened weapons (Geschärft)**: a button on the weapon.
+   - Decided: +10% damage, rounded up (always round up, a fixed rule across the
+     app). Lasts for current durability / 20 hits, also rounded up. Each damage roll
+     uses up one hit; at 0 the state ends by itself. Everyone who sees the weapon
+     sees the remaining hits. Melee weapons with durability only. There is no
+     "Stumpf" (dulled) state.
+   - Open: what to do with blunt weapons. Proposal: weapons whose talent is
+     Hämmer/Keulen, Zweihand-Hämmer, Stäbe or a Kettenwaffe can't be sharpened.
 
 Inbox for raw feedback as it comes in. Drop new points here; they get refined and
 sorted into the priority sections above in a later pass. (Empty = all caught up.)
@@ -64,9 +101,8 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   „Waffen" — one collapsible card per weapon, computed AT/PA/BL or FK probe
   shown next to the name in the collapsed head, full field grid on expand;
   follows the Ausrüstung item-chip pattern). Remaining:
-   - Weapon statuses (*Geschärft*, *Stumpf*, etc.) still need a concept — only
-     the free-text `Besonderes`/Notiz fields capture them today.
-     The actual statuses can be hardcoded, no need for settings.
+   - Weapon statuses: *Geschärft* has its own entry under "User feedback",
+     *Stumpf* is dropped. Any other status stays free text (`Besonderes`/Notiz).
 - [onHold] **20+ perk picker** — on hold until the GM has reviewed the content.
   - **Content:** fully rewritten in `docs/concepts/perk-content.md`: 8 attribute
     trees (10/5/3/1/1, incl. a first 34+ and 60 draft each), 5 bridges
