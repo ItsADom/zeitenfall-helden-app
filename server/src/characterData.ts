@@ -1521,9 +1521,23 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
         }
         if (byUid.size >= MAX_ITEMS) continue;
         const fields: Record<string, unknown> = { ...item };
+        // A copy made by a player: whatever is hidden from them comes from the
+        // source item, since their client only holds blanks for it (or nothing).
+        // "Hidden" on either side counts: the GM may have revealed the value
+        // after the player's client last loaded it.
+        const quelle = requesterIsGm ? undefined : byUid.get(String(item.kopieVon ?? ''));
         if (!requesterIsGm) {
           fields.rsVerborgen = false;
           fields.haltbarkeitVerborgen = false;
+          if (quelle && (quelle.rsVerborgen || item.rsVerborgen)) {
+            fields.rs = quelle.rs;
+            fields.rsVerborgen = quelle.rsVerborgen;
+          }
+          if (quelle && (quelle.haltbarkeitVerborgen || item.haltbarkeitVerborgen)) {
+            fields.haltbarkeitMax = quelle.haltbarkeitMax;
+            fields.haltbarkeitAktuell = quelle.haltbarkeitAktuell;
+            fields.haltbarkeitVerborgen = quelle.haltbarkeitVerborgen;
+          }
         }
         const n = normalizedItemRow(fields);
         const pos = (nextPos.get(ownerType, ownerId) as { p: number }).p;
@@ -1550,14 +1564,14 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
           bonusse: [], waffenStats: [], texte: [],
         };
         byUid.set(uid, working);
-        // Texts are GM-only. A player's copy takes them from the source item
-        // instead, because the player's client may not hold all of them.
+        // Texts are GM-only, so a player's copy takes all of them from the source.
         const textRows = requesterIsGm
           ? (Array.isArray(item.texte) ? (item.texte as unknown[]) : [])
-          : (byUid.get(String(item.kopieVon ?? ''))?.texte ?? []).map((t) => ({ ...t, uid: makeUid() }));
+          : (quelle?.texte ?? []).map((t) => ({ ...t, uid: makeUid() }));
         for (const t of textRows) addText(working, (t ?? {}) as Record<string, unknown>);
         const initialBonusse = Array.isArray(item.bonusse) ? (item.bonusse as unknown[]).slice(0, MAX_BONUSSE_PRO_ITEM) : [];
-        initialBonusse.forEach((b, bi) => {
+        const versteckteBoni = (quelle?.bonusse ?? []).filter((b) => b.verborgen).map((b) => ({ ...b, uid: makeUid() }));
+        [...initialBonusse, ...versteckteBoni].forEach((b, bi) => {
           const bo = (b ?? {}) as Record<string, unknown>;
           const kindRaw = String(bo.kind ?? '');
           if (!(ITEM_BONUS_KINDS as string[]).includes(kindRaw)) return;
@@ -1565,7 +1579,7 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
           const { code, feld } = normalizedBonusFields(kind, bo);
           const wert = Number(bo.wert);
           if (!Number.isFinite(wert)) return;
-          const verborgen = requesterIsGm ? !!bo.verborgen : false;
+          const verborgen = requesterIsGm || bi >= initialBonusse.length ? !!bo.verborgen : false;
           let bUid = String(bo.uid ?? '').slice(0, 64);
           if (!bUid) bUid = makeUid();
           const bId = Number(insBonus.run(id, bi, bUid, kind, code, feld, wert, verborgen ? 1 : 0).lastInsertRowid);
@@ -1577,8 +1591,10 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
           const feldRaw = String(so.feld ?? '');
           if (!(WAFFEN_STAT_FELDER as string[]).includes(feldRaw)) return;
           const feld = feldRaw as WaffenStatFeld;
-          const wert = String(so.wert ?? '').slice(0, MAX_WEAPON_STAT_WERT);
-          const verborgen = requesterIsGm ? !!so.verborgen : false;
+          const original = quelle?.waffenStats.find((x) => x.feld === feld);
+          const ausQuelle = original && (original.verborgen || so.verborgen) ? original : undefined;
+          const wert = ausQuelle?.wert ?? String(so.wert ?? '').slice(0, MAX_WEAPON_STAT_WERT);
+          const verborgen = requesterIsGm ? !!so.verborgen : !!ausQuelle?.verborgen;
           let sUid = String(so.uid ?? '').slice(0, 64);
           if (!sUid) sUid = makeUid();
           const sId = Number(insStat.run(id, si, sUid, feld, wert, verborgen ? 1 : 0).lastInsertRowid);

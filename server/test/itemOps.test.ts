@@ -2,7 +2,7 @@
 // a client can never touch a row it was never shown. shared/test/items.test.ts
 // covers diffItems on the client side; this covers the server side of it.
 import { describe, expect, it } from 'vitest';
-import { diffItems, makeItem, ohneVerborgeneItems, verwendeLadung } from 'shared';
+import { diffItems, duplicateItem, makeItem, ohneVerborgeneItems, verwendeLadung } from 'shared';
 import type { Item } from 'shared';
 import { applyItemOps, loadItems } from '../src/characterData.js';
 import { createCharacter, createUser } from './helpers.js';
@@ -197,6 +197,36 @@ describe('applyItemOps', () => {
       expect(b.texte.some((t) => a.texte.some((x) => x.uid === t.uid))).toBe(false);
       expect(b.kopieVon).toBeUndefined();
     });
+  });
+
+  it('a copy made by a player keeps hidden bonuses, armour, durability and weapon values', () => {
+    const id = neuerHeld();
+    applyItemOps(id, [{ op: 'add', item: makeItem({
+      uid: 'axt', name: 'Axt', waffenArt: 'nah', rs: 4, rsVerborgen: true, haltbarkeitMax: 9, haltbarkeitAktuell: 7, haltbarkeitVerborgen: true,
+      bonusse: [
+        { uid: 'offen', kind: 'attr', code: 'MU', feld: '', wert: 1, verborgen: false },
+        { uid: 'geheim', kind: 'attr', code: 'KL', feld: '', wert: 2, verborgen: true },
+      ],
+      waffenStats: [
+        { uid: 's1', feld: 'schaden', wert: '1W6', verborgen: false },
+        { uid: 's2', feld: 'at', wert: '3', verborgen: true },
+      ],
+    }) }], true);
+    const vorher = spielerSicht(id);
+    applyItemOps(id, diffItems(vorher, [...vorher, duplicateItem(vorher[0])]), false);
+
+    const [a, b] = loadItems(id);
+    const ohneUid = (rows: readonly { uid: string }[]) => rows.map(({ uid: _uid, ...r }) => r);
+    expect(b).toMatchObject({ rs: 4, rsVerborgen: true, haltbarkeitMax: 9, haltbarkeitAktuell: 7, haltbarkeitVerborgen: true });
+    expect(ohneUid(b.bonusse)).toEqual(ohneUid(a.bonusse));
+    expect(ohneUid(b.waffenStats)).toEqual(ohneUid(a.waffenStats));
+    const uids = [...a.bonusse, ...b.bonusse, ...a.waffenStats, ...b.waffenStats].map((r) => r.uid);
+    expect(new Set(uids).size).toBe(uids.length);
+    // And the copy gives nothing away.
+    const kopie = spielerSicht(id)[1];
+    expect(kopie).toMatchObject({ rs: 0, haltbarkeitMax: 0 });
+    expect(kopie.bonusse.map((x) => x.code)).toEqual(['MU']);
+    expect(kopie.waffenStats.map((x) => x.wert)).toEqual(['1W6', '']);
   });
 
   it('ops on one character never reach another character', () => {

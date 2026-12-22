@@ -297,8 +297,8 @@ export interface Item {
   notiz: string;
   // GM-written, individually revealable sections (see ItemText).
   texte: ItemText[];
-  // Transient, never stored: set by duplicateItem so the server can copy the
-  // source's texts, including those the copying client was never shown.
+  // Transient, never stored: set by duplicateItem so the server can take
+  // what is hidden from the copying client (texts, bonuses, values) from the source.
   kopieVon?: string;
   // Boni, die dieser Gegenstand verleiht, solange location === 'getragen' ist
   // (siehe ItemBonus oben). Leer für die allermeisten Items.

@@ -271,6 +271,9 @@ export const CHANGELOG: ChangelogEntry[] = [
         added: [
           'Gegenstände können geheime Texte der Spielleitung tragen, die nach und nach aufgedeckt werden. Aufgedeckte Texte stehen unter der Notiz, die wie bisher frei bearbeitbar bleibt. Ein „???“ an dieser Stelle deutet an, dass es noch etwas herauszufinden gibt.',
         ],
+        fixed: [
+          'Wird ein Gegenstand mit verdeckten Werten dupliziert oder ein Stück vom Stapel verwendet, behält die Kopie jetzt ihre verdeckten Boni, Rüstungs-, Haltbarkeits- und Waffenwerte. Bisher gingen sie dabei verloren.',
+        ],
         admin: [
           '(Spielleiter) Geheime Texte werden im Gegenstands-Dialog unter „Boni & Notiz“ angelegt und dort einzeln in beliebiger Reihenfolge aufgedeckt. Je Text ist wählbar, ob er vorher als „???“ angedeutet wird oder ganz unsichtbar bleibt. Das Aufdecken lässt sich nicht rückgängig machen.',
         ],
