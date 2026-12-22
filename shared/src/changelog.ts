@@ -278,6 +278,12 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         ],
       },
       {
+        title: 'Tage im Chat',
+        added: [
+          'Eine schmale Linie mit Datum trennt im Chat die Tage voneinander (z. B. „03. März 2026“). So ist erkennbar, welche Würfe zu welchem Spielabend gehören. Um Mitternacht beginnt ein neuer Tag.',
+        ],
+      },
+      {
         title: 'Navigation und Stabilität',
         changed: [
           '„Zurück“ im Browser führt wieder an die Stelle der Seite, an der sie verlassen wurde, statt an den Anfang. Dasselbe gilt beim Neuladen.',

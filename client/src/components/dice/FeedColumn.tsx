@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { NX_PRAEFIX_HINWEIS, applyNameInsert, computeCompetitiveVerdict, computeCoopVerdict, findNameToken, hatNxPraefix, parseDiceExpression, parseRollFormula } from '@shared/dice';
 import { normalizeName } from '@shared/formula';
 import type { FeedEntry, PoolMode, ProbeRollPayload, RollVisibility } from '@shared/diceProtocol';
@@ -56,6 +56,13 @@ function chunkFeed(entries: FeedEntry[]): FeedChunk[] {
     else chunks.push({ kind: 'single', entry });
   }
   return chunks;
+}
+
+const ersterEintrag = (chunk: FeedChunk): FeedEntry => (chunk.kind === 'group' ? chunk.entries[0] : chunk.entry);
+
+/** The real-life day of an entry, "03. März 2026" (the reader's own time zone). */
+function feedTag(entry: FeedEntry): string {
+  return new Date(entry.createdAt).toLocaleDateString('de-DE', { day: '2-digit', month: 'long', year: 'numeric' });
 }
 
 function CoopVerdictLine({ entries }: { entries: FeedEntry[] }) {
@@ -557,20 +564,32 @@ const FeedColumn = forwardRef<FeedColumnHandle>(function FeedColumn(_props, ref)
               </button>
             )}
             {feed.length === 0 && <p className="muted dice-dock-empty">Noch nichts los hier.</p>}
-            {chunkFeed(feed).map((chunk) =>
-              chunk.kind === 'group' ? (
-                <div className="feed-group-block" key={`group-${chunk.groupRollId}`}>
-                  {chunk.entries[0]?.coop === true && <CoopVerdictLine entries={chunk.entries} />}
-                  {chunk.entries[0]?.competitive === true && <CompetitiveVerdictLine entries={chunk.entries} />}
-                  {chunk.entries[0]?.repeat === true && <RepeatTotalLine entries={chunk.entries} />}
-                  {chunk.entries.map((entry) => (
-                    <FeedEntryView key={entry.id} entry={entry} grouped />
-                  ))}
-                </div>
-              ) : (
-                <FeedEntryView key={chunk.entry.id} entry={chunk.entry} />
-              ),
-            )}
+            {chunkFeed(feed).map((chunk, i, chunks) => {
+              // A day line above the first entry of each day, also above the oldest one loaded.
+              const tag = feedTag(ersterEintrag(chunk));
+              const neuerTag = i === 0 || feedTag(ersterEintrag(chunks[i - 1])) !== tag;
+              return (
+                <Fragment key={chunk.kind === 'group' ? `group-${chunk.groupRollId}` : chunk.entry.id}>
+                  {neuerTag && (
+                    <div className="feed-tag" role="separator" aria-label={tag}>
+                      {tag}
+                    </div>
+                  )}
+                  {chunk.kind === 'group' ? (
+                    <div className="feed-group-block">
+                      {chunk.entries[0]?.coop === true && <CoopVerdictLine entries={chunk.entries} />}
+                      {chunk.entries[0]?.competitive === true && <CompetitiveVerdictLine entries={chunk.entries} />}
+                      {chunk.entries[0]?.repeat === true && <RepeatTotalLine entries={chunk.entries} />}
+                      {chunk.entries.map((entry) => (
+                        <FeedEntryView key={entry.id} entry={entry} grouped />
+                      ))}
+                    </div>
+                  ) : (
+                    <FeedEntryView entry={chunk.entry} />
+                  )}
+                </Fragment>
+              );
+            })}
             {groupRequests.map((r) => (
               <GroupRequestCard key={r.id} request={r} />
             ))}
