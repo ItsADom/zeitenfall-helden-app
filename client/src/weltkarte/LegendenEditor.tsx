@@ -104,7 +104,7 @@ export function LegendenEditor({
           Ebene löschen
         </button>
       </div>
-      {ebene.legende.length === 0 && <p className="wk-dialog-hinweis">Noch keine Einträge. Neue entstehen beim Zeichnen.</p>}
+      {ebene.legende.length === 0 && <p className="wk-dialog-hinweis">Noch keine Einträge. Neue entstehen beim Zeichnen oder Bearbeiten einer Form.</p>}
       {ebene.legende.map((l, i) => (
         <div key={l.id} className="wk-legenden-editor-zeile">
           <FarbFeld farbe={l.farbe} name={l.name} onWahl={(farbe) => void los(() => aendereLegende(l.id, { farbe }))} />

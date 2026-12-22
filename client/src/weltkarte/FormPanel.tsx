@@ -8,8 +8,9 @@ import { useEffect, useState } from 'react';
 import { zeileWeichtAb } from 'shared';
 import type { FormStufe, FormZeile, KartenEbene, KartenForm, ZeilenStufe, ZeitlinienForm } from 'shared';
 import type { KanonFeld, KartenGruppe } from './api';
-import { aendereFormen, formZumKanon, loescheForm, setzeFormStufe } from './api';
+import { aendereFormen, formZumKanon, legeLegendeAnMitId, loescheForm, loescheLegende, setzeFormStufe } from './api';
 import { BestaetigenDialog } from './Dialoge';
+import { NEUER_EINTRAG, NeuerEintragFelder, freieFarbe } from './NeuerEintrag';
 
 const STUFEN: { wert: ZeilenStufe; name: string }[] = [
   { wert: 'verborgen', name: 'Verborgen' },
@@ -55,6 +56,9 @@ export function FormPanel({
   const abweichungMoeglich = blick !== null && zeitlinieNur === null;
   const [name, setName] = useState(zf.name ?? '');
   const [loeschen, setLoeschen] = useState(false);
+  // A legend entry being made on the spot; nothing is saved until "Anlegen".
+  const [neu, setNeu] = useState<{ name: string; farbe: string } | null>(null);
+  const [legtAn, setLegtAn] = useState(false);
   useEffect(() => setName(zf.name ?? ''), [f.id, zf.name]);
 
   const los = async (aufruf: () => Promise<KartenEbene>) => {
@@ -76,6 +80,30 @@ export function FormPanel({
   const nameSpeichern = () => {
     const neu = name.trim();
     if (neu !== (zf.name ?? '')) void aendern({ name: neu || null });
+  };
+
+  const eintragAnlegen = async () => {
+    const eintrag = neu && { name: neu.name.trim(), farbe: neu.farbe };
+    if (!eintrag?.name || legtAn) return;
+    setLegtAn(true);
+    try {
+      const { ebene: mitEintrag, id } = await legeLegendeAnMitId(ebene, eintrag);
+      onAktualisiert(mitEintrag);
+      if (id !== null) {
+        try {
+          onAktualisiert(await aendereFormen(ebene.id, blick, [{ id: f.id, legendeId: id }]));
+        } catch (e) {
+          // Don't leave an unused entry behind when the shape didn't take it.
+          await loescheLegende(id).then(onAktualisiert).catch(() => undefined);
+          throw e;
+        }
+      }
+      setNeu(null);
+    } catch (e) {
+      onFehler(e instanceof Error ? e.message : 'Speichern fehlgeschlagen.'); // the typed entry stays open
+    } finally {
+      setLegtAn(false);
+    }
   };
 
   // Whose knowledge this panel sets: under the lens that group, for a
@@ -118,8 +146,15 @@ export function FormPanel({
         <label>
           <span className="wk-feldkopf">Legende {zeile?.legendeId != null && zurueck('legende')}</span>
           <select
-            value={zf.legendeId === null ? '' : String(zf.legendeId)}
-            onChange={(e) => void aendern({ legendeId: e.target.value ? Number(e.target.value) : null })}
+            value={neu ? NEUER_EINTRAG : zf.legendeId === null ? '' : String(zf.legendeId)}
+            disabled={legtAn}
+            onChange={(e) => {
+              const wert = e.target.value;
+              if (wert === NEUER_EINTRAG) return setNeu({ name: '', farbe: freieFarbe(legende) });
+              setNeu(null);
+              const id = wert ? Number(wert) : null;
+              if (id !== zf.legendeId) void aendern({ legendeId: id });
+            }}
           >
             {(ohneMoeglich || zf.legendeId === null) && <option value="">Ohne Zuordnung</option>}
             {legende.map((l) => (
@@ -127,8 +162,39 @@ export function FormPanel({
                 {l.name}
               </option>
             ))}
+            <option value={NEUER_EINTRAG}>Neuer Eintrag …</option>
           </select>
         </label>
+        {neu && (
+          <form
+            className="wk-formular wk-neuer-eintrag"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void eintragAnlegen();
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.stopPropagation(); // drop the new entry, not the selected shape
+              if (!legtAn) setNeu(null);
+            }}
+          >
+            <NeuerEintragFelder
+              autoFocus
+              name={neu.name}
+              setName={(name) => setNeu((n) => n && { ...n, name })}
+              farbe={neu.farbe}
+              setFarbe={(farbe) => setNeu((n) => n && { ...n, farbe })}
+            />
+            <div className="wk-neuer-eintrag-fuss">
+              <button type="button" className="small" disabled={legtAn} onClick={() => setNeu(null)}>
+                Abbrechen
+              </button>
+              <button type="submit" className="primary" disabled={legtAn || !neu.name.trim()}>
+                Anlegen
+              </button>
+            </div>
+          </form>
+        )}
         {zeile?.punkte && (
           <div className="wk-feldkopf">
             Umriss weicht ab {zurueck('punkte')}

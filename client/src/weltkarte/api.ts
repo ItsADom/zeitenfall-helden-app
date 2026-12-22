@@ -93,6 +93,14 @@ export const legeEbeneAn = (karteId: number, name: string) =>
   apiPost<EbeneAntwort>(`${BASIS}/karten/${karteId}/ebenen`, { name }).then((r) => r.ebene);
 export const legeLegendeAn = (ebeneId: number, daten: { name: string; farbe: string }) =>
   apiPost<EbeneAntwort>(`${BASIS}/ebenen/${ebeneId}/legende`, daten).then((r) => r.ebene);
+/** Same, with the new entry's id picked out (the server answers with the whole layer). */
+export async function legeLegendeAnMitId(ebene: KartenEbene, daten: { name: string; farbe: string }) {
+  const vorher = new Set(ebene.legende.map((l) => l.id));
+  const neu = await legeLegendeAn(ebene.id, daten);
+  // Highest id: another GM may have added one since `ebene` was loaded.
+  const ids = neu.legende.filter((l) => !vorher.has(l.id)).map((l) => l.id);
+  return { ebene: neu, id: ids.length ? Math.max(...ids) : null };
+}
 export const loescheLegende = (legendeId: number) =>
   apiDelete<EbeneAntwort>(`${BASIS}/legende/${legendeId}`).then((r) => r.ebene);
 /** `zeitlinie`: the group whose timeline alone gets the shape; null = canon. */

@@ -1687,6 +1687,12 @@ button.wk-kuerzel-kopf {
   height: 2rem;
   padding: 0.1rem;
 }
+.wk-neuer-eintrag-fuss {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
 
 /* ---------- travel calculator ---------- */
 .wk-etappe-0 { --c: var(--wk-route-0); }

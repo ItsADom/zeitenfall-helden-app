@@ -24,7 +24,7 @@ import type { GeoForm } from 'shared';
 import type { KartenEbene, KartenOrt, OrtTyp } from 'shared';
 import { useAuth } from '../App';
 import type { Ansicht, KarteInfo, KartenGruppe } from '../weltkarte/api';
-import { aendereFormen, aendereKarte, aendereOrt, aendereOrtInZeitlinie, erneuerePlanbild, fuehreOrtZusammen, ladeEbenen, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeEbeneAn, legeFormAn, legeKarteAn, legeLegendeAn, legeOrtAn, loescheKarte, loescheLegende, ordneHauptkarten } from '../weltkarte/api';
+import { aendereFormen, aendereKarte, aendereOrt, aendereOrtInZeitlinie, erneuerePlanbild, fuehreOrtZusammen, ladeEbenen, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeEbeneAn, legeFormAn, legeKarteAn, legeLegendeAnMitId, legeOrtAn, loescheKarte, loescheLegende, ordneHauptkarten } from '../weltkarte/api';
 import { farbeVon, gruppenFarbe, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
 import { Detail } from '../weltkarte/Detail';
 import { BestaetigenDialog, KartenbildDialog, MassstabDialog, NameDialog, OrtDialog } from '../weltkarte/Dialoge';
@@ -464,10 +464,9 @@ export default function Weltkarte() {
     let legendeId = typeof d.legende === 'number' ? d.legende : null;
     let neueLegende: number | null = null;
     if (d.legende !== null && typeof d.legende === 'object') {
-      const vorher = new Set(zeichenEbene.legende.map((l) => l.id));
-      const e = await legeLegendeAn(zeichenEbene.id, d.legende);
-      ebeneErsetzen(e, fuer);
-      neueLegende = e.legende.find((l) => !vorher.has(l.id))?.id ?? null;
+      const r = await legeLegendeAnMitId(zeichenEbene, d.legende);
+      ebeneErsetzen(r.ebene, fuer);
+      neueLegende = r.id;
       legendeId = neueLegende;
     }
     try {

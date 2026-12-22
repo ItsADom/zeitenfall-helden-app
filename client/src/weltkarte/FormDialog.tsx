@@ -4,15 +4,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormArt, FormStufe, KartenEbene } from 'shared';
 import { Dialog } from '../components/Dialog';
+import { NEUER_EINTRAG, NeuerEintragFelder, freieFarbe } from './NeuerEintrag';
 
 const GRENZE_NAME = 120;
-const NEU = 'neu';
-// Defaults for a new legend entry: the first one the layer doesn't use yet.
 // The dialog opens on the click that closes an area; when that click was the
 // first half of a double-click, the second half lands on the backdrop. Close
 // requests this soon after opening are that, not a decision.
 const SCHUTZ_MS = 450;
-const FARBEN = ['#3a6fb5', '#b5452f', '#3f7d3f', '#d4a017', '#7a4fa0', '#c07a1a', '#2a8a8a', '#a03a6f'];
 
 export interface FormDaten {
   name: string;
@@ -40,7 +38,7 @@ export function FormDialog({
   const [name, setName] = useState('');
   const [legende, setLegende] = useState('');
   const [neuName, setNeuName] = useState('');
-  const [neuFarbe, setNeuFarbe] = useState(FARBEN[0]);
+  const [neuFarbe, setNeuFarbe] = useState(() => freieFarbe([]));
   const [stufe, setStufe] = useState<'' | FormStufe>('');
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
@@ -55,15 +53,14 @@ export function FormDialog({
     setName('');
     setFehler('');
     setNeuName('');
-    const benutzt = new Set(eintraege.map((l) => l.farbe.toLowerCase()));
-    setNeuFarbe(FARBEN.find((f) => !benutzt.has(f)) ?? FARBEN[0]);
+    setNeuFarbe(freieFarbe(eintraege));
     // Keep the last choice for the next neighbouring region, if it still exists.
-    setLegende((alt) => (alt === NEU || (alt && !eintraege.some((l) => String(l.id) === alt)) ? '' : alt));
+    setLegende((alt) => (alt === NEUER_EINTRAG || (alt && !eintraege.some((l) => String(l.id) === alt)) ? '' : alt));
     // eintraege changes identity with every layer reload; only opening resets.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offen]);
 
-  const neu = legende === NEU;
+  const neu = legende === NEUER_EINTRAG;
   const bereit = !laeuft && (!neu || neuName.trim() !== '');
   const speichern = async () => {
     if (!bereit) return;
@@ -113,20 +110,11 @@ export function FormDialog({
             {eintraege.map((l) => (
               <option key={l.id} value={String(l.id)}>{l.name}</option>
             ))}
-            <option value={NEU}>Neuer Eintrag …</option>
+            <option value={NEUER_EINTRAG}>Neuer Eintrag …</option>
           </select>
         </label>
         {neu && (
-          <div className="wk-formular-zeile">
-            <label className="wk-formular-wachsen">
-              Neuer Eintrag
-              <input value={neuName} maxLength={GRENZE_NAME} onChange={(e) => setNeuName(e.target.value)} />
-            </label>
-            <label>
-              Farbe
-              <input type="color" className="wk-farbwahl" value={neuFarbe} onChange={(e) => setNeuFarbe(e.target.value)} />
-            </label>
-          </div>
+          <NeuerEintragFelder name={neuName} setName={setNeuName} farbe={neuFarbe} setFarbe={setNeuFarbe} />
         )}
         {zeitlinie === null ? (
           <label>
