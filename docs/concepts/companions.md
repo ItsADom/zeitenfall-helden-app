@@ -184,8 +184,8 @@ Spieler"); players see it read-only.
 
 - Talents on a companion: catalogue talents like any sheet, or should the
   animal template pre-select a few? (Tab always exists, empty at creation.)
-- Item transfers between owner and companion go through item ops (never a
-  whole-list save, see CLAUDE.md) — reuse whatever the cross-owner transfer
-  work settles on.
+- Item transfers: built. Companions are ordinary targets of „Verschieben nach…"
+  (`resolveMoveTarget` in `routes.ts`): for everyone in the owner's group, and
+  between owner and companions even without a group.
 - Hit zones for non-humanoid bodies (the Tierbrief's horse graphic) — left out
   on purpose for now.

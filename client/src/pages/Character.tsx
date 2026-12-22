@@ -11,7 +11,7 @@ import type { LinkedHint } from '../components/SheetSwitcher';
 import { tabKeyDomain } from '@shared/sheetDomains';
 import { ladeZiele } from '../wiki/api';
 import type { Catalogs, FullData, LanguageCatalogRow, LanguageScriptLink, RaceCatalogRow, TalentCatalogRow } from '../components/charSheet';
-import { CharCtx, useCharSheet, useChar } from '../components/charSheet';
+import { CharCtx, familieVon, useCharSheet, useChar } from '../components/charSheet';
 import { DisplayModeProvider } from '../components/displayMode';
 import { useCharHeadHeight, useTabsHeight } from '../components/stickyChrome';
 import { TableLayoutProvider } from '../components/tableLayout';
@@ -352,7 +352,7 @@ export default function CharacterPage() {
   };
 
   return (
-    <CharCtx.Provider value={{ charId, sheetId, groupId: info?.groupId ?? null, isCompanion: !!info?.companion, data, stats, catalogs, update, moveItem, reload, rollCtx, requestCtx }}>
+    <CharCtx.Provider value={{ charId, sheetId, groupId: info?.groupId ?? info?.companion?.groupId ?? null, familie: familieVon(info), isCompanion: !!info?.companion, data, stats, catalogs, update, moveItem, reload, rollCtx, requestCtx }}>
       <TableLayoutProvider widths={data.tableWidths ?? {}} save={setTableWidths}>
       <DisplayModeProvider mode={inspecting || viewAs ? 'inspect' : editing ? 'edit' : 'readonly'}>
       <div className="screen-only">

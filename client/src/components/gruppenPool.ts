@@ -1,9 +1,9 @@
 import type { Item } from '@shared/items';
-import type { MoveTarget } from './itemDialogs';
+import { charakterZiele, type MoveTarget, type ZielCharakter } from './itemDialogs';
 
 /** The part of GET /api/groups/:id that the group's inventory needs (group page, InventarSuche). */
 export interface GruppenPool {
-  characters: { id: number; name: string }[];
+  characters: ZielCharakter[];
   itemPool: Item[];
   itemCategories: string[];
   houses: string[];
@@ -19,8 +19,8 @@ export const POOL = {
 export const poolKategorien = (d: GruppenPool): string[] =>
   [...new Set([...d.itemCategories, ...d.itemPool.map((it) => it.kategorie).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'de'));
 
-/** „Verschieben nach…": every character of the group and the GM's pool; the group itself is the source. */
+/** „Verschieben nach…": every character of the group, their companions and the GM's pool; the group itself is the source. */
 export const poolZiele = (d: GruppenPool): MoveTarget[] => [
-  ...d.characters.map((c) => ({ key: `char:${c.id}`, label: c.name, toOwnerType: 'character' as const, toOwnerId: c.id })),
+  ...charakterZiele(d.characters),
   { key: 'gm', label: 'Spielleiter-Vorrat', toOwnerType: 'gm' as const, toOwnerId: 0 },
 ];

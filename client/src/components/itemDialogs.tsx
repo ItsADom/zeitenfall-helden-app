@@ -27,9 +27,32 @@ export interface MoveTarget {
   toOwnerId: number;
 }
 
-export function useMoveTargets(groupId: number | null, exclude: { type: ItemOwnerType; id: number } | null): MoveTarget[] {
+/** A group's character as a move target, with its companions. */
+export interface ZielCharakter {
+  id: number;
+  name: string;
+  companions?: { id: number; name: string }[];
+}
+
+/** Every character, each followed by its companions („Grauohr (Jorunde)"). */
+export const charakterZiele = (characters: ZielCharakter[]): MoveTarget[] =>
+  characters.flatMap((c) =>
+    [{ id: c.id, label: c.name }, ...(c.companions ?? []).map((b) => ({ id: b.id, label: `${b.name} (${c.name})` }))].map(({ id, label }) => ({
+      key: `char:${id}`,
+      label,
+      toOwnerType: 'character' as const,
+      toOwnerId: id,
+    })),
+  );
+
+/** `familie`: the character's own companions, or the companion's owner. They are offered even without a group. */
+export function useMoveTargets(
+  groupId: number | null,
+  exclude: { type: ItemOwnerType; id: number } | null,
+  familie: ZielCharakter[] = [],
+): MoveTarget[] {
   const url = groupId == null ? null : `/api/groups/${groupId}`;
-  const { daten } = useGeteilt<{ group: { name: string }; characters: { id: number; name: string }[] }>({
+  const { daten } = useGeteilt<{ group: { name: string }; characters: ZielCharakter[] }>({
     schluessel: url,
     themen: groupId == null ? [] : [`gruppe:${groupId}`],
     laden: () => apiGet(url!),
@@ -46,9 +69,9 @@ export function useMoveTargets(groupId: number | null, exclude: { type: ItemOwne
       toOwnerId: groupId,
     });
   }
-  for (const c of roster.characters) {
-    if (excluded('character', c.id)) continue;
-    targets.push({ key: `char:${c.id}`, label: c.name, toOwnerType: 'character', toOwnerId: c.id });
+  for (const z of [...charakterZiele(roster.characters), ...charakterZiele(familie)]) {
+    if (excluded('character', z.toOwnerId) || targets.some((t) => t.key === z.key)) continue;
+    targets.push(z);
   }
   if (!excluded('gm', 0)) {
     targets.push({ key: 'gm', label: 'Spielleiter-Vorrat', toOwnerType: 'gm', toOwnerId: 0 });

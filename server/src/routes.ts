@@ -822,7 +822,9 @@ api.get('/groups/:id', requireAuth, (req, res) => {
     // additiv über die Event-Gruppe) — also mindestens „summary" füreinander,
     // auch wenn characterAccess (rein permanente Gruppe) allein null ergäbe.
     const access = characterAccess(user, getChar(c.id)!) ?? (user.isGm || isRoomMember(user.id, groupId) ? 'summary' : null);
-    return { ...c, displayName: displayName(c.name, c.id), access, portrait: hasPortrait(activeSheetId(c.id)) };
+    // Companions are no members, but items can be moved to them.
+    const companions = listCompanions(c.id).map(({ id, name }) => ({ id, name }));
+    return { ...c, displayName: displayName(c.name, c.id), access, portrait: hasPortrait(activeSheetId(c.id)), companions };
   });
   let tabs: ReturnType<typeof loadDynTabs> = [];
   // Gruppen-Inventar (Shared Inventories):
@@ -1600,11 +1602,16 @@ api.put('/characters/:id/item-categories/manage', requireAuth, (req, res) => {
 // own id); a non-GM may only aim at THAT group's pool or one of ITS
 // characters, plus the GM pool (always allowed — "everyone may send to it",
 // it is how an item is conserved out of a player's hands). A GM has no such
-// restriction: they stand in for the whole game, not one group.
+// restriction: they stand in for the whole game, not one group. A companion
+// counts as part of its owner's group, and an owner and their companions can
+// always hand things to each other, even without a group (`source`).
+const familyOf = (id: number): number => companionOf(id)?.ownerId ?? id;
+
 function resolveMoveTarget(
   body: unknown,
   isGm: boolean,
   groupCtx: number | null,
+  source: number | null = null,
 ): { type: ItemOwnerType; id: number } | null {
   const b = (body ?? {}) as { toOwnerType?: unknown; toOwnerId?: unknown };
   const type = String(b.toOwnerType ?? '');
@@ -1619,7 +1626,13 @@ function resolveMoveTarget(
     const id = Number(b.toOwnerId);
     if (!Number.isInteger(id)) return null;
     const target = getChar(id);
-    if (!target || (!isGm && target.group_id !== groupCtx)) return null;
+    if (!target || id === source) return null;
+    if (!isGm) {
+      // Two characters without a group (both null) have nothing in common.
+      const sameGroup = groupCtx !== null && (target.group_id ?? companionGroupOf(id)) === groupCtx;
+      const sameFamily = source !== null && familyOf(id) === familyOf(source);
+      if (!sameGroup && !sameFamily) return null;
+    }
     return { type: 'character', id };
   }
   return null;
@@ -1628,7 +1641,7 @@ function resolveMoveTarget(
 api.post('/characters/:id/items/:uid/move', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
-  const target = resolveMoveTarget(req.body, req.user!.isGm, char.group_id);
+  const target = resolveMoveTarget(req.body, req.user!.isGm, char.group_id ?? companionGroupOf(char.id), char.id);
   if (!target) {
     res.status(400).json({ error: 'Ungültiges Ziel' });
     return;

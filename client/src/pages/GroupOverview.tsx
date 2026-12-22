@@ -189,7 +189,13 @@ export default function GroupOverviewPage() {
   // ja die Quelle. data.characters ist schon geladen, kein zweiter Fetch nötig.
   const gmPoolMoveTargets: MoveTarget[] = [
     { key: 'group', label: `Gruppeninventar (${data.group.name})`, toOwnerType: 'group', toOwnerId: groupId },
-    ...data.characters.map((c) => ({ key: `char:${c.id}`, label: c.name, toOwnerType: 'character' as const, toOwnerId: c.id })),
+    // Companions have their own row here.
+    ...data.characters.map((c) => ({
+      key: `char:${c.id}`,
+      label: c.companion?.ownerName ? `${c.name} (${c.companion.ownerName})` : c.name,
+      toOwnerType: 'character' as const,
+      toOwnerId: c.id,
+    })),
   ];
   const vorrat = pool(g, POOL, '/api/gm/items');
   const { items: gmPool, setItems: setGmPool } = vorrat;

@@ -27,7 +27,7 @@ import type { SpeicherStatus } from '@shared/geteilterStand';
 import { useKataloge } from '../live/kataloge';
 import { blockSenden, itemsSenden, opsSenden, sektionsSpeicher, verschiebeItem, type SektionsSpeicher } from '../live/teile';
 import { useDicePanel } from './dice/DicePanelProvider';
-import type { MoveTarget } from './itemDialogs';
+import type { MoveTarget, ZielCharakter } from './itemDialogs';
 import type { Row } from './inputs';
 
 export interface FullData {
@@ -199,8 +199,11 @@ interface CharCtxValue {
   /** Der betrachtete Bogen (Grundform: dieselbe ID wie charId). Bogen-eigene Routen bekommen `?sheet=` dazu. */
   sheetId: number;
   /** Shared inventories: null = keine
-   * Gruppe → der „Verschieben nach…"-Picker bietet nur noch den SL-Vorrat an. */
+   * Gruppe → der „Verschieben nach…"-Picker bietet nur noch `familie` und den SL-Vorrat an.
+   * A companion's is its owner's group. */
   groupId: number | null;
+  /** This character's companions, or on a companion's sheet its owner. */
+  familie: ZielCharakter[];
   /** This sheet is a companion (Begleiter): no money, no further forms. */
   isCompanion: boolean;
   data: FullData;
@@ -452,11 +455,18 @@ export function CharSheetProvider({ charId, children }: { charId: number; childr
   return <CharCtx.Provider value={ctx}>{children}</CharCtx.Provider>;
 }
 
+/** Who a sheet can always hand items to, group or not (`familie`). */
+export function familieVon(info: CharSheetState['info']): ZielCharakter[] {
+  const besitzer = info?.companion;
+  if (besitzer) return besitzer.ownerId === null ? [] : [{ id: besitzer.ownerId, name: besitzer.ownerName }];
+  return info?.companions ?? [];
+}
+
 /** What useChar() hands out, once everything is loaded and may be edited. */
 export function bogenKontext(sheet: CharSheetState): CharCtxValue | null {
   if (!sheet.data || !sheet.catalogs || sheet.access !== 'edit') return null;
   return {
-    charId: sheet.charId, sheetId: sheet.sheetId, groupId: sheet.info?.groupId ?? null, isCompanion: !!sheet.info?.companion, data: sheet.data, stats: sheet.stats, catalogs: sheet.catalogs, update: sheet.update, moveItem: sheet.moveItem, reload: sheet.reload,
+    charId: sheet.charId, sheetId: sheet.sheetId, groupId: sheet.info?.groupId ?? sheet.info?.companion?.groupId ?? null, familie: familieVon(sheet.info), isCompanion: !!sheet.info?.companion, data: sheet.data, stats: sheet.stats, catalogs: sheet.catalogs, update: sheet.update, moveItem: sheet.moveItem, reload: sheet.reload,
     rollCtx: sheet.rollCtx, requestCtx: sheet.requestCtx,
   };
 }

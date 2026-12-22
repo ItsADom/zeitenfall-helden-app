@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeItem } from 'shared';
 import { applyItemOps, loadItems } from '../src/characterData.js';
-import { createCharacter, createGroup, createUser, startServer } from './helpers.js';
+import { db, createCharacter, createGroup, createUser, startServer } from './helpers.js';
 import type { TestServer } from './helpers.js';
 
 let s: TestServer;
@@ -146,6 +146,57 @@ describe('character access', () => {
     const slSicht = await s.api('GET', `/characters/${geheim}`, sl);
     expect(slSicht.text).toContain('7357');
     expect(slSicht.text).toContain('4242');
+  });
+});
+
+describe('moving items to and from companions', () => {
+  const gruppe = createGroup();
+  const besitzer = createUser();
+  const mitspieler = createUser();
+  const allein = createUser();
+  const held = createCharacter(besitzer.id, gruppe);
+  const freund = createCharacter(mitspieler.id, gruppe);
+  const einzelgaenger = createCharacter(allein.id);
+  const fremderOhneGruppe = createCharacter(createUser().id);
+  let wolf = 0;
+  let rabe = 0;
+  let n = 0;
+
+  beforeAll(async () => {
+    wolf = (await s.api('POST', `/characters/${held}/companions`, besitzer, { name: 'Wolf', template: 'tier' })).body.id;
+    rabe = (await s.api('POST', `/characters/${einzelgaenger}/companions`, allein, { name: 'Rabe', template: 'tier' })).body.id;
+  });
+
+  /** Gives `von` a new item and moves it; the status, and where the item is afterwards. */
+  const ziehe = async (wer: ReturnType<typeof createUser>, von: number, ziel: { toOwnerType: string; toOwnerId: number }) => {
+    const uid = `zug${++n}`;
+    expect((await s.api('POST', `/characters/${von}/items/ops`, wer, [{ op: 'add', item: { uid, name: 'Seil' } }])).status).toBe(200);
+    const { status } = await s.api('POST', `/characters/${von}/items/${uid}/move`, wer, ziel);
+    const { t, id } = db.prepare('SELECT owner_type AS t, owner_id AS id FROM char_items WHERE uid = ?').get(uid) as { t: string; id: number };
+    return `${status} ${t} ${id}`;
+  };
+  const an = (id: number) => ({ toOwnerType: 'character', toOwnerId: id });
+
+  it('the group lists companions below their character', async () => {
+    const r = await s.api('GET', `/groups/${gruppe}`, mitspieler);
+    expect(r.body.characters.map((c: { id: number; companions: unknown }) => [c.id, c.companions])).toEqual(
+      expect.arrayContaining([[held, [{ id: wolf, name: 'Wolf' }]], [freund, []]]),
+    );
+  });
+
+  it('works both ways, for the owner, the group and its pool', async () => {
+    expect(await ziehe(besitzer, held, an(wolf))).toBe(`200 character ${wolf}`);
+    expect(await ziehe(besitzer, wolf, an(held))).toBe(`200 character ${held}`);
+    expect(await ziehe(mitspieler, freund, an(wolf))).toBe(`200 character ${wolf}`);
+    expect(await ziehe(besitzer, wolf, { toOwnerType: 'group', toOwnerId: gruppe })).toBe(`200 group ${gruppe}`);
+  });
+
+  it('works without a group, but only within the family', async () => {
+    expect(await ziehe(allein, einzelgaenger, an(rabe))).toBe(`200 character ${rabe}`);
+    expect(await ziehe(allein, rabe, an(einzelgaenger))).toBe(`200 character ${einzelgaenger}`);
+    expect(await ziehe(allein, einzelgaenger, an(fremderOhneGruppe))).toBe(`400 character ${einzelgaenger}`);
+    expect(await ziehe(allein, einzelgaenger, an(wolf))).toBe(`400 character ${einzelgaenger}`);
+    expect(await ziehe(besitzer, held, an(rabe))).toBe(`400 character ${held}`);
   });
 });
 

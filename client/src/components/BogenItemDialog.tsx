@@ -12,9 +12,9 @@ export type BogenItemZustand =
 
 /** The item dialog wired to the character sheet, shared by Inventar, Ausrüstung and Waffen. */
 export function BogenItemDialog({ zustand, onClose }: { zustand: BogenItemZustand; onClose: () => void }) {
-  const { data, update, moveItem, charId, groupId, catalogs } = useChar();
+  const { data, update, moveItem, charId, groupId, familie, catalogs } = useChar();
   const { user } = useAuth();
-  const moveTargets = useMoveTargets(groupId, { type: 'character', id: charId });
+  const moveTargets = useMoveTargets(groupId, { type: 'character', id: charId }, familie);
   const items = data.items;
   const setItems = (next: Item[]) => update('items', next);
   const neu = zustand && 'neu' in zustand ? zustand : null;
