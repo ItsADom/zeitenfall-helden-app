@@ -6,7 +6,8 @@ import { useLocation, useNavigationType } from 'react-router-dom';
 // „Lade…" and are too short, and it counts a tab change on the sheet (a replaced
 // ?tab=) as a new page.
 //
-// Positions belong to the history entry (location.key), not to the address.
+// Positions belong to the history entry (location.key), not to the address. The
+// path is still part of the key: every freshly loaded page has the key „default".
 
 const SPEICHER = 'scroll-positionen';
 const MAX_EINTRAEGE = 100;
@@ -67,9 +68,9 @@ export function useScrollMerker(): void {
   }, [pathname]);
 
   useLayoutEffect(() => {
-    schluessel = key;
-    const ziel = art === 'POP' ? positionen.get(key) : undefined;
-    if (!ziel) {
+    schluessel = `${key} ${pathname}`;
+    const ziel = art === 'POP' ? positionen.get(schluessel) : undefined;
+    if (ziel === undefined) {
       merke();
       return;
     }
@@ -108,6 +109,6 @@ export function useScrollMerker(): void {
         for (const e of EINGABEN) window.removeEventListener(e, ende);
       }
     };
-  }, [key, art]);
+  }, [key, pathname, art]);
 }
 const EINGABEN = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
