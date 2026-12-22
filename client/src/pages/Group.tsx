@@ -17,7 +17,8 @@ import { HouseManagerDialog } from '../components/HouseManagerDialog';
 import PoolInventory from '../components/PoolInventory';
 import { Portrait } from '../components/Portrait';
 import { useTabsHeight } from '../components/stickyChrome';
-import { KASSE_LEER, blockSenden, pool, sektionsSpeicher, useKataloge } from '../live/teile';
+import { useKataloge } from '../live/kataloge';
+import { KASSE_LEER, blockSenden, pool, sektionsSpeicher } from '../live/teile';
 import { statusText, useGeteilt, type Teil } from '../live/useGeteilt';
 import ContentTabView from '../tabs/Sektionen';
 

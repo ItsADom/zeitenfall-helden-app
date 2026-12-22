@@ -4,10 +4,9 @@
 import type { CoinPouch } from '@shared/currency';
 import type { DynColumn, DynRow, DynSection, DynTab } from '@shared/dynamicSections';
 import { diffItems, reorderItems, type Item } from '@shared/items';
-import { apiGet, apiPost, apiPut } from '../api';
-import type { Catalogs } from '../components/charSheet';
+import { apiPost, apiPut } from '../api';
 import type { MoveTarget } from '../components/itemDialogs';
-import { useGeteilt, type Geteilt, type Teil } from './useGeteilt';
+import type { Geteilt, Teil } from './useGeteilt';
 
 export const blockSenden =
   <P>(url: string) =>
@@ -102,9 +101,4 @@ export function gmNotizTeil<T extends { characters: { id: number; gmNotiz: strin
       return notiz;
     },
   };
-}
-
-/** The catalogs; null while loading. */
-export function useKataloge(): Catalogs | null {
-  return useGeteilt<Catalogs>({ schluessel: 'kataloge', themen: ['kataloge'], laden: () => apiGet<Catalogs>('/api/catalogs') }).daten;
 }

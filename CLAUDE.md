@@ -323,6 +323,8 @@ and a table basis that all assumed one width), so:
     `useLive(themen, fn)` only calls back, for pages with their own loading.
     Changes with a request of their own (rename, new tab) send it, then call
     `nachladen()`; don't patch the result into local state by hand.
+  - Catalogs come from `useKataloge()` (`live/kataloge.tsx`), loaded once per
+    browser tab and kept current by the `kataloge` topic. Don't fetch them per page.
   - The server only ever says "topic X changed", never what
     (`server/src/live/hub.ts`); clients refetch over REST, so all access rules
     stay in the GET routes. Access is re-checked on every message.

@@ -17,7 +17,8 @@ import { CollapsedText } from '../components/notes';
 import { usePersistedState } from '../components/persist';
 import PoolInventory from '../components/PoolInventory';
 import { PortraitView } from '../components/PortraitView';
-import { gmNotizTeil, pool, useKataloge } from '../live/teile';
+import { useKataloge } from '../live/kataloge';
+import { gmNotizTeil, pool } from '../live/teile';
 import { useGeteilt } from '../live/useGeteilt';
 
 // Spielleiter-Übersicht: alle Charaktere einer Gruppe als Karten, ihre

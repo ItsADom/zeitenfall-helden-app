@@ -13,6 +13,7 @@ import NavMenu from './components/NavMenu';
 import ProfileMenu from './components/ProfileMenu';
 import WikiNavLink from './wiki/NavLink';
 import { WikiNewsProvider } from './wiki/news';
+import { KatalogeProvider } from './live/kataloge';
 import { OverviewProvider } from './components/overview';
 import { RequestsProvider, PendingBadge } from './components/requests';
 import { DicePanelProvider, useDicePanel } from './components/dice/DicePanelProvider';
@@ -212,6 +213,7 @@ export default function App() {
       <ThemeControlsContext.Provider
         value={{ theme, setTheme, mode, setMode, anim, setAnim, diceIcons, setDiceIcons, chatFontSize, setChatFontSize, setOverrideTheme }}
       >
+      <KatalogeProvider>
       <OverviewProvider>
       <RequestsProvider enabled={user.isGm || user.isAdmin}>
       {/* Für alle: das Wiki gehört jedem, und das Abzeichen zählt, was seit dem
@@ -336,6 +338,7 @@ export default function App() {
       </WikiNewsProvider>
       </RequestsProvider>
       </OverviewProvider>
+      </KatalogeProvider>
       </ThemeControlsContext.Provider>
     </AuthContext.Provider>
   );
