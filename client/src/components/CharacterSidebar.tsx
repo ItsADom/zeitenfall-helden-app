@@ -1,4 +1,4 @@
-import { ATTR_CODES, ATTR_LABELS, RESOURCE_KEYS } from '@shared/types';
+import { ATTR_CODES, ATTR_LABELS, RESOURCE_KEYS, TRAINING_LESE_MAX, trainingHeute } from '@shared/types';
 import { KOSTEN_KUERZEL } from '@shared/kosten';
 import type { ResourceKey } from '@shared/types';
 import { applyFilterBonus, computeResource, psycheMax, psycheProzent } from '@shared/rules';
@@ -16,11 +16,6 @@ import { useCollapsed } from './collapse';
 import { useHoverFlyout } from './useHoverFlyout';
 import { overfilled, poolClass } from './energie';
 import { usePersistedState } from './persist';
-
-// Trainings-/Lesesitzungen: ein gemeinsamer Zähler für beide (keine zwei
-// getrennten Vieren), rein manuell nachgetragen — der eigentliche Fortschritt
-// bleibt außerhalb der App. Fixe Obergrenze, deshalb kein eigenes Max-Feld.
-const TRAINING_LESE_MAX = 4;
 
 // Immer sichtbare Seitenleiste des Charakterbogens: die Werte, die im Spiel am
 // häufigsten gebraucht werden, an einer Stelle, ohne den Reiter zu wechseln.
@@ -317,7 +312,7 @@ function SidebarWounds() {
 function SidebarTraining() {
   const { data, update } = useChar();
   const { meta } = data;
-  const used = Math.max(0, Math.min(TRAINING_LESE_MAX, Math.trunc(meta.trainingLeseHeute ?? 0) || 0));
+  const used = trainingHeute(meta.trainingLeseHeute);
   const { open, wrapRef, openNow, closeNow } = useHoverFlyout<HTMLDivElement>();
   const [pendingFill, setPendingFill] = useState(false);
 

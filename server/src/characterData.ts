@@ -13,6 +13,7 @@ import {
   MAX_SPECIAL_RESOURCES,
   MAX_SPECIAL_RESOURCE_NAME,
   RESOURCE_KEYS,
+  trainingHeute,
   RESOURCE_LABELS,
   VISIBILITY_SECTIONS,
   attrPointsActualTotal,
@@ -3945,6 +3946,7 @@ function overviewForChars(chars: OverviewRow[]) {
       schicksalspunkteMax?: number;
       filterBonusMax?: number;
       gefiltert?: number;
+      trainingLeseHeute?: number;
     };
 
     // Vitale Pools als Chips „aktuell/max". AsE nur, wenn der Charakter sie
@@ -4000,6 +4002,7 @@ function overviewForChars(chars: OverviewRow[]) {
       stufe: levelForAp(Number(meta.ap) || 0),
       portrait: hasPortrait(sheet),
       vitals,
+      training: trainingHeute(meta.trainingLeseHeute),
       thresholds: { wund: baseValues.wundschwelle.ergebnis, tod: baseValues.todesschwelle.ergebnis },
       attributes: ATTR_CODES.map((code) => ({ code, value: attributes[code].akt + attributes[code].mod })),
       // Nur AUSGEBILDETE Talente (TaW ≠ 0), je Talent-ID auf den TaW verdichtet.

@@ -38,10 +38,10 @@ export function stelleText(e: Pick<KoerperEintrag, 'ansicht' | 'teil'>): string 
   return `${teilZone(e.ansicht, e.teil)} · ${ANSICHT_LABELS[e.ansicht].replace(/^./, (c) => c.toLowerCase())}`;
 }
 
-/** Heals a wound: it becomes a scar (keeps place and text) or disappears. */
-export function heilen(list: readonly KoerperEintrag[], uid: string, wie: 'narbe' | 'weg'): KoerperEintrag[] {
-  if (wie === 'weg') return list.filter((e) => e.uid !== uid);
-  return list.map((e) => (e.uid === uid ? { ...e, art: 'narbe' } : e));
+/** Heals wounds: they become scars (keep place and text) or disappear. */
+export function heilen(list: readonly KoerperEintrag[], uids: readonly string[], wie: 'narbe' | 'weg'): KoerperEintrag[] {
+  if (wie === 'weg') return list.filter((e) => !uids.includes(e.uid));
+  return list.map((e) => (uids.includes(e.uid) ? { ...e, art: 'narbe' } : e));
 }
 
 // --- marks ---
@@ -573,7 +573,7 @@ export function KoerperEintragDialog({
   );
 }
 
-/** „Which wound heals?" — the counters' „−", where a choice is possible. */
+/** „Which wounds heal?" — the counters' „−"; one or several at once. */
 export function HeilDialog({
   open,
   schwere,
@@ -585,41 +585,54 @@ export function HeilDialog({
   schwere: WundSchwere;
   wunden: readonly KoerperEintrag[];
   onClose: () => void;
-  onHeilen: (uid: string, wie: 'narbe' | 'weg') => void;
+  onHeilen: (uids: string[], wie: 'narbe' | 'weg') => void;
 }) {
   const vorschlag = () => ([...wunden].reverse().find((e) => !istPlatziert(e)) ?? wunden[wunden.length - 1])?.uid ?? '';
-  const [wahl, setWahl] = useState(vorschlag);
+  const [gewaehlt, setWahl] = useState<string[]>([]);
+  // Someone else may have healed one of them meanwhile.
+  const wahl = gewaehlt.filter((uid) => wunden.some((e) => e.uid === uid));
+  const alle = wahl.length === wunden.length;
   useLayoutEffect(() => {
-    if (open) setWahl(vorschlag());
+    if (open) setWahl([vorschlag()]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, schwere]);
   const heile = (wie: 'narbe' | 'weg') => {
-    if (wahl) onHeilen(wahl, wie);
+    if (wahl.length) onHeilen(wahl, wie);
     onClose();
   };
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title={`Welche ${schwere === 'schwer' ? 'schwere' : 'leichte'} Wunde verheilt?`}
+      title={`Welche ${schwere === 'schwer' ? 'schweren' : 'leichten'} Wunden verheilen?`}
       footer={
         <>
           <button type="button" className="small" onClick={onClose}>
             Abbrechen
           </button>
-          <button type="button" className="danger" disabled={!wahl} onClick={() => heile('weg')}>
+          <button type="button" className="danger" disabled={!wahl.length} onClick={() => heile('weg')}>
             Heilt spurlos
           </button>
-          <button type="button" className="primary" disabled={!wahl} onClick={() => heile('narbe')}>
+          <button type="button" className="primary" disabled={!wahl.length} onClick={() => heile('narbe')}>
             Wird zur Narbe
           </button>
         </>
       }
     >
       <div className="koerper-heil-liste">
+        {wunden.length > 1 && (
+          <label>
+            <input type="checkbox" checked={alle} onChange={() => setWahl(alle ? [] : wunden.map((e) => e.uid))} />
+            <span>Alle ({wunden.length})</span>
+          </label>
+        )}
         {wunden.map((e) => (
           <label key={e.uid}>
-            <input type="radio" name="koerper-heil" checked={wahl === e.uid} onChange={() => setWahl(e.uid)} />
+            <input
+              type="checkbox"
+              checked={wahl.includes(e.uid)}
+              onChange={(ev) => setWahl(ev.target.checked ? [...wahl, e.uid] : wahl.filter((u) => u !== e.uid))}
+            />
             <KoerperIcon e={e} />
             <span>{e.titel || 'Wunde'}</span>
             <span className="muted">· {stelleText(e) ?? 'Ort offen'}</span>
@@ -649,7 +662,7 @@ export function WundZaehler({ editierbar, mitOrtHinweis = false }: { editierbar:
       <div className="side-wound-row" title={name}>
         <span aria-hidden>{ico}</span>
         {editierbar && (
-          <button type="button" className="small" disabled={n === 0} onClick={() => setHeilSchwere(schwere)} aria-label={`${name}: eine verheilt`}>
+          <button type="button" className="small" disabled={n === 0} onClick={() => setHeilSchwere(schwere)} aria-label={`${name}: verheilt`}>
             −
           </button>
         )}
@@ -674,7 +687,7 @@ export function WundZaehler({ editierbar, mitOrtHinweis = false }: { editierbar:
         schwere={heilSchwere ?? 'leicht'}
         wunden={list.filter((e) => e.art === 'wunde' && e.schwere === heilSchwere)}
         onClose={() => setHeilSchwere(null)}
-        onHeilen={(uid, wie) => update('koerper', heilen(list, uid, wie))}
+        onHeilen={(uids, wie) => update('koerper', heilen(list, uids, wie))}
       />
     </>
   );

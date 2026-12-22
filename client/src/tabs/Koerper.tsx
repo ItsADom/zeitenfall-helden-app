@@ -363,7 +363,7 @@ export default function KoerperTab() {
           setWerkzeug(null);
           setPlatzieren(e.uid);
         }}
-        onHeilen={(e, wie) => update('koerper', heilen(mitDialog(e), e.uid, wie))}
+        onHeilen={(e, wie) => update('koerper', heilen(mitDialog(e), [e.uid], wie))}
       />
     </>
   );

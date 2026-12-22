@@ -589,7 +589,7 @@ function TokenEditor({
   onClose: () => void;
 }) {
   const { updateToken, deleteToken, setTokenWounds } = useDicePanel();
-  // "−" on a character token asks which wound heals, like the sheet does
+  // "−" on a character token asks which wounds heal, like the sheet does
   // (HeilDialog): the wounds are entries of the character's Körper list. The
   // list is loaded on demand; the change goes through /koerper/ops, whose
   // board push updates the token. Markers have no list and keep plain counts.
@@ -600,9 +600,9 @@ function TokenEditor({
       .then((r) => setHeilAnfrage({ schwere, liste: r.koerper }))
       .catch(fallback);
   };
-  const heilenAnwenden = (uid: string, wie: 'narbe' | 'weg') => {
+  const heilenAnwenden = (uids: string[], wie: 'narbe' | 'weg') => {
     if (!heilAnfrage || token.characterId == null) return;
-    const ops = diffKoerper(heilAnfrage.liste, heilen(heilAnfrage.liste, uid, wie));
+    const ops = diffKoerper(heilAnfrage.liste, heilen(heilAnfrage.liste, uids, wie));
     void apiPost(`/api/characters/${token.characterId}/koerper/ops`, ops).catch(() => {});
   };
   const [name, setName] = useState(token.name);

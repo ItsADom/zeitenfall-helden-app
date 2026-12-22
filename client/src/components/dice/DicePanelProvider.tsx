@@ -243,7 +243,7 @@ interface DicePanelCtxValue {
   confirmDie: (entryId: number, dieIndex: number, skip?: boolean) => void;
   /** Gives back the ammunition or energy a roll used up. */
   legeZurueck: (entryId: number) => void;
-  /** The real amount of a variable cost („4 bis X"). */
+  /** What was really put into a spell or ability. */
   setzeKosten: (entryId: number, index: number, betrag: number) => void;
   /** Offene „SL + Spieler"-Anfragen, die diesen Nutzer betreffen. */
   pendingRequests: PendingRollRequest[];

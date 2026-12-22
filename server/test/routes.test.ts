@@ -112,6 +112,12 @@ describe('character access', () => {
     expect((await s.api('GET', `/groups/${gruppe}/overview`, sl)).status).toBe(200);
   });
 
+  it('the GM overview shows the training of the day', async () => {
+    db.prepare('UPDATE char_meta SET trainingLeseHeute = 3 WHERE character_id = ?').run(held);
+    const { characters } = (await s.api('GET', `/groups/${gruppe}/overview`, sl)).body as { characters: { id: number; training: number }[] };
+    expect(characters.find((c) => c.id === held)?.training).toBe(3);
+  });
+
   it('hidden item values never leave the server for the owning player', async () => {
     const geheim = createCharacter(besitzer.id, gruppe);
     applyItemOps(

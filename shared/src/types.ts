@@ -78,6 +78,10 @@ export interface BaseValueInputs {
   akBase: number;
 }
 
+/** Training and reading sessions per game day: one shared counter, noted by hand (char_meta.trainingLeseHeute). */
+export const TRAINING_LESE_MAX = 4;
+export const trainingHeute = (wert: unknown): number => Math.max(0, Math.min(TRAINING_LESE_MAX, Math.trunc(Number(wert) || 0)));
+
 // Energien/Ressourcen (LE, AUS, AsE) — echte Vorräte mit Aktuell/Max.
 // Die MR ist keiner davon und liegt bei den Basiswerten.
 export type ResourceKey = 'le' | 'aus' | 'ase';

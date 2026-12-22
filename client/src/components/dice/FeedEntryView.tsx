@@ -137,7 +137,7 @@ function TripleBanner({ event }: { event: TripleEvent }) {
   return <div className={`feed-triple feed-triple--${event}`}>{TRIPLE[event].title}</div>;
 }
 
-/** What the roll cost in energy, with undo and, for „4 bis X", the real amount. */
+/** What the roll cost in energy, with undo and a field for what was really put into it. */
 function KostenZeile({ entryId, kosten }: { entryId: number; kosten: EnergieKosten }) {
   const { legeZurueck, setzeKosten } = useDicePanel();
   // Not taken off yet: a confirmation is still open.
@@ -147,7 +147,7 @@ function KostenZeile({ entryId, kosten }: { entryId: number; kosten: EnergieKost
       {kosten.posten.map((p, i) => (
         <span className="feed-kosten" key={p.energie}>
           {kosten.zurueck ? KOSTEN.zurueck(p) : KOSTEN.text(p)}
-          {p.variabel && !kosten.zurueck && (
+          {!kosten.zurueck && (
             // A new amount from the server starts the field afresh.
             <KostenBetrag key={p.voll} name={p.name} betrag={p.voll} onSetze={(b) => setzeKosten(entryId, i, b)} />
           )}

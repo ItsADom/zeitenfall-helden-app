@@ -171,7 +171,7 @@ describe('energy costs', () => {
     expect(stand('ase')).toBe(-3);
   });
 
-  it('lets the real amount of a variable cost be entered', async () => {
+  it('lets the amount really put in be entered, for fixed costs too', async () => {
     const [p, m] = [await raum(spieler), await raum(mitspieler)];
     await wirke(p, 'nebel', [5]);
     expect(stand('ase')).toBe(16);
@@ -186,7 +186,9 @@ describe('energy costs', () => {
     expect(stand('ase')).toBe(20);
     expect(await setze(p, 9)).not.toBe('ok');
     await wirke(p, 'strahl', [5]);
-    expect(await setze(p, 9)).not.toBe('ok');
+    expect(await setze(p, 9)).toBe('ok');
+    expect(stand('ase')).toBe(11);
+    expect(await p.sende({ type: 'roll.kosten', entryId: p.wurf()!.id, index: 1, betrag: 1 })).not.toBe('ok');
   });
 
   it('halves the amount entered after a failure, not after a critical failure', async () => {

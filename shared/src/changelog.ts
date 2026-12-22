@@ -246,6 +246,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         admin: [
           '(Spielleiter) Auf dem Bogen eines Begleiters wird unter „Würfe“ festgelegt, ob die Spielleitung oder der Spieler würfelt, etwa für einen Knappen, den der Spieler selbst führt. Würfelt der Spieler, erscheint der Wurf unter dem Namen des Begleiters.',
           '(Spielleiter) Gruppenübersicht und Gruppenleiste am Tisch zeigen Begleiter direkt unter ihrem Charakter. „Begleiter aufstellen“ stellt alle Begleiter eines Charakters auf einmal auf den Tisch. „Neuer Spieltag“ setzt auch das Training der Begleiter zurück.',
+          '(Spielleiter) In der Gruppenübersicht lassen sich die Begleiter eines Charakters einklappen. Jede Karte zeigt außerdem, wie viele Trainings- und Lesesitzungen heute eingetragen sind.',
           '(Spielleiter) Ein Begleiter lässt sich auf seinem Bogen über „Besitzer ändern“ einem anderen Charakter übergeben. Wird ein Charakter gelöscht, gehen seine Begleiter an die Spielleitung und erscheinen in der Charakterübersicht unter „Begleiter ohne Besitzer“.',
         ],
       },
@@ -257,7 +258,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
           'Unter dem Körper stehen zwei Listen: Wunden sowie Narben & Male. Wer einen Bogen ansehen darf, sieht auch dessen Körper. Jede Form eines Gestaltwandlers hat ihren eigenen Körper.',
         ],
         changed: [
-          'Die Wundzähler in der Seitenleiste und an der Marke am Tisch zählen jetzt die Wunden aus dem Reiter Körper. „+“ trägt eine Wunde ohne Ort ein, deren Stelle sich später festlegen lässt. „−“ fragt, welche Wunde verheilt und ob sie eine Narbe hinterlässt. Bereits eingetragene Wunden erscheinen als Wunden ohne Ort.',
+          'Die Wundzähler in der Seitenleiste und an der Marke am Tisch zählen jetzt die Wunden aus dem Reiter Körper. „+“ trägt eine Wunde ohne Ort ein, deren Stelle sich später festlegen lässt. „−“ fragt, welche Wunden verheilen, auch mehrere auf einmal, und ob sie Narben hinterlassen. Bereits eingetragene Wunden erscheinen als Wunden ohne Ort.',
         ],
       },
       {
@@ -282,7 +283,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         added: [
           'Auf Wunsch ziehen Zauber und Fähigkeiten beim Würfeln ihre Kosten selbst ab, auch von Spezialenergien. Bei Erfolg und Patzer sind es die vollen Kosten, bei einem Fehlschlag die Hälfte (aufgerundet). Boni auf die Kosten eines Elements zählen mit. Eingeschaltet wird das in den Einstellungen unter „Automatisch abziehen“, getrennt von der Munition.',
           'Abgezogen wird erst, wenn das Ergebnis feststeht, also nach einer Bestätigung. Unter dem Wurf im Chat steht, was abgezogen wurde und wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung. „Zurücklegen“ macht es rückgängig. Reicht die Energie nicht, bleibt der Wurf möglich, und der Vorrat sinkt höchstens auf 0.',
-          'Bei Kosten wie „4 bis X“ wird zuerst das Minimum abgezogen. Der volle Einsatz lässt sich danach unter dem Wurf eintragen; nach einem Fehlschlag wird auch davon nur die Hälfte abgezogen.',
+          'Abgezogen werden zuerst die eingetragenen Kosten, bei „4 bis X“ das Minimum. Wurde mehr eingesetzt, etwa für eine stärkere Wirkung, lässt sich der volle Einsatz danach unter dem Wurf eintragen; nach einem Fehlschlag wird auch davon nur die Hälfte abgezogen.',
         ],
         changed: [
           'Kosten bestehen im Dialog aus Betrag und Energie, mit „+ Kosten“ auch aus mehreren (z. B. 5 ASP + 2 LP). Bestehende Angaben wie „5 AP“ oder eine reine Zahl bei Zaubern werden als Astralenergie verstanden. Andere Angaben wie „1 AP pro Satz“ bleiben als Text stehen und werden nicht abgezogen, ebenso eine reine Zahl bei Fähigkeiten, bis eine Energie gewählt ist.',

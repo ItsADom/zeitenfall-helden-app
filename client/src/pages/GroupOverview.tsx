@@ -4,7 +4,7 @@ import type { Ability } from '@shared/abilities';
 import type { Item } from '@shared/items';
 import { makeItem } from '@shared/items';
 import type { AttrRowCode } from '@shared/types';
-import { ATTR_LABELS } from '@shared/types';
+import { ATTR_LABELS, TRAINING_LESE_MAX } from '@shared/types';
 import { apiDelete, apiGet, apiPost } from '../api';
 import { CategoryManagerDialog } from '../components/CategoryManagerDialog';
 import { Dialog } from '../components/Dialog';
@@ -48,6 +48,8 @@ interface OverviewChar {
   stufe: number;
   portrait: boolean;
   vitals: Vital[];
+  /** Training and reading sessions noted today, of TRAINING_LESE_MAX. */
+  training: number;
   thresholds: { wund: number; tod: number };
   attributes: { code: string; value: number }[];
   talents: { id: number; taw: number }[];
@@ -153,6 +155,8 @@ export default function GroupOverviewPage() {
   // ist je Gruppe gemerkt (client-seitig — reine Anzeigehilfe, kein Serverstand).
   const [query, setQuery] = useState('');
   const [pinned, setPinned] = usePersistedState<number[]>(`gm-poll:${groupId}`, []);
+  // Owners whose companions are folded away (per group and browser).
+  const [zugeklappt, setZugeklappt] = usePersistedState<number[]>(`gm-begleiter-zu:${groupId}`, []);
   const [lookupChar, setLookupChar] = useState<{ id: number; name: string } | null>(null);
   const pin = (tid: number) => {
     setPinned((p) => (p.includes(tid) ? p : [...p, tid]));
@@ -183,6 +187,9 @@ export default function GroupOverviewPage() {
   const pinnedTalents = pinned
     .map((tid) => data.talentCatalog.find((t) => t.id === tid))
     .filter((t): t is CatalogTalent => t !== undefined);
+
+  const begleiterZahl = (id: number) => data.characters.filter((c) => c.companion?.ownerId === id).length;
+  const sichtbar = data.characters.filter((c) => c.companion?.ownerId == null || !zugeklappt.includes(c.companion.ownerId));
 
   // GM-Pool: Ziele fürs „Verschieben nach…" sind das Gruppeninventar DIESER
   // Gruppe plus jeder ihrer Charaktere — der GM-Pool selbst fällt weg, das ist
@@ -284,7 +291,7 @@ export default function GroupOverviewPage() {
         <p className="muted">{data.group.isTemp ? 'Keine Charaktere in dieser Event-Gruppe.' : 'Keine Charaktere in dieser Gruppe.'}</p>
       ) : (
         <div className="gm-cards">
-          {data.characters.map((c) => (
+          {sichtbar.map((c) => (
             <div className="gm-card" key={c.id}>
               <div className="gm-card-head">
                 {c.portrait ? (
@@ -347,6 +354,12 @@ export default function GroupOverviewPage() {
                 <span className="gm-chip" title="Todesschwelle">
                   <span className="gm-chip-label">Tod</span>
                   <span className="gm-chip-val">{c.thresholds.tod}</span>
+                </span>
+                <span className="gm-chip" title="Trainings-/Lesesitzungen heute. „Neuer Tag“ setzt sie zurück.">
+                  <span className="gm-chip-label">Training</span>
+                  <span className="gm-chip-val">
+                    {c.training}/{TRAINING_LESE_MAX}
+                  </span>
                 </span>
               </div>
 
@@ -426,6 +439,17 @@ export default function GroupOverviewPage() {
                   );
                 })()}
               </div>
+
+              {begleiterZahl(c.id) > 0 && (
+                <button
+                  type="button"
+                  className="small gm-card-begleiter"
+                  aria-expanded={!zugeklappt.includes(c.id)}
+                  onClick={() => setZugeklappt((z) => (z.includes(c.id) ? z.filter((x) => x !== c.id) : [...z, c.id]))}
+                >
+                  {zugeklappt.includes(c.id) ? '▸' : '▾'} Begleiter ({begleiterZahl(c.id)})
+                </button>
+              )}
 
               {/* A GM-controlled companion is rolled by the GM from its sheet, never requested from its player. */}
               {c.companion?.rollsBy !== 'gm' && (
