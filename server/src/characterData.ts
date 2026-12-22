@@ -1022,7 +1022,7 @@ function loadItemTexts(ownerType: ItemOwnerType, ownerId: number): Map<number, (
 export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): Item[] {
   const rows = db
     .prepare(
-      'SELECT id, uid, name, anzahl, gewicht, kategorie, haus, raum, mitgebracht_von, location, zone, beidseitig, container_uid, ist_behaelter, container_art, kapazitaet, kapazitaet_art, gewichtsreduktion, rs, haltbarkeit_max, haltbarkeit_aktuell, ladung_max, ladung_aktuell, ladung_portion, notiz, rs_verborgen, haltbarkeit_verborgen, waffen_art, munition_schaden, munition_proben_bonus, waffen_gruppe FROM char_items WHERE owner_type = ? AND owner_id = ? ORDER BY pos, id',
+      'SELECT id, uid, name, anzahl, gewicht, kategorie, haus, raum, mitgebracht_von, location, zone, beidseitig, container_uid, ist_behaelter, container_art, kapazitaet, kapazitaet_art, gewichtsreduktion, rs, haltbarkeit_max, haltbarkeit_aktuell, schaerfe, ladung_max, ladung_aktuell, ladung_portion, notiz, rs_verborgen, haltbarkeit_verborgen, waffen_art, munition_schaden, munition_proben_bonus, waffen_gruppe FROM char_items WHERE owner_type = ? AND owner_id = ? ORDER BY pos, id',
     )
     .all(ownerType, ownerId) as {
     id: number;
@@ -1034,6 +1034,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     haus: string;
     raum: string;
     mitgebracht_von: string;
+    schaerfe: number;
     location: string;
     zone: string;
     beidseitig: number;
@@ -1106,6 +1107,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     haus: r.haus,
     raum: r.raum,
     mitgebrachtVon: r.mitgebracht_von,
+    schaerfe: r.schaerfe,
     location: (ITEM_LOCATIONS as string[]).includes(r.location) ? (r.location as ItemLocation) : 'inventar',
     zone: r.zone,
     beidseitig: !!r.beidseitig,
@@ -1414,6 +1416,7 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
           id, uid, name: n.name, anzahl: n.anzahl, gewicht: n.gewicht, kategorie: n.kategorie, haus: n.haus, raum: n.raum,
           // Server-set only via moveItem, never through an op — a freshly added item never arrived via a move.
           mitgebrachtVon: '',
+          schaerfe: 0,
           location: n.location as ItemLocation, zone: n.zone, beidseitig: !!n.beidseitig, containerUid: n.containerUid,
           istBehaelter: !!fields.istBehaelter, containerArt: n.containerArt as ContainerArt, kapazitaet: n.kapazitaet,
           kapazitaetArt: n.kapazitaetArt as KapazitaetArt, gewichtsreduktion: n.gewichtsreduktion, rs: n.rs,
@@ -3450,6 +3453,7 @@ export function saveSection(sheetId: number, section: string, data: unknown): vo
           const v = body[c];
           return v == null || v === '' ? null : Math.trunc(num(v));
         }
+        if (c === 'bindungsgrad') return /^\d+$/.test(str(body[c]).trim()) ? String(Math.min(100, Number(body[c]))) : '';
         return section === 'meta' ? num(body[c]) : str(body[c]);
       });
       db.prepare(`UPDATE ${table} SET ${assignments} WHERE character_id = ?`).run(...values, charId);

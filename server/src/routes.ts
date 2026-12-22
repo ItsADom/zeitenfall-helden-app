@@ -71,6 +71,7 @@ import {
   syncCompanionUsers,
 } from './companions.js';
 import { isSheetDomain } from 'shared';
+import { setzeSchaerfe } from './schaerfe.js';
 import { registriereThema } from './live/hub.js';
 import { liveMeldung } from './live/themen.js';
 import { canEditImages as canEditBoardImages } from './boardAccess.js';
@@ -1557,6 +1558,20 @@ api.post('/characters/:id/items/ops', requireAuth, (req, res) => {
   if (!char) return;
   applyItemOps(char.id, req.body, req.user!.isGm);
   res.json({ items: req.user!.isGm ? loadItems(char.id) : ohneVerborgeneItems(loadItems(char.id)) });
+});
+
+// Sharpen a weapon, or end it by hand.
+api.put('/characters/:id/items/:uid/schaerfe', requireAuth, (req, res) => {
+  const char = editableChar(req, res);
+  if (!char) return;
+  const item = loadItems(char.id).find((it) => it.uid === req.params.uid);
+  if (!item) {
+    res.status(404).json({ error: 'Waffe nicht gefunden' });
+    return;
+  }
+  const fehler = setzeSchaerfe(item, (req.body ?? {}).an === true);
+  if (fehler) res.status(400).json({ error: fehler });
+  else res.json({ ok: true });
 });
 
 // Geldbeutel (Geld-Umbau) — ganze Liste ersetzen, wie /items.

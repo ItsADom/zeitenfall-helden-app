@@ -148,3 +148,40 @@ describe('ammunition counter', () => {
     expect(bestand()).toBe(0);
   });
 });
+
+describe('sharpened weapons', () => {
+  const pfad = (uid: string) => `/characters/${held}/items/${uid}/schaerfe`;
+  const stand = async (uid: string) => ((await s.api('GET', `/characters/${held}`, spieler)).body.data.items as { uid: string; schaerfe: number }[]).find((i) => i.uid === uid)!.schaerfe;
+
+  it('adds 10% to each damage roll until the hits are used up', async () => {
+    await s.api('POST', `/characters/${held}/items/ops`, spieler, [
+      { op: 'add', item: { uid: 'axt', name: 'Axt', waffenArt: 'nah', haltbarkeitMax: 60, haltbarkeitAktuell: 21, schaerfe: 9, waffenStats: [{ feld: 'schaden', wert: '1W6+20' }] } },
+    ]);
+    expect(await stand('axt')).toBe(0);
+    expect((await s.api('PUT', pfad('axt'), mitspieler, { an: true })).status).toBeGreaterThanOrEqual(403);
+    expect((await s.api('PUT', pfad('axt'), spieler, { an: true })).status).toBe(200);
+    expect(await stand('axt')).toBe(2);
+    const { id } = db.prepare("SELECT id FROM char_items WHERE uid = 'axt'").get() as { id: number };
+    const p = await raum(spieler);
+    const gesehen: unknown[] = [];
+    for (let i = 0; i < 3; i++) {
+      expect(await p.sende({ type: 'roll.weaponDamage', charId: held, itemId: id, visibility: 'public' })).toBe('ok');
+      const e = p.wurf();
+      if (e?.kind !== 'roll' || e.roll.mode !== 'expr') throw new Error('no damage roll');
+      gesehen.push([e.roll.schaerfe, e.roll.adjustedSum - e.roll.rawSum, await stand('axt')]);
+    }
+    expect(gesehen).toEqual([[3, 3, 1], [3, 3, 0], [undefined, 0, 0]]);
+  });
+
+  it('refuses blunt and ranged weapons, and can be ended by hand', async () => {
+    const talent = Number(db.prepare("INSERT INTO talents_catalog (name, gruppe, kategorie) VALUES ('Hämmer/Keulen', 'Hiebwaffen', 'kampf')").run().lastInsertRowid);
+    await s.api('POST', `/characters/${held}/items/ops`, spieler, [
+      { op: 'add', item: { uid: 'keule', name: 'Keule', waffenArt: 'nah', haltbarkeitMax: 60, haltbarkeitAktuell: 60, waffenStats: [{ feld: 'talentId', wert: String(talent) }] } },
+    ]);
+    expect((await s.api('PUT', pfad('keule'), spieler, { an: true })).status).toBe(400);
+    expect((await s.api('PUT', pfad('bogen'), spieler, { an: true })).status).toBe(400);
+    await s.api('PUT', pfad('axt'), spieler, { an: true });
+    expect((await s.api('PUT', pfad('axt'), spieler, { an: false })).status).toBe(200);
+    expect(await stand('axt')).toBe(0);
+  });
+});

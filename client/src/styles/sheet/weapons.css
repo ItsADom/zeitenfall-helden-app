@@ -119,6 +119,11 @@
   color: var(--computed-text);
   white-space: nowrap;
 }
+button.small.wpn-schaerfe--an {
+  border-color: var(--mastery);
+  color: var(--mastery);
+  font-variant-numeric: tabular-nums;
+}
 .wpn-chip-label {
   font-size: 0.625rem;
   font-weight: 700;

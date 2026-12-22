@@ -2170,6 +2170,20 @@ db.exec('DROP TABLE IF EXISTS group_members');
   if (!cols.has('derived_from')) db.exec("ALTER TABLE char_abilities ADD COLUMN derived_from TEXT NOT NULL DEFAULT ''");
 }
 
+// Migration: details of an animal companion (Tierwerte.tsx). Text, '' = not filled in.
+{
+  const cols = new Set((db.prepare('PRAGMA table_info(char_bio)').all() as { name: string }[]).map((c) => c.name));
+  for (const c of ['reitbarkeit', 'zugkraft', 'bindungsgrad', 'futter', 'futterHaeufigkeit', 'futterMenge']) {
+    if (!cols.has(c)) db.exec(`ALTER TABLE char_bio ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+  }
+}
+
+// Migration: hits left on a sharpened weapon (schaerfe.ts). 0 = not sharpened.
+{
+  const cols = new Set((db.prepare('PRAGMA table_info(char_items)').all() as { name: string }[]).map((c) => c.name));
+  if (!cols.has('schaerfe')) db.exec('ALTER TABLE char_items ADD COLUMN schaerfe INTEGER NOT NULL DEFAULT 0');
+}
+
 // Migration: houses and rooms the inventory search (Ctrl+K) leaves out, such as
 // a bank locker. 0 (searched as before) is right for every existing row.
 for (const tabelle of ['group_houses', 'group_rooms']) {

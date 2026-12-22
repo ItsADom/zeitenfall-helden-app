@@ -471,7 +471,7 @@ async function fuelleWolf(k: Konto, heldId: number): Promise<number> {
   const { id } = await k.post(`/characters/${heldId}/companions`, { name: 'Grauohr', template: 'tier' });
   const { data } = await k.get(`/characters/${id}`);
   const sektion = (name: string, wert: unknown) => k.put(`/characters/${id}/section/${name}`, wert);
-  await sektion('bio', { ...data.bio, alterGeburtstag: 'etwa 6 Jahre', geschlecht: 'männlich', groesse: '82 cm Schulterhöhe', gewicht: '47 kg', augenfarbe: 'bernstein', haarfarbe: 'grau, helle Schnauze' });
+  await sektion('bio', { ...data.bio, alterGeburtstag: 'etwa 6 Jahre', geschlecht: 'männlich', groesse: '82 cm Schulterhöhe', gewicht: '47 kg', augenfarbe: 'bernstein', haarfarbe: 'grau, helle Schnauze', zugkraft: '40', bindungsgrad: '78', futter: 'Fleisch, zur Not Trockenfisch', futterHaeufigkeit: 'einmal täglich', futterMenge: '1,5 kg' });
   await sektion('meta', { ...data.meta, psycheAkt: 17 });
   await sektion('attributes', Object.fromEntries(Object.entries({ MU: 14, KL: 5, IN: 15, CH: 11, FF: 4, GE: 15, KO: 14, KK: 13, SO: 0 }).map(([c, akt]) => [c, { akt, mod: 0 }])));
   const topf = (aktuell: number, kauf: number) => ({ permanent: 0, kauf, besonderes: '', raceBase: 0, aktuell });

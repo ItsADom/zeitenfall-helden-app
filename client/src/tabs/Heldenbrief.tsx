@@ -40,6 +40,7 @@ import { BonusWert } from '../components/BonusWert';
 import { GeldPanel } from '../components/GeldPanel';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
 import { Portrait } from '../components/Portrait';
+import { Tierwerte } from '../components/Tierwerte';
 import { overfilled, poolClass } from '../components/energie';
 import { useChar } from '../pages/Character';
 import type { RaceCatalogRow } from '../pages/Character';
@@ -287,6 +288,8 @@ export default function HeldenbriefTab() {
           </div>
         </div>
       </div>
+
+      {isCompanion && <Tierwerte />}
 
       <div className="grid2">
         <div className="panel">

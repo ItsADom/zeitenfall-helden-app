@@ -361,6 +361,11 @@ function RollView({ entry, grouped }: { entry: RollFeedEntry; grouped?: boolean 
         {!isProbe && roll.outcomeLabel && <span className="feed-roll-outcome">{roll.outcomeLabel}</span>}
         {/* Waffen-Schaden-Wurf: die RD der Waffe steht direkt neben dem
             Ergebnis, damit sie niemand von Hand nachtragen muss. */}
+        {!isProbe && roll.schaerfe !== undefined && (
+          <span className="feed-roll-rd muted" title="Geschärfte Waffe: 10 % mehr Schaden, bereits eingerechnet">
+            Geschärft +{roll.schaerfe}
+          </span>
+        )}
         {!isProbe && roll.rd && (
           <span className="feed-roll-rd muted" title="Rüstungsdurchdringung">
             RD {roll.rd}

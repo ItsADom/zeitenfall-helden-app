@@ -4,7 +4,7 @@ import { attrsMitBoni, baseInputsMitBoni, itemNotizGesamt, talentMitBoni } from 
 import type { Item, WaffenStatFeld } from '@shared/items';
 import {
   effektiverSchaden, groupWeaponItems, handRs, kombiniereFormeln, mitPatch, munitionFuer, munitionProbenBonusFuer,
-  waffenStatWert, waffenStatZahl, waffenStatZeile,
+  SCHAERFE_UNBEKANNT, schaerfbar, waffenStatWert, waffenStatZahl, waffenStatZeile,
 } from '@shared/items';
 import type { ProbeSource } from '@shared/diceProtocol';
 import { NOTIZ_KEY, listSectionById } from '@shared/sections';
@@ -20,6 +20,7 @@ import { NumInput } from '../components/inputs';
 import type { Row } from '../components/inputs';
 import { ItemTexteAnzeige } from '../components/ItemTexte';
 import { AlwaysEditable, useDialogeOffen, useDisplayMode } from '../components/displayMode';
+import { apiPut } from '../api';
 import { useAuth } from '../App';
 import { useChar } from '../pages/Character';
 
@@ -123,6 +124,7 @@ export default function WaffenNeuTab() {
     allItems: data.items,
     isGm: !!user.isGm,
     talentName: (id: string) => kampfTalente.find((t) => t.id === Number(id))?.name ?? '',
+    talent: (id: string) => kampfTalente.find((t) => t.id === Number(id)),
     onAnzahl: setAnzahl,
     onEdit: (uid: string) => setItemDlg({ uid, schritt: 'eigenschaften' }),
   };
@@ -408,14 +410,48 @@ interface KartenProps {
   allItems: Item[];
   isGm: boolean;
   talentName: (id: string) => string;
+  talent: (id: string) => { name: string; gruppe: string } | undefined;
   /** Die fertigen Proben im Kartenkopf. */
   proben: (item: Item) => React.ReactNode;
   onAnzahl: (uid: string, anzahl: number) => void;
   onEdit: (uid: string) => void;
 }
 
+/** Sharpened or not, and for how many hits; a click switches it. */
+function SchaerfeKnopf({ item }: { item: Item }) {
+  const { charId, reload } = useChar();
+  const kannOeffnen = useDialogeOffen();
+  const [fehler, setFehler] = useState('');
+  const an = item.schaerfe !== 0;
+  if (!kannOeffnen && !an) return null;
+  const rest = item.schaerfe === SCHAERFE_UNBEKANNT ? VERDECKT : item.schaerfe;
+  const klick = (e: React.MouseEvent) => {
+    e.stopPropagation(); // the card head folds the card
+    setFehler('');
+    apiPut(`/api/characters/${charId}/items/${item.uid}/schaerfe`, { an: !an })
+      .then(() => reload())
+      .catch((x) => setFehler(x instanceof Error ? x.message : 'Schärfen fehlgeschlagen'));
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className={`small wpn-schaerfe${an ? ' wpn-schaerfe--an' : ''}`}
+        aria-pressed={an}
+        disabled={!kannOeffnen || !item.id}
+        title={an ? 'Geschärft: 10 % mehr Schaden. Jeder Schadenswurf verbraucht einen Schlag. Ein Klick beendet es.' : '10 % mehr Schaden für Haltbarkeit / 20 Schläge'}
+        onClick={klick}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        {an ? <>Geschärft: {rest}</> : 'Schärfen'}
+      </button>
+      {fehler && <span className="error">{fehler}</span>}
+    </>
+  );
+}
+
 /** Eine einzelne Waffe, für sich oder innerhalb eines aufgeklappten Stapels. */
-function WaffenCard({ item, open, onToggle, art, allItems, isGm, talentName, proben, onAnzahl, onEdit }: KartenProps & {
+function WaffenCard({ item, open, onToggle, art, allItems, isGm, talentName, talent, proben, onAnzahl, onEdit }: KartenProps & {
   item: Item;
   open: boolean;
   onToggle: () => void;
@@ -462,6 +498,7 @@ function WaffenCard({ item, open, onToggle, art, allItems, isGm, talentName, pro
         open={open}
         onToggle={onToggle}
       >
+        {(item.schaerfe !== 0 || schaerfbar(item, talent(waffenStatWert(item, 'talentId')))) && <SchaerfeKnopf item={item} />}
         {proben(item)}
       </CardHead>
       {open && (

@@ -195,6 +195,8 @@ export interface ExpressionRollPayload {
    * Ausdruckswurf, nur mit dem zusätzlichen RD-Wert.
    */
   rd?: string;
+  /** Sharpened weapon: the damage this added, already part of `adjustedSum`. */
+  schaerfe?: number;
 }
 
 export type RollPayload = ProbeRollPayload | ExpressionRollPayload;

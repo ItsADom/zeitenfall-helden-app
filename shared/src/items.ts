@@ -275,6 +275,10 @@ export interface Item {
   // 0 = nicht verfolgt (Standard; blendet die %-Anzeige aus, siehe haltbarkeitPct).
   haltbarkeitMax: number;
   haltbarkeitAktuell: number;
+  // Hits left while sharpened (Geschärft); 0 = not sharpened, SCHAERFE_UNBEKANNT =
+  // sharpened, but the number would give the hidden durability away. Server-set
+  // only (server/src/schaerfe.ts), NOT part of ITEM_PATCH_KEYS.
+  schaerfe: number;
   // Ladung (TODO.md "Potion charges"): generisches Gauge-Feld nach demselben
   // current/max-Muster wie Haltbarkeit — deckt Zaubertrank-Dosen genauso ab
   // wie Schlucke aus einem Wasserschlauch oder die Zauber-Ladungen einer
@@ -353,6 +357,27 @@ export function haltbarkeitPct(item: Pick<Item, 'haltbarkeitMax' | 'haltbarkeitA
   return Math.round((aktuell / item.haltbarkeitMax) * 100);
 }
 
+// --- Sharpened weapons (Geschärft) ---
+
+export const SCHAERFE_UNBEKANNT = -1;
+const STUMPFE_TALENTE = ['Hämmer/Keulen', 'Zweihand-Hämmer', 'Stäbe'];
+const STUMPFE_GRUPPE = 'Kettenwaffen';
+
+/** Melee weapons with a durability, unless their talent is one for blunt weapons. */
+export function schaerfbar(
+  item: Pick<Item, 'waffenArt' | 'haltbarkeitMax' | 'haltbarkeitVerborgen'>,
+  talent: { name: string; gruppe: string } | undefined,
+): boolean {
+  if (item.waffenArt !== 'nah' || (item.haltbarkeitMax <= 0 && !item.haltbarkeitVerborgen)) return false;
+  return !talent || (talent.gruppe !== STUMPFE_GRUPPE && !STUMPFE_TALENTE.includes(talent.name));
+}
+
+/** How many hits a fresh edge lasts. */
+export const schaerfeSchlaege = (item: Pick<Item, 'haltbarkeitAktuell'>): number => Math.max(0, Math.ceil(item.haltbarkeitAktuell / 20));
+
+/** +10% damage, rounded up. */
+export const schaerfeBonus = (schaden: number): number => Math.max(0, Math.ceil(schaden / 10));
+
 // Neue, stabile Kennung. crypto.randomUUID gibt es im Browser wie in Node 18+.
 export function makeUid(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -367,7 +392,7 @@ export function makeItem(over: Partial<Item>): Item {
   return {
     id: 0, uid: makeUid(), name: '', anzahl: 1, gewicht: 0, kategorie: '', haus: '', raum: '', mitgebrachtVon: '', location: 'inventar',
     zone: '', beidseitig: false, containerUid: '', istBehaelter: false, containerArt: 'storage', kapazitaet: 0,
-    kapazitaetArt: 'gewicht', gewichtsreduktion: 0, rs: 0, haltbarkeitMax: 0, haltbarkeitAktuell: 0, ladungMax: 0, ladungAktuell: 0, ladungPortion: 1, notiz: '', texte: [],
+    kapazitaetArt: 'gewicht', gewichtsreduktion: 0, rs: 0, haltbarkeitMax: 0, haltbarkeitAktuell: 0, schaerfe: 0, ladungMax: 0, ladungAktuell: 0, ladungPortion: 1, notiz: '', texte: [],
     bonusse: [], rsVerborgen: false, haltbarkeitVerborgen: false, waffenArt: '', waffenStats: [],
     munitionSchaden: '', munitionProbenBonus: 0, waffenGruppe: '', ...over,
   };
@@ -389,6 +414,7 @@ export function ohneVerborgeneItems(items: readonly Item[]): Item[] {
     rs: it.rsVerborgen ? 0 : it.rs,
     haltbarkeitMax: it.haltbarkeitVerborgen ? 0 : it.haltbarkeitMax,
     haltbarkeitAktuell: it.haltbarkeitVerborgen ? 0 : it.haltbarkeitAktuell,
+    schaerfe: it.haltbarkeitVerborgen && it.schaerfe > 0 ? SCHAERFE_UNBEKANNT : it.schaerfe,
     bonusse: it.bonusse.filter((b) => !b.verborgen),
     // Teased texts keep their row but lose their content; other hidden ones vanish.
     texte: it.texte.filter((t) => !t.verborgen || t.andeuten).map((t) => (t.verborgen ? { ...t, text: '' } : t)),
@@ -410,7 +436,7 @@ export function duplicateItem(item: Item): Item {
   // die Kopie dieselbe Kennung wie das Original, obwohl beide von nun an
   // unabhängig editier-/aufdeckbar sein sollen (siehe ItemBonus.uid).
   return {
-    ...item, id: 0, uid: makeUid(), kopieVon: item.uid,
+    ...item, id: 0, uid: makeUid(), kopieVon: item.uid, schaerfe: 0,
     texte: item.texte.map((t) => ({ ...t, uid: makeUid() })),
     bonusse: item.bonusse.map((b) => ({ ...b, uid: makeUid() })),
     waffenStats: item.waffenStats.map((s) => ({ ...s, uid: makeUid() })),

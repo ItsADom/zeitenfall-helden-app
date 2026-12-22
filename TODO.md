@@ -24,18 +24,6 @@ concept worked out (and sign-off) before building. Do not assume a sketch to be 
   reverse direction (table image into a house gallery). Not tested with a real
   non-GM account (the `perm_images` gate is the same `canEditBoardImages` as the
   table's own upload).
-- [ready] **Pet details**: a "Tier" block on a companion's sheet. Reitbarkeit (free
-  text), Zugkraft (kg), Bindungsgrad (0 to 100, as a bar; player and GM may change
-  it), Fütterung (what, how often, how much per day). Information only, no hunger
-  tracking. Empty fields stay hidden, so a squire doesn't show them.
-- [ready] **Sharpened weapons (Geschärft)**: a button on the weapon.
-   - Decided: +10% damage, rounded up (always round up, a fixed rule across the
-     app). Lasts for current durability / 20 hits, also rounded up. Each damage roll
-     uses up one hit; at 0 the state ends by itself. Everyone who sees the weapon
-     sees the remaining hits. Melee weapons with durability only. There is no
-     "Stumpf" (dulled) state.
-   - Blunt weapons can't be sharpened: those whose talent is Hämmer/Keulen,
-     Zweihand-Hämmer, Stäbe or in the group Kettenwaffen.
 
 Inbox for raw feedback as it comes in. Drop new points here; they get refined and
 sorted into the priority sections above in a later pass. (Empty = all caught up.)
@@ -76,8 +64,8 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   „Waffen" — one collapsible card per weapon, computed AT/PA/BL or FK probe
   shown next to the name in the collapsed head, full field grid on expand;
   follows the Ausrüstung item-chip pattern). Remaining:
-   - Weapon statuses: *Geschärft* has its own entry under "User feedback",
-     *Stumpf* is dropped. Any other status stays free text (`Besonderes`/Notiz).
+   - Weapon statuses: *Geschärft* is built (`server/src/schaerfe.ts`), *Stumpf* is
+     dropped. Any other status stays free text (`Besonderes`/Notiz).
 - [onHold] **20+ perk picker** — on hold until the GM has reviewed the content.
   - **Content:** fully rewritten in `docs/concepts/perk-content.md`: 8 attribute
     trees (10/5/3/1/1, incl. a first 34+ and 60 draft each), 5 bridges

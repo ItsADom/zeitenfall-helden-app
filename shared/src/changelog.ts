@@ -237,6 +237,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         title: 'Begleiter',
         added: [
           'Charaktere können Begleiter haben: Tiere, Vertraute oder Gefolgsleute wie ein Knappe. Jeder Begleiter hat einen vollständigen eigenen Bogen mit Eigenschaften, Energien, Talenten, Fähigkeiten, Gegenständen und Wunden, aber kein Geld und keine Schicksalspunkte.',
+          'Für Reit-, Zug- und andere Tiere gibt es im Heldenbrief des Begleiters den Block „Tier“ mit Reitbarkeit, Zugkraft, Bindungsgrad und Fütterung. Leere Angaben werden nur beim Bearbeiten gezeigt.',
           'Angelegt werden Begleiter über „+ Begleiter“ in der Seitenleiste des eigenen Charakters. Eine Vorlage (Tier, Vertrauter, Gefolgsperson) füllt den neuen Bogen vor, etwa mit Kategorien wie „Ausbildung“ für die Fähigkeiten. Unarten eines Tiers stehen als Nachteile im Reiter „Vorteile & Nachteile“.',
           'Begleiter erscheinen unter ihrem Charakter (Seitenleiste und Charakterübersicht) und zählen nicht als eigene Gruppenmitglieder.',
           'Gegenstände lassen sich über „Verschieben nach…“ an Begleiter der Gruppe geben und von dort weitergeben, auch wenn der Charakter in keiner Gruppe ist.',
@@ -278,6 +279,13 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         ],
         fixed: [
           'Ein Klick auf den Würfel an einer Waffe klappt deren Karte nicht mehr auf oder zu.',
+        ],
+      },
+      {
+        title: 'Geschärfte Waffen',
+        added: [
+          'Nahkampfwaffen mit Haltbarkeit lassen sich im Reiter „Waffen“ mit „Schärfen“ schärfen: 10 % mehr Schaden (aufgerundet) für so viele Schläge, wie die aktuelle Haltbarkeit geteilt durch 20 ergibt (ebenfalls aufgerundet). Jeder Schadenswurf verbraucht einen Schlag, die verbleibenden stehen an der Waffe.',
+          'Stumpfe Waffen (Hämmer und Keulen, Stäbe, Kettenwaffen) lassen sich nicht schärfen.',
         ],
       },
       {

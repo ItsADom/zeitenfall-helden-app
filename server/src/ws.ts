@@ -38,6 +38,7 @@ import {
   NX_PRAEFIX_HINWEIS,
   mapNames,
   effektiverSchaden,
+  schaerfeBonus,
   handRs,
   kombiniereFormeln,
   MAX_DICE_COUNT,
@@ -57,6 +58,7 @@ import {
 import { getSessionToken, userForToken } from './auth.js';
 import { activeSheetId, displayName as formDisplayName, loadItems, loadList, loadNaturalArmor } from './characterData.js';
 import { legeZurueck, setzeKosten, verbrauche, verrechneKosten } from './abzug.js';
+import { verbraucheSchaerfe } from './schaerfe.js';
 import { db } from './db.js';
 import { performExpressionRoll, performProbeRoll, rollD20, rollSeed } from './dice.js';
 import { computeProbeForCharacter, makeNameLookup, parseProbeSource, type NamedProbe } from './diceSource.js';
@@ -1066,6 +1068,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         return;
       }
       const rd = waffenStatWert(item, 'rd');
+      const schaerfe = verbraucheSchaerfe(char.id, item) ? schaerfeBonus(result.adjustedSum) : undefined;
       const roll: ExpressionRollPayload = {
         mode: 'expr',
         label: `${item.name || 'Waffe'} (Schaden)`,
@@ -1075,9 +1078,10 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         pending: result.pending,
         resolved: result.resolved,
         rawSum: result.rawSum,
-        adjustedSum: result.adjustedSum,
+        adjustedSum: result.adjustedSum + (schaerfe ?? 0),
         flagged: result.flagged,
         ...(rd ? { rd } : {}),
+        ...(schaerfe !== undefined ? { schaerfe } : {}),
       };
       insertFeedRoll(meta.groupId, char.author, gmUserId, visibility, roll);
       send(ws, { type: 'ack', reqId: msg.reqId });
@@ -1213,6 +1217,11 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         roll.mode === 'probe'
           ? { ...roll, ...resolveProbeRoll(roll.dice, done, roll.probeZahl, roll.modifier) }
           : { ...roll, ...resolveExpressionRoll(roll.expression, roll.dice, done, roll.rawSum) };
+      // The confirmation changed the damage, so the edge adds something else.
+      if (next.mode === 'expr' && next.schaerfe !== undefined) {
+        next.schaerfe = schaerfeBonus(next.adjustedSum);
+        next.adjustedSum += next.schaerfe;
+      }
       updateFeedRoll(loaded.entry.id, meta.groupId, verrechneKosten(next));
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
