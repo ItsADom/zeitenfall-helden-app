@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { matchPath, useLocation } from 'react-router-dom';
 import { useAuth } from '../App';
 import { useDicePanel } from './dice/DicePanelProvider';
@@ -84,7 +85,19 @@ export function InventarSuche() {
         </svg>
       </button>
       {suche && (
-        <Fehlergrenze key={suche.lauf} ersatz={null}>
+        <Fehlergrenze
+          key={suche.lauf}
+          // Also when its script can't be loaded, e.g. offline.
+          ersatz={createPortal(
+            <div className="inv-suche-fehler" role="alert">
+              <span>Die Suche ließ sich nicht öffnen.</span>
+              <button type="button" className="small" onClick={() => window.location.reload()}>
+                Neu laden
+              </button>
+            </div>,
+            document.body,
+          )}
+        >
           <Suspense fallback={null}>
             <Fenster
               ziel={suche.ziel}

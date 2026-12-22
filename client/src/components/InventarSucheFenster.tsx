@@ -22,7 +22,7 @@ interface Props {
   /** The search itself is showing (not the item dialog that follows it). */
   offen: boolean;
   onZu: () => void;
-  /** Everything is saved: this component can go. */
+  /** Closed and everything is saved: this component can go. */
   onFertig: () => void;
 }
 
@@ -56,7 +56,7 @@ function Fenster({ offen, onZu, onFertig, sheet, groupId }: Props & { sheet: Cha
   // --- After the item dialog ---
   // Unlike a sheet, nothing here stays open that would finish a save or show
   // that it failed. So this waits for both before it goes away.
-  const [geschlossen, setGeschlossen] = useState(false);
+  const [ausstehend, setAusstehend] = useState(0);
   const [zugFehler, setZugFehler] = useState('');
   const zuege = useRef<Promise<void>[]>([]);
   const mitZug = (p: Promise<void>) => {
@@ -66,15 +66,16 @@ function Fenster({ offen, onZu, onFertig, sheet, groupId }: Props & { sheet: Cha
   };
   const dialogZu = () => {
     setWahl(null);
+    setAusstehend((n) => n + 1);
     const laufende = zuege.current;
     zuege.current = [];
-    void Promise.all([...laufende, sheet?.flush(), g.sichern()]).then(() => setGeschlossen(true));
+    void Promise.all([...laufende, sheet?.flush(), g.sichern()]).finally(() => setAusstehend((n) => n - 1));
   };
   const speicherFehler = [sheet?.status, g.status].flatMap((s) => (s?.art === 'fehler' ? [s.text] : []))[0];
   const fehler = zugFehler || speicherFehler || '';
   const laeuft = sheet?.status.art === 'laeuft' || g.status.art === 'laeuft';
   useEffect(() => {
-    if (geschlossen && !offen && !wahl && !fehler && !laeuft) onFertig();
+    if (!offen && !wahl && ausstehend === 0 && !fehler && !laeuft) onFertig();
   });
 
   // Someone else removed the item while its dialog was open.
@@ -85,7 +86,6 @@ function Fenster({ offen, onZu, onFertig, sheet, groupId }: Props & { sheet: Cha
   });
 
   const waehle = (w: Wahl) => {
-    setGeschlossen(false);
     setZugFehler('');
     setWahl(w);
     onZu();
@@ -102,7 +102,7 @@ function Fenster({ offen, onZu, onFertig, sheet, groupId }: Props & { sheet: Cha
           laedt={(sheet !== null && !ctx && (sheet.loading || sheet.access === 'edit')) || (groupId !== null && g.daten === null && !g.fehler)}
           fehler={sheet?.error || g.fehler || (sheet?.info && sheet.access !== 'edit' ? 'Dieser Charakter lässt sich nicht bearbeiten.' : '')}
           onWahl={waehle}
-          onClose={() => (geschlossen ? onZu() : onFertig())}
+          onClose={onZu}
         />
       )}
       {ctx && (
@@ -129,7 +129,7 @@ function Fenster({ offen, onZu, onFertig, sheet, groupId }: Props & { sheet: Cha
           onMove={(uid: string, ziel: MoveTarget, patch: Partial<Item>) => void mitZug(vorrat.move(uid, ziel, patch))}
         />
       )}
-      {geschlossen && !offen && !wahl && fehler &&
+      {!offen && !wahl && ausstehend === 0 && fehler &&
         createPortal(
           <div className="inv-suche-fehler" role="alert">
             <span>Die Änderung am Gegenstand wurde nicht gespeichert: {fehler}</span>
