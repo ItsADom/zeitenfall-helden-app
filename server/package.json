@@ -10,6 +10,8 @@
     "seed:dummy": "tsx src/seedDummy.ts",
     "seed:wiki": "tsx src/seedWikiDemo.ts",
     "seed:testuser": "tsx src/seedTestUser.ts",
+    "seed:showcase": "tsx src/seedShowcase.ts",
+    "showcase": "tsx src/showcase.ts",
     "test": "vitest run",
     "backup:probe": "tsx src/sicherungsprobe.ts",
     "bilder:zurueck": "tsx src/quarantaeneZurueck.ts"

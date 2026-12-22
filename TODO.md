@@ -30,6 +30,15 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
 
 ## Mid-Prio
 
+- [concept] **"What's new" pop-up for the 1.0 release.** Agreed so far: once per
+  account after the update, one highlight at a time (picture, two sentences, a
+  button to the feature), closable, reopenable from the changelog page, one or
+  two extra GM slides players don't see. Small updates get none. Its content must
+  not be public before the release (same rule as the changelog drafts).
+  Screenshots come from the showcase group (`npm run seed:showcase -w server`,
+  then `npm run showcase -w server`); five of its pictures are still missing, see
+  `server/data/showcase/PICTURES.md`.
+
 - [ready] **Companion sheets (Begleiter: animals, familiars, squires)**: concept
   in `docs/concepts/companions.md`; phases 1–3 (sheet, rolls, VTT) are built.
   Remaining:
