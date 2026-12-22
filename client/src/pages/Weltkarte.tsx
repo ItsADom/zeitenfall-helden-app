@@ -678,23 +678,26 @@ export default function Weltkarte() {
   useEffect(() => {
     if (!werkzeug && !einzelForm) return;
     const h = (e: KeyboardEvent) => {
+      // By the page, not by e.target: after a click on plain text or beside the
+      // dialog the focus is on <body>.
+      if (document.querySelector('[role="dialog"]')) return;
       if (!werkzeug) {
-        if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) setEinzelForm(null);
+        if (e.key === 'Escape') setEinzelForm(null);
         return;
       }
       if (werkzeug === 'bearbeiten') {
         // Corner keys belong to the editor; Esc drops the selection, then the mode.
-        if (e.key !== 'Escape' || (e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return;
+        if (e.key !== 'Escape') return;
         if (gewaehlteForm !== null) setGewaehlteForm(null);
         else setWerkzeug(null);
         return;
       }
       if (werkzeug !== 'zeichnen') {
-        if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) setWerkzeug(null);
+        if (e.key === 'Escape') setWerkzeug(null);
         return;
       }
-      // Any open dialog keeps its keys (Esc closes it, not the drawing).
-      if (formDialog || neueEbene || (e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return;
+      // FormDialog opens on the closing click; its keys are not the drawing's.
+      if (formDialog || neueEbene) return;
       if (e.key === 'Escape') {
         if (entwurfPunkte.length) {
           setEntwurfPunkte([]);

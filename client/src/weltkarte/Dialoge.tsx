@@ -334,7 +334,7 @@ export function KartenbildDialog({
       open={offen}
       onClose={laeuft ? () => {} : onAbbrechen}
       title={titel ?? (neueKarte ? 'Neue Karte anlegen' : 'Kartenbild ersetzen')}
-      geaendert={geaendert}
+      geaendert={geaendert && !laeuft}
       footer={
         <>
           <button type="button" className="small" disabled={laeuft} onClick={onAbbrechen}>Abbrechen</button>

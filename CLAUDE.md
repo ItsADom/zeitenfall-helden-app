@@ -352,7 +352,7 @@ and a table basis that all assumed one width), so:
   its own dirty flag), so Escape, a click beside it and ✕ ask before throwing
   input away. Seed the fields in a `useLayoutEffect` and hand the hook the same
   dependencies. „Abbrechen" closes directly. Any other footer action that closes
-  the dialog takes the unsaved changes along (`aenderungen` in `AddItemDialog`),
+  the dialog takes the unsaved changes along (`mitgenommen` in `AddItemDialog`),
   applied together with the action in one new list. „+ …" buttons that open a
   dialog are gated by `useDialogeOffen()`, not by edit mode, and the dialog's
   `NumInput`/`TextInput` fields then need `<AlwaysEditable>`.

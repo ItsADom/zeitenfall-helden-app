@@ -840,6 +840,9 @@ export function AddItemDialog({
     if (!patch.name) delete patch.name; // emptied: „Speichern" refuses that, the others keep the old name
     return patchAbgleichen(anfang.current ?? it, patch, it);
   };
+  // Untouched means untouched: the draft of a weapon someone filed under another
+  // category would otherwise put it back under „Waffe".
+  const mitgenommen = (it: Item): Partial<Item> => (geaendert ? aenderungen(it) : {});
   const commit = () => {
     if (!name.trim()) return;
     if (item) onSave?.(aenderungen(item));
@@ -880,7 +883,7 @@ export function AddItemDialog({
                     onClick={() => {
                       const target = moveTargets.find((t) => t.key === moveTargetKey);
                       if (!target) return;
-                      onMove(target, aenderungen(item));
+                      onMove(target, mitgenommen(item));
                       close();
                     }}
                   >
@@ -894,7 +897,7 @@ export function AddItemDialog({
                   className="small"
                   title={`Verbraucht ${ladungPortion} Ladung(en). Bei mehreren Exemplaren (Anzahl > 1) wird eines mit dem verminderten Stand abgespalten, der Rest des Stapels bleibt unangetastet.`}
                   onClick={() => {
-                    onUseLadung(aenderungen(item));
+                    onUseLadung(mitgenommen(item));
                     close();
                   }}
                 >
@@ -907,7 +910,7 @@ export function AddItemDialog({
                   className="small"
                   title="Duplizieren — legt eine exakte Kopie daneben an"
                   onClick={() => {
-                    onDuplicate(aenderungen(item));
+                    onDuplicate(mitgenommen(item));
                     close();
                   }}
                 >
