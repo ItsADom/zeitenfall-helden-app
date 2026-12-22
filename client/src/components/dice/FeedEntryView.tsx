@@ -149,7 +149,7 @@ function KostenZeile({ entryId, kosten }: { entryId: number; kosten: EnergieKost
           {kosten.zurueck ? KOSTEN.zurueck(p) : KOSTEN.text(p)}
           {p.variabel && !kosten.zurueck && (
             // A new amount from the server starts the field afresh.
-            <KostenBetrag key={p.betrag} name={p.name} betrag={p.betrag} onSetze={(b) => setzeKosten(entryId, i, b)} />
+            <KostenBetrag key={p.voll} name={p.name} betrag={p.voll} onSetze={(b) => setzeKosten(entryId, i, b)} />
           )}
         </span>
       ))}

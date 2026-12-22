@@ -189,6 +189,21 @@ describe('energy costs', () => {
     expect(await setze(p, 9)).not.toBe('ok');
   });
 
+  it('halves the amount entered after a failure, not after a critical failure', async () => {
+    const p = await raum(spieler);
+    const setze = (betrag: number) => p.sende({ type: 'roll.kosten', entryId: p.wurf()!.id, index: 0, betrag });
+    await wirke(p, 'nebel', [15]);
+    expect(stand('ase')).toBe(18);
+    expect(await setze(11)).toBe('ok');
+    expect(kosten(p)?.posten[0]).toMatchObject({ voll: 11, betrag: 6, genommen: 6, rest: 14 });
+    await p.sende({ type: 'roll.zuruecklegen', entryId: p.wurf()!.id });
+    expect(stand('ase')).toBe(20);
+    await wirke(p, 'nebel', [20]);
+    await bestaetige(p, 12);
+    expect(await setze(11)).toBe('ok');
+    expect(stand('ase')).toBe(9);
+  });
+
   it('only the roller and the GM are told, live and in the history, even while open', async () => {
     const [p, m, g] = [await raum(spieler), await raum(mitspieler), await raum(gm)];
     await wirke(p, 'strahl', [20]);

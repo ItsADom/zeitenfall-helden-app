@@ -85,7 +85,9 @@ export interface EnergiePosten {
   /** A ResourceKey or the name of a special energy (shared/src/kosten.ts). */
   energie: string;
   name: string;
-  /** What it costs: the full price while `offen`, afterwards what the result made of it. */
+  /** The full price, before the result; for a variable cost what was put into it. */
+  voll: number;
+  /** What the result made of it (half after a failure); the full price while `offen`. */
   betrag: number;
   /** What was really taken off; less than `betrag` when there wasn't enough. */
   genommen: number;
@@ -474,7 +476,7 @@ export type ClientToServerMessage =
   | { type: 'roll.confirm'; reqId: string; entryId: number; dieIndex: number; skip?: boolean }
   // „Zurücklegen": gives back the ammunition or energy this roll used up. The roller or the GM.
   | { type: 'roll.zuruecklegen'; reqId: string; entryId: number }
-  // The real amount of a variable cost („4 bis X"): what is taken off in the end. The roller or the GM.
+  // The real amount of a variable cost („4 bis X"): what was put into it, before a failure halves it. The roller or the GM.
   | { type: 'roll.kosten'; reqId: string; entryId: number; index: number; betrag: number }
   | { type: 'roll.pending.request'; reqId: string; source: ProbeSource; targetUserId: number; targetCharId: number; modifier?: number }
   | { type: 'roll.pending.accept'; reqId: string; requestId: string; modifier?: number }

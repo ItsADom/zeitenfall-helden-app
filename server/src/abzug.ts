@@ -77,7 +77,7 @@ function merkeKosten(charId: number, abilityId: number): Pick<ProbeRollPayload, 
   const { teile } = leseKosten(a.kosten, !!a.magisch, loadSpecialResources(sheetId).map((s) => s.name));
   const posten = kostenMitBoni(teile, elementKostenBoni(a.element, loadStats(sheetId).boni))
     .filter((t) => t.betrag > 0 || t.variabel)
-    .map((t): EnergiePosten => ({ energie: t.energie, name: kostenEinheit(t.energie), betrag: t.betrag, genommen: 0, rest: 0, ...(t.variabel ? { variabel: true } : {}) }));
+    .map((t): EnergiePosten => ({ energie: t.energie, name: kostenEinheit(t.energie), voll: t.betrag, betrag: t.betrag, genommen: 0, rest: 0, ...(t.variabel ? { variabel: true } : {}) }));
   return posten.length ? { kosten: { charId, sheetId, posten, offen: true } } : {};
 }
 
@@ -116,14 +116,15 @@ function nimm(sheetId: number, p: EnergiePosten, betrag: number): EnergiePosten 
   return { ...p, betrag, genommen, rest };
 }
 
-/** The real amount of a variable cost ("4 bis X"), entered under the roll. An error text, or null when done. */
+/** What was really put into a variable cost ("4 bis X"), entered under the roll; a failure halves it like any other cost. An error text, or null when done. */
 export function setzeKosten(entry: RollFeedEntry, groupId: number, index: unknown, roh: unknown): string | null {
-  const kosten = entry.roll.mode === 'probe' ? entry.roll.kosten : undefined;
+  const probe = entry.roll.mode === 'probe' ? entry.roll : undefined;
+  const kosten = probe?.kosten;
   const posten = kosten?.posten[Number(index)];
-  if (!kosten || kosten.offen || kosten.zurueck || !posten?.variabel) return 'Hier lässt sich nichts eintragen';
+  if (!probe || !kosten || kosten.offen || kosten.zurueck || !posten?.variabel) return 'Hier lässt sich nichts eintragen';
   if (typeof roh !== 'number' || !Number.isInteger(roh) || roh < 0 || roh > MAX_KOSTEN) return 'Ungültiger Betrag';
   if (!energieZeile(kosten.sheetId, posten.energie)) return `${posten.name}: nicht mehr auf dem Bogen`;
-  speichereKosten(entry, groupId, { ...kosten, posten: kosten.posten.map((p) => (p === posten ? nimm(kosten.sheetId, p, roh) : p)) });
+  speichereKosten(entry, groupId, { ...kosten, posten: kosten.posten.map((p) => (p === posten ? nimm(kosten.sheetId, { ...p, voll: roh }, kostenNachWurf(roh, probe)) : p)) });
   return null;
 }
 
