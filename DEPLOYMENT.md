@@ -168,6 +168,9 @@ sudo systemctl restart helden-app        # bzw. helden-app-dev
 
 ### Zurückrollen
 
+Startet ein neuer Stand nicht, schaltet `helden-deploy` von selbst zurück. Von Hand
+nötig ist das nur, wenn er zwar läuft, aber fachlich kaputt ist:
+
 ```bash
 sudo systemctl stop helden-backup-onedrive.timer     # sonst holt die nächste Nacht den Stand zurück
 sudo ls -1 /srv/helden/releases/
@@ -988,9 +991,13 @@ Was das Skript tut, der Reihe nach:
 4. Release-Namen bilden: Zeitstempel plus Commit-Kurzhash.
 5. `git archive` des Commits ins neue Release-Verzeichnis.
 6. `npm ci` und `npm run build` **im neuen Verzeichnis**.
-7. Symlink tauschen (`app.new`, dann `mv -T`), Dienst neu starten.
-8. Nach 4 Sekunden `systemctl is-active` prüfen.
-9. Alte Stände aufräumen, die letzten drei bleiben.
+7. `helden.db` nach `backups/vor-deploy-<Stand>.db` sichern und die Kopie prüfen. Scheitert
+   das, bricht das Skript ab, der laufende Stand bleibt. Die letzten fünf bleiben liegen.
+8. Symlink tauschen (`app.new`, dann `mv -T`), Dienst neu starten.
+9. Prüfen, ob die Anwendung wirklich antwortet: `/api/health` fünfmal hintereinander vom
+   selben Prozess, dazu die Oberfläche. Höchstens zwei Minuten lang.
+10. Antwortet sie nicht: zurück auf den vorigen Stand, Exit 1.
+11. Alte Stände aufräumen, die letzten drei bleiben.
 
 Rechne mit 5–10 Minuten: `npm ci` installiert neu und übersetzt `better-sqlite3`.
 Jeder Schritt, der Dateien der Instanz anfasst, läuft als deren Dienstnutzer mit
@@ -1014,12 +1021,21 @@ Die Entwurfsentscheidungen, die den Unterschied machen:
 
 Zwei Grenzen, die man kennen muss:
 
-- **Nach dem Umschalten rollt das Skript nicht selbst zurück.** Startet der neue Stand
-  nicht, gibt es das Journal aus und endet mit Exit 1; der Symlink zeigt dann schon
-  auf den defekten Stand, und `Restart=always` versucht es alle fünf Sekunden weiter.
-  Zurück geht es von Hand (Alltagsbefehle, „Zurückrollen").
-- **Die Prüfung ist ein reiner `is-active`-Test nach 4 Sekunden.** Ein Prozess, der
-  erst später oder nur fachlich scheitert, gilt dem Skript als Erfolg.
+- **Zurückgeschaltet wird der Code, nie die Datenbank.** Älterer Code läuft auf einer
+  schon migrierten Datenbank; ein automatisches Zurückspielen würde wegwerfen, was
+  seither eingetragen wurde. Wo die Kopie von vor dem Ausrollen liegt, steht in der
+  letzten Zeile der Ausgabe. Sie enthält nur `helden.db`, nicht die Bilder, und geht
+  nicht nach OneDrive.
+- **Geprüft wird nur, ob die Anwendung stabil antwortet.** Was erst später oder nur
+  fachlich scheitert, gilt dem Skript als Erfolg.
+
+Ein Commit, der nicht gestartet ist, steht in `/srv/helden/deploy-gescheitert`. Die
+nächtliche Kette überspringt ihn, bis es einen neuen gibt; ein Anstoß aus der App oder
+`FORCE=1` versucht es erneut. In der App steht der Fehlschlag unter **Verwaltung →
+Wartung**.
+
+`scripts/helden-deploy.test.sh` spielt das alles gegen einen nachgebauten Server durch
+und läuft auf GitHub bei jedem Push mit.
 
 `/srv/helden/deploy.sh` aus früheren Fassungen dieser Anleitung ist abgelöst. Auf dem
 Server steht dort nur noch ein Stub, der auf `helden-deploy` verweist und mit

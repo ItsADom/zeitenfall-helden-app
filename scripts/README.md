@@ -21,6 +21,7 @@ haben: die Person, die vor dem Server sitzt.
 | `systemd/helden-deploy-trigger@.path` | `/etc/systemd/system/` | Horcht auf die Anforderungsdatei. Eine Vorlage für beide Instanzen. |
 | `systemd/helden-deploy-trigger@.service` | `/etc/systemd/system/` | Was passiert, wenn sie auftaucht. |
 | `install.sh` | — | Legt alles davon an. Mehrfach aufrufbar. |
+| `helden-deploy.test.sh` | — | Test für `helden-deploy` gegen einen nachgebauten Server. Läuft auf GitHub bei jedem Push. |
 
 Der Hintergrund — warum es diesen Umweg über eine Datei gibt und nicht einfach
 `sudo`.
@@ -152,8 +153,10 @@ auf den Server bringt, prüft das lieber einmal nach.
 
 **Der nächtliche Lauf bleibt unberührt.** `helden-deploy` meldet seinen
 Fortschritt nur, wenn `HELDEN_DEPLOY_STATUS` gesetzt ist, und das setzt allein
-`helden-deploy-trigger`. Ruft die Nachtkette das Skript direkt auf, verhält es
-sich exakt wie vorher.
+`helden-deploy-trigger`. Ruft die Nachtkette das Skript direkt auf, schreibt es nur
+das Endergebnis (`fertig` oder `fehlgeschlagen`) ins Steuerverzeichnis, damit ein
+nachts zurückgerollter Stand in der App auffällt. Einen Commit, der schon einmal
+nicht gestartet ist, überspringt es.
 
 **`status.json` gehört root, nicht der App.** Das ist Absicht: die Anwendung
 darf ihren eigenen Fortschritt lesen, aber nicht erfinden. Wer die Datei
