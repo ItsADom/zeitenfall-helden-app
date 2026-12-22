@@ -136,6 +136,26 @@ describe('GeteilterStand', () => {
     expect(stand.fehler).toBe(404);
   });
 
+  it('when the server answers with a different thing, open edits go to the old one and nothing is mixed', async () => {
+    type D = { bogen: number; le: number };
+    const boegen: Record<number, D> = { 1: { bogen: 1, le: 10 }, 2: { bogen: 2, le: 50 } };
+    let aktiv = 1;
+    const teil = (id: number): Teil<D, number> => ({
+      name: 'le',
+      lese: (d) => d.le,
+      schreibe: (d, le) => ({ ...d, le }),
+      sende: async (_basis, neu) => (boegen[id] = { ...boegen[id], le: neu }).le,
+    });
+    const stand = new GeteilterStand<D>({ laden: async () => ({ ...boegen[aktiv] }), beiAenderung: () => {}, kennung: (d) => d.bogen });
+    await stand.laden();
+    stand.setze(teil(1), 7);
+    aktiv = 2;
+    await stand.laden();
+    expect(boegen).toEqual({ 1: { bogen: 1, le: 7 }, 2: { bogen: 2, le: 50 } });
+    expect(stand.daten).toEqual({ bogen: 2, le: 50 });
+    expect(stand.hatOffenes()).toBe(false);
+  });
+
   it('leaving the page saves what is open', async () => {
     const { server, stand, werte } = aufbau(START);
     await stand.laden();

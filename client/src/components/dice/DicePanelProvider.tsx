@@ -14,6 +14,7 @@ import type {
 import type { BoardImage, BoardInitiative, BoardOverlay, BoardRoundTracker, BoardSceneSummary, BoardSettings, BoardToken, ImageModus, LabelOverlayData, MeasureOverlayData } from '@shared/boardProtocol';
 import { CHIME_STANDARD, type TonWahl, alsTonWahl } from '@shared/chimes';
 import { parseRollFormula } from '@shared/dice';
+import { useLive } from '../../live/useGeteilt';
 import { apiGet, apiPut } from '../../api';
 import { useAuth } from '../../App';
 import { usePersistedState } from '../persist';
@@ -1217,6 +1218,7 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
   const refreshRooms = useCallback(() => {
     apiGet<DiceGroupOption[]>('/api/groups/mine').then(setMyGroups).catch(() => {});
   }, []);
+  useLive(['liste'], refreshRooms);
 
   // Restores the last-picked room (localStorage) on load, or — if nothing's
   // picked yet and there's no ambiguity — auto-opens a player's one and only

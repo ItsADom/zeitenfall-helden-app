@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { WikiLogEintrag } from '@shared/wikiTypen';
 import { ApiError } from '../api';
+import { useLive } from '../live/useGeteilt';
 import WikiDiff from './Diff';
 import { Bilanz, Feldwechsel, artText, zeitText } from './log';
 import { ladeFassung, ladeVerlauf, stelleFassungHer } from './api';
@@ -52,6 +53,7 @@ export default function WikiVerlauf() {
   }, [slug]);
 
   useEffect(laden, [laden]);
+  useLive(['wiki'], laden);
 
   // Fetches both texts and shows the difference. The revision BEFORE `id` in
   // the list is the comparison partner — the oldest entry compares against the

@@ -1,5 +1,5 @@
 import express, { Router } from 'express';
-import { ACCESS_DENIED, LIST_SECTION_IDS, MAX_TAB_KEYS, normalizeColumns, normalizeTabOrder, normalizeWidths, ohneVerborgeneItems } from 'shared';
+import { ACCESS_DENIED, abgleichen, blockWert, LIST_SECTION_IDS, MAX_TAB_KEYS, normalizeColumns, normalizeTabOrder, normalizeWidths, ohneVerborgeneItems } from 'shared';
 import type { BilderAufraeumStatus, CoinPouch, Item, ItemOwnerType, SicherungsStatus, UserInfo } from 'shared';
 import { MAX_CHIME_BYTES, istWavKopf } from 'shared';
 import { instanceGate, mayEnter } from './accessGate.js';
@@ -66,6 +66,8 @@ import {
   syncCompanionUsers,
 } from './companions.js';
 import { isSheetDomain } from 'shared';
+import { registriereThema } from './live/hub.js';
+import { liveMeldung } from './live/themen.js';
 import { canEditImages as canEditBoardImages } from './boardAccess.js';
 import { createImage as createBoardImage, getBoard, getImageByAssetSlug, getOrCreateBoard, updateImage as updateBoardImage, listBoardsForGroup, loadBoardSnapshot, loadRoundTrackers, redactSnapshotForViewer } from './board.js';
 import { listFavoriteProbes, listRollableProbes } from './diceSource.js';
@@ -74,6 +76,9 @@ import { BOOT_ID, deployLaeuft, deployVerfuegbar, leseDeployStatus, stossDeployA
 import { sicherungsStatus } from './backup.js';
 import { aufraeumStatus, bestaetigePaar, fegeVerwaisteBilder } from './assets/sweep.js';
 import {
+  loadKoerperform,
+  loadSection,
+  loadVisibility,
   MAX_TABLE_COLUMNS,
   MAX_TABLE_KEY,
   addCharTag,
@@ -140,6 +145,7 @@ import {
   saveWounds,
 } from './characterData.js';
 import {
+  loadDynSection,
   CHAR_DYN,
   GROUP_DYN,
   createDynSection,
@@ -185,6 +191,10 @@ api.get('/health', (_req, res) => {
 // this line (api.use('/wiki', wikiApi), say) would bypass the gate entirely.
 // Without RESTRICT_TO_ROLES this is a no-op, so nothing changes in production.
 api.use(instanceGate);
+
+// Tells open pages what a successful write changed (live/themen.ts). Above every
+// sub-router, so no write route can be registered past it.
+api.use(liveMeldung);
 
 // Das Wiki bringt seine eigenen Routen, seinen eigenen Zugriffscheck und sein
 // eigenes Schema mit (server/src/wiki/) und hängt sich hier mit einer Zeile ein
@@ -307,6 +317,20 @@ function viewerFor(
   }
   return { viewer: { id: req.user!.id, isGm: req.user!.isGm, isAdmin: req.user!.isAdmin }, viewAs: null };
 }
+
+// Who may listen for changes (live/hub.ts): whoever may load the same data.
+registriereThema('charakter', (user, id) => {
+  const char = getChar(id);
+  return char ? characterAccess(user, char) : null;
+});
+registriereThema('gruppe', (user, id) => (user.isGm || isRoomMember(user.id, id) ? true : null));
+registriereThema('uebersicht', (user) => (user.isGm ? true : null));
+registriereThema('gm', (user) => (user.isGm ? true : null));
+registriereThema('anfragen', (user) => (user.isGm || user.isAdmin ? true : null));
+// Names of characters, groups and users; and the catalogs.
+registriereThema('liste', () => true);
+registriereThema('kataloge', () => true);
+registriereThema('wiki', () => true);
 
 const SECTION_IDS = new Set(['bio', 'meta', 'attributes', 'baseValues', 'resources', 'special', 'attrExtern', 'talents', 'languages', 'naturalArmor', ...LIST_SECTION_IDS]);
 
@@ -1204,13 +1228,14 @@ api.put('/groups/:id/sections/:sid', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Sektion nicht gefunden' });
     return;
   }
-  const body = (req.body ?? {}) as { name?: string; columns?: unknown; visible?: boolean };
+  const body = (req.body ?? {}) as { name?: string; columns?: unknown; basis?: unknown; visible?: boolean };
   const patch: { name?: string; columns?: ReturnType<typeof normalizeColumns>; visible?: boolean } = {};
   if (body.name !== undefined) patch.name = String(body.name);
-  if (body.columns !== undefined) patch.columns = normalizeColumns(body.columns);
+  // `basis`: the columns the sender started from, so only their change is applied.
+  if (body.columns !== undefined) patch.columns = normalizeColumns(body.basis === undefined ? body.columns : abgleichen<unknown>(body.basis, body.columns, loadDynSection(sid, GROUP_DYN)?.columns ?? []));
   if (body.visible !== undefined) patch.visible = !!body.visible;
   updateDynSection(sid, patch, GROUP_DYN);
-  res.json({ ok: true });
+  res.json({ wert: loadDynSection(sid, GROUP_DYN)?.columns ?? [] });
 });
 
 api.delete('/groups/:id/sections/:sid', requireAuth, (req, res) => {
@@ -1233,9 +1258,16 @@ api.put('/groups/:id/sections/:sid/rows', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Sektion nicht gefunden' });
     return;
   }
-  saveDynRows(sid, Array.isArray(req.body) ? (req.body as Record<string, unknown>[]) : [], GROUP_DYN);
-  res.json({ ok: true });
+  speichereZeilen(sid, req, res, GROUP_DYN);
 });
+
+// Rows of a free table or note, for a group as for a character: only what the
+// sender changed is applied to the stored rows (blockWert).
+function speichereZeilen(sid: number, req: import('express').Request, res: import('express').Response, t?: typeof GROUP_DYN): void {
+  const neu = blockWert(req.body, () => loadDynSection(sid, t)?.rows ?? []);
+  saveDynRows(sid, Array.isArray(neu) ? (neu as Record<string, unknown>[]) : [], t);
+  res.json({ wert: loadDynSection(sid, t)?.rows ?? [] });
+}
 
 // --- Charaktere ---
 
@@ -1329,8 +1361,8 @@ api.put('/characters/:id/section/:section', requireAuth, (req, res) => {
     res.status(400).json({ error: `Unbekannte Sektion: ${section}` });
     return;
   }
-  saveSection(sheetId, section, req.body);
-  res.json({ ok: true });
+  saveSection(sheetId, section, blockWert(req.body, () => loadSection(sheetId, section)));
+  res.json({ wert: loadSection(sheetId, section) });
 });
 
 api.put('/characters/:id/visibility', requireAuth, (req, res) => {
@@ -1341,8 +1373,8 @@ api.put('/characters/:id/visibility', requireAuth, (req, res) => {
   }
   const sheetId = sheetOr400(req, res, char);
   if (sheetId === null) return;
-  saveVisibility(sheetId, (req.body ?? {}) as Record<string, unknown>);
-  res.json({ ok: true });
+  saveVisibility(sheetId, (blockWert(req.body, () => loadVisibility(sheetId)) ?? {}) as Record<string, unknown>);
+  res.json({ wert: loadVisibility(sheetId) });
 });
 
 // Spaltenbreiten einer eingebauten Tabelle (Talente, Waffen, feste Listen).
@@ -1507,8 +1539,8 @@ api.post('/characters/:id/items/ops', requireAuth, (req, res) => {
 api.put('/characters/:id/pouches', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
-  savePouches(char.id, req.body);
-  res.json({ pouches: loadPouches(char.id) });
+  savePouches(char.id, blockWert(req.body, () => loadPouches(char.id)));
+  res.json({ wert: loadPouches(char.id) });
 });
 
 // Ausrüstungs-Sets — ganze Liste
@@ -1517,15 +1549,15 @@ api.put('/characters/:id/pouches', requireAuth, (req, res) => {
 api.put('/characters/:id/equipment-presets', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
-  saveEquipmentPresets(char.id, req.body);
-  res.json({ equipmentPresets: loadEquipmentPresets(char.id) });
+  saveEquipmentPresets(char.id, blockWert(req.body, () => loadEquipmentPresets(char.id)));
+  res.json({ wert: loadEquipmentPresets(char.id) });
 });
 
 api.put('/characters/:id/item-categories', requireAuth, (req, res) => {
   const char = editableChar(req, res);
   if (!char) return;
-  saveItemCategories(char.id, req.body);
-  res.json({ categories: loadItemCategories(char.id) });
+  saveItemCategories(char.id, blockWert(req.body, () => loadItemCategories(char.id)));
+  res.json({ wert: loadItemCategories(char.id) });
 });
 
 // Kategorien mit Kaskade verwalten (Einstellungen-Seite): Umbenennen/Entfernen
@@ -1814,7 +1846,7 @@ api.put('/groups/:id/houses/:haus/rooms/manage', requireAuth, (req, res) => {
 api.put('/groups/:id/pouch', requireAuth, (req, res) => {
   const groupId = editableGroup(req, res);
   if (!groupId) return;
-  res.json({ pouch: saveGroupPouch(groupId, req.body) });
+  res.json({ wert: saveGroupPouch(groupId, blockWert(req.body, () => loadGroupPouch(groupId))) });
 });
 
 api.post('/groups/:id/items/:uid/move', requireAuth, (req, res) => {
@@ -1944,7 +1976,7 @@ api.put('/characters/:id/koerperform', requireAuth, (req, res) => {
   if (!char) return;
   const sheetId = sheetOr400(req, res, char);
   if (sheetId === null) return;
-  res.json({ koerperform: saveKoerperform(sheetId, (req.body ?? {}).koerperform) });
+  res.json({ wert: saveKoerperform(sheetId, blockWert(req.body, () => loadKoerperform(sheetId))) });
 });
 
 // Nur lesen, nur für die Spielleitung: die Gruppenübersicht bietet damit einen
@@ -2560,13 +2592,14 @@ api.put('/characters/:id/sections/:sid', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Sektion nicht gefunden' });
     return;
   }
-  const body = (req.body ?? {}) as { name?: string; columns?: unknown; visible?: boolean };
+  const body = (req.body ?? {}) as { name?: string; columns?: unknown; basis?: unknown; visible?: boolean };
   const patch: { name?: string; columns?: ReturnType<typeof normalizeColumns>; visible?: boolean } = {};
   if (body.name !== undefined) patch.name = String(body.name);
-  if (body.columns !== undefined) patch.columns = normalizeColumns(body.columns);
+  // `basis`: the columns the sender started from, so only their change is applied.
+  if (body.columns !== undefined) patch.columns = normalizeColumns(body.basis === undefined ? body.columns : abgleichen<unknown>(body.basis, body.columns, loadDynSection(sid)?.columns ?? []));
   if (body.visible !== undefined) patch.visible = !!body.visible;
   updateDynSection(sid, patch);
-  res.json({ ok: true });
+  res.json({ wert: loadDynSection(sid)?.columns ?? [] });
 });
 
 api.delete('/characters/:id/sections/:sid', requireAuth, (req, res) => {
@@ -2593,8 +2626,7 @@ api.put('/characters/:id/sections/:sid/rows', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Sektion nicht gefunden' });
     return;
   }
-  saveDynRows(sid, Array.isArray(req.body) ? (req.body as Record<string, unknown>[]) : []);
-  res.json({ ok: true });
+  speichereZeilen(sid, req, res);
 });
 
 // Zuordnung eines Charakters (Name/Besitzer/Gruppe) — Verwaltungssache, kein

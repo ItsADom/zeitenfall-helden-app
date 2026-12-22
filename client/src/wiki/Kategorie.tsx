@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { parseWiki } from '@shared/wikiMarkup';
 import { kategorieTitel } from '@shared/wikiNamensraum';
 import type { WikiKategorieAnsicht } from '@shared/wikiTypen';
 import { CollapsedText } from '../components/notes';
+import { useGeteilt } from '../live/useGeteilt';
 import WikiMarkup from './Markup';
 import { ladeKategorie } from './api';
 
@@ -21,31 +22,11 @@ import { ladeKategorie } from './api';
 
 export default function WikiKategorie() {
   const { tag = '' } = useParams();
-  const [daten, setDaten] = useState<WikiKategorieAnsicht | null>(null);
-  const [fehler, setFehler] = useState('');
-
-  useEffect(() => {
-    // Verworfen, sobald man weiterklickt: sonst gewinnt die langsamste Antwort
-    // statt der letzten, und man liest eine Kategorie unter der Überschrift
-    // einer anderen.
-    let aktuell = true;
-    setDaten(null);
-    setFehler('');
-    ladeKategorie(tag)
-      .then((d) => {
-        if (aktuell) setDaten(d);
-      })
-      .catch(() => {
-        if (aktuell) setFehler('Die Kategorie konnte nicht geladen werden.');
-      });
-    return () => {
-      aktuell = false;
-    };
-  }, [tag]);
+  const { daten, fehler } = useGeteilt<WikiKategorieAnsicht>({ schluessel: `kategorie:${tag}`, themen: ['wiki'], laden: () => ladeKategorie(tag) });
 
   const doc = useMemo(() => parseWiki(daten?.seite?.text ?? ''), [daten?.seite?.text]);
 
-  if (fehler) return <p className="error">{fehler}</p>;
+  if (fehler) return <p className="error">Die Kategorie konnte nicht geladen werden.</p>;
   if (!daten) return <p className="muted">Lade…</p>;
 
   const { seite } = daten;

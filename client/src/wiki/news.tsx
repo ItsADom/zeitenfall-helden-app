@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { apiGet, apiPost } from '../api';
+import { useGeteilt } from '../live/useGeteilt';
 
 // „N Seiten mit neuen Änderungen" — the count next to Wiki in the top bar.
 // Built exactly like RequestsProvider/PendingBadge, one source for the number
@@ -11,10 +12,8 @@ import { apiGet, apiPost } from '../api';
 // Seiten sich geändert haben, steht als Marke auf den Karten und überlebt das
 // Wegräumen der Zahl.
 //
-// The focus/visibilitychange refetch is LOAD-BEARING here, not a nicety: the
-// wiki opens in its own tab, so reading it in tab B leaves the badge in tab A
-// showing a count that has already been dealt with. Refetching on return is
-// what makes the number correct itself instead of quietly lying until reload.
+// The wiki opens in its own tab, so reading it in tab B has to clear the badge
+// in tab A: the server announces reading marks to the reader's own tabs.
 
 interface NewsCtxValue {
   anzahl: number;
@@ -25,41 +24,15 @@ interface NewsCtxValue {
 const NewsCtx = createContext<NewsCtxValue | null>(null);
 
 export function WikiNewsProvider({ children }: { children: React.ReactNode }) {
-  const [anzahl, setAnzahl] = useState(0);
-  const inflight = useRef(false);
-
-  const refresh = useCallback(() => {
-    if (inflight.current) return;
-    inflight.current = true;
-    apiGet<{ anzahl: number }>('/api/wiki/neuigkeiten')
-      .then((d) => setAnzahl(d.anzahl))
-      .catch(() => {
-        // Still: die vorhandene Zahl bleibt stehen. Ein Abzeichen ist kein
-        // Grund, dem Nutzer einen Fehler hinzuwerfen.
-      })
-      .finally(() => {
-        inflight.current = false;
-      });
-  }, []);
+  const { daten, nachladen: refresh } = useGeteilt<{ anzahl: number }>({ schluessel: 'wiki-news', themen: ['wiki'], laden: () => apiGet('/api/wiki/neuigkeiten') });
+  const anzahl = daten?.anzahl ?? 0;
 
   const markiereGelesen = useCallback(() => {
-    setAnzahl(0);
-    apiPost('/api/wiki/gelesen').catch(() => {
-      // Fehlgeschlagen: beim nächsten Abruf steht die Zahl wieder da.
-    });
-  }, []);
-
-  useEffect(() => {
-    refresh();
-    const vielleicht = () => {
-      if (document.visibilityState === 'visible') refresh();
-    };
-    window.addEventListener('focus', vielleicht);
-    document.addEventListener('visibilitychange', vielleicht);
-    return () => {
-      window.removeEventListener('focus', vielleicht);
-      document.removeEventListener('visibilitychange', vielleicht);
-    };
+    apiPost('/api/wiki/gelesen')
+      .then(refresh)
+      .catch(() => {
+        // Fehlgeschlagen: die Zahl bleibt stehen.
+      });
   }, [refresh]);
 
   // Im Wiki zu sein IST der Blick auf die Zahl — die ganze Regel steht hier und

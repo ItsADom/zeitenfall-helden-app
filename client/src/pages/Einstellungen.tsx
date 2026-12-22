@@ -275,10 +275,10 @@ export default function EinstellungenPage() {
         await apiPut(`/api/characters/${selId}/tab-order${sheetQ(selId)}`, { order });
       }
       if (visChanged) {
-        await apiPut(`/api/characters/${selId}/visibility${sheetQ(selId)}`, vis);
+        await apiPut(`/api/characters/${selId}/visibility${sheetQ(selId)}`, { basis: savedVis, neu: vis });
       }
       if (attrExternChanged) {
-        await apiPut(`/api/characters/${selId}/section/attrExtern${sheetQ(selId)}`, cleanAttrExtern);
+        await apiPut(`/api/characters/${selId}/section/attrExtern${sheetQ(selId)}`, { basis: savedAttrExtern, neu: cleanAttrExtern });
       }
       await load(selId); // frischen Stand holen (echte Ids etc.)
       setMsg(`Gespeichert (${new Date().toLocaleTimeString()})`);

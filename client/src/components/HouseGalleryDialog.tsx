@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useLive } from '../live/useGeteilt';
 import { apiDelete, apiGet, apiPost, apiPut } from '../api';
 import { skaliereBild } from '../wiki/bildUpload';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
@@ -94,6 +95,8 @@ export function HouseGalleryDialog({
       aktuell = false;
     };
   }, [open, basis, houseId]);
+
+  useLive(open && houseId !== undefined ? [`gruppe:${groupId}`] : [], () => void laden());
 
   const hochladen = async (dateien: File[]) => {
     setFehler('');

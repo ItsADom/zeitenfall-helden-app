@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import type { Item } from '@shared/items';
 import { apiPut } from '../api';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
@@ -8,27 +7,7 @@ import { Dialog } from './Dialog';
 // strukturell wie CategoryManagerDialog (Umbenennen-mit-Kaskade, Entfernen-
 // mit-Kaskade), nur eine Ebene tiefer verschachtelt. haus/raum auf Item sind
 // freie Strings (kein Fremdschlüssel), also
-// wendet dieser Dialog seine Kaskade — wie applyCategoryCascade — selbst auf
-// die schon geladene Item-Liste an, statt einen Refetch zu erzwingen.
-
-interface HouseCascade {
-  houseRenames: { from: string; to: string }[];
-  houseRemoves: string[];
-  roomRenames: { haus: string; from: string; to: string }[];
-  roomRemoves: { haus: string; name: string }[];
-}
-
-export function applyHouseCascade(items: Item[], c: HouseCascade): Item[] {
-  return items.map((it) => {
-    const hr = c.houseRenames.find((x) => x.from === it.haus);
-    if (hr) return { ...it, haus: hr.to };
-    if (c.houseRemoves.includes(it.haus)) return { ...it, haus: '', raum: '' };
-    const rr = c.roomRenames.find((x) => x.haus === it.haus && x.from === it.raum);
-    if (rr) return { ...it, raum: rr.to };
-    if (c.roomRemoves.some((x) => x.haus === it.haus && x.name === it.raum)) return { ...it, raum: '' };
-    return it;
-  });
-}
+// zieht der Server Umbenennen/Entfernen auf den Gegenständen nach.
 
 interface RoomRow {
   orig: string | null;
@@ -53,13 +32,20 @@ export function HouseManagerDialog({
   groupId: number;
   houses: string[];
   roomsByHaus: Record<string, string[]>;
-  onSaved: (houses: string[], roomsByHaus: Record<string, string[]>, cascade: HouseCascade, houseIds: Record<string, number>) => void;
+  /** Refetch: the server applies renames and removals to the items as well. */
+  onSaved: () => void;
 }) {
   const [rows, setRows] = useState<HouseRow[]>([]);
   const [saving, setSaving] = useState(false);
 
+  // What the dialog started from: updates arriving while it is open don't touch
+  // the draft; houses and rooms added by others meanwhile are kept when saving.
+  const [anfang, setAnfang] = useState({ houses, roomsByHaus });
+
   useEffect(() => {
-    if (open) setRows(houses.map((h) => ({ orig: h, name: h, rooms: (roomsByHaus[h] ?? []).map((r) => ({ orig: r, name: r })) })));
+    if (!open) return;
+    setAnfang({ houses, roomsByHaus });
+    setRows(houses.map((h) => ({ orig: h, name: h, rooms: (roomsByHaus[h] ?? []).map((r) => ({ orig: r, name: r })) })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -78,16 +64,11 @@ export function HouseManagerDialog({
       const houseRenames = rows
         .filter((r) => r.orig !== null && r.name.trim() !== '' && r.name.trim() !== r.orig)
         .map((r) => ({ from: r.orig as string, to: r.name.trim() }));
-      const houseRemoves = houses.filter((o) => !rows.some((r) => r.orig === o));
+      const houseRemoves = anfang.houses.filter((o) => !rows.some((r) => r.orig === o));
 
-      const res = await apiPut<{ houses: string[]; houseIds: Record<string, number>; roomsByHaus: Record<string, string[]> }>(
-        `/api/groups/${groupId}/houses/manage`,
-        { order: cleanHouses, renames: houseRenames, removes: houseRemoves },
-      );
+      const neueHaeuser = houses.filter((h) => !anfang.houses.includes(h) && !seenHouse.has(h));
+      await apiPut(`/api/groups/${groupId}/houses/manage`, { order: [...cleanHouses, ...neueHaeuser], renames: houseRenames, removes: houseRemoves });
 
-      const roomRenames: { haus: string; from: string; to: string }[] = [];
-      const roomRemoves: { haus: string; name: string }[] = [];
-      let roomsByHausNext = res.roomsByHaus;
       for (const r of rows) {
         const hausName = r.name.trim();
         if (!hausName || houseRemoves.includes(r.orig ?? '')) continue; // Haus selbst entfernt — seine Räume sind es damit auch
@@ -100,22 +81,17 @@ export function HouseManagerDialog({
             cleanRooms.push(n);
           }
         }
-        const origRooms = r.orig !== null ? (roomsByHaus[r.orig] ?? []) : [];
+        const origRooms = r.orig !== null ? (anfang.roomsByHaus[r.orig] ?? []) : [];
         const renames = r.rooms
           .filter((rr) => rr.orig !== null && rr.name.trim() !== '' && rr.name.trim() !== rr.orig)
           .map((rr) => ({ from: rr.orig as string, to: rr.name.trim() }));
         const removes = origRooms.filter((o) => !r.rooms.some((rr) => rr.orig === o));
-        for (const rn of renames) roomRenames.push({ haus: hausName, ...rn });
-        for (const rm of removes) roomRemoves.push({ haus: hausName, name: rm });
         if (renames.length === 0 && removes.length === 0 && cleanRooms.join(' ') === origRooms.join(' ') && r.orig === hausName) continue;
-        const roomRes = await apiPut<{ rooms: string[] }>(
-          `/api/groups/${groupId}/houses/${encodeURIComponent(hausName)}/rooms/manage`,
-          { order: cleanRooms, renames, removes },
-        );
-        roomsByHausNext = { ...roomsByHausNext, [hausName]: roomRes.rooms };
+        const neueRaeume = (r.orig !== null ? (roomsByHaus[r.orig] ?? []) : []).filter((x) => !origRooms.includes(x) && !seenRoom.has(x));
+        await apiPut(`/api/groups/${groupId}/houses/${encodeURIComponent(hausName)}/rooms/manage`, { order: [...cleanRooms, ...neueRaeume], renames, removes });
       }
 
-      onSaved(res.houses, roomsByHausNext, { houseRenames, houseRemoves, roomRenames, roomRemoves }, res.houseIds);
+      onSaved();
       onClose();
     } finally {
       setSaving(false);

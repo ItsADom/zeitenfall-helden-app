@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Item } from '@shared/items';
 import { apiPut } from '../api';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
@@ -7,26 +6,6 @@ import { Dialog } from './Dialog';
 interface CatRow {
   orig: string | null;
   name: string;
-}
-
-export interface CategoryCascade {
-  renames: { from: string; to: string }[];
-  removes: string[];
-}
-
-// Der Server cascaded Umbenennen/Entfernen sofort auf die betroffenen
-// char_items-Zeilen (manageItemCategoriesForOwner) — der lokal schon
-// geladene Item-Bestand (Charakterbogen, Gruppenpool, SL-Vorrat) weiß davon
-// nichts und würde bis zum nächsten Neuladen veraltete Kategorienamen
-// zeigen. Aufrufer wenden dieselbe Umbenennung hier auf ihre eigene
-// Item-Liste an (über ihren jeweiligen Ops-Weg, nie ein Ganze-Liste-PUT).
-export function applyCategoryCascade(items: Item[], { renames, removes }: CategoryCascade): Item[] {
-  return items.map((it) => {
-    const r = renames.find((x) => x.from === it.kategorie);
-    if (r) return { ...it, kategorie: r.to };
-    if (removes.includes(it.kategorie)) return { ...it, kategorie: '' };
-    return it;
-  });
 }
 
 // Kategorien-Verwaltung (rename/remove-with-cascade) als eigener Dialog,
@@ -45,14 +24,22 @@ export function CategoryManagerDialog({
   categories: string[];
   /** z.B. `/api/characters/:id/item-categories/manage`, `/api/groups/:id/...`, `/api/gm/...` */
   endpoint: string;
-  onSaved: (categories: string[], cascade: CategoryCascade) => void;
+  /** Refetch: the server applies renames and removals to the items as well. */
+  onSaved: () => void;
 }) {
   const [rows, setRows] = useState<CatRow[]>([]);
   const [saving, setSaving] = useState(false);
 
+  // What the dialog started from. Updates arriving while it is open don't touch
+  // the draft; categories added by others meanwhile are kept when saving.
+  const [anfang, setAnfang] = useState<string[]>([]);
+
   useEffect(() => {
-    if (open) setRows(categories.map((c) => ({ orig: c, name: c })));
-  }, [open, categories]);
+    if (!open) return;
+    setAnfang(categories);
+    setRows(categories.map((c) => ({ orig: c, name: c })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const cleanNames = useMemo(() => {
     const seen = new Set<string>();
@@ -67,7 +54,7 @@ export function CategoryManagerDialog({
     return out;
   }, [rows]);
 
-  const changed = categories.join(' ') !== cleanNames.join(' ');
+  const changed = anfang.join(' ') !== cleanNames.join(' ');
 
   const save = async () => {
     setSaving(true);
@@ -75,9 +62,10 @@ export function CategoryManagerDialog({
       const renames = rows
         .filter((r) => r.orig !== null && r.name.trim() !== '' && r.name.trim() !== r.orig)
         .map((r) => ({ from: r.orig as string, to: r.name.trim() }));
-      const removes = categories.filter((o) => !rows.some((r) => r.orig === o));
-      const res = await apiPut<{ categories: string[] }>(endpoint, { order: cleanNames, renames, removes });
-      onSaved(res.categories, { renames, removes });
+      const removes = anfang.filter((o) => !rows.some((r) => r.orig === o));
+      const vonAnderen = categories.filter((c) => !anfang.includes(c) && !cleanNames.includes(c));
+      await apiPut(endpoint, { order: [...cleanNames, ...vonAnderen], renames, removes });
+      onSaved();
       onClose();
     } finally {
       setSaving(false);

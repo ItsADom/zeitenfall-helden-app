@@ -170,7 +170,8 @@ export default function VorteileTab() {
       })}
 
       <VorteilEditDialog
-        open={dlg !== null}
+        // Closes when someone else deletes the entry being edited.
+        open={dlg !== null && (!dlg.uid || !!editing)}
         onClose={() => setDlg(null)}
         vorteil={editing}
         art={dlg?.art ?? 'vorteil'}

@@ -7,6 +7,7 @@ import { TILE_MATERIALS } from '@shared/boardTiles';
 import { TOKEN_ICONS, TOKEN_ICON_BY_KEY, TOKEN_ICON_CATEGORIES, type TokenIcon } from '@shared/tokenIcons';
 import { detectTripleEvent, diceSidesForExpression, type TripleEvent } from '@shared/dice';
 import { diffKoerper, type KoerperEintrag, type WundSchwere } from '@shared/koerper';
+import { useGeteilt } from '../live/useGeteilt';
 import { apiGet, apiPost } from '../api';
 import { useAuth } from '../App';
 import { CharSheetProvider } from '../components/charSheet';
@@ -5182,17 +5183,16 @@ export default function VirtualTable() {
     boardImages,
     hydrateBoard,
   } = useDicePanel();
-  const [meta, setMeta] = useState<GroupMeta | null>(null);
-  const [error, setError] = useState('');
+  const g = useGeteilt<GroupMeta>({ schluessel: `tisch:${groupId}`, themen: [`gruppe:${groupId}`], laden: () => apiGet(`/api/groups/${groupId}`) });
+  const meta = g.daten;
+  const [boardFehler, setError] = useState('');
+  const error = g.fehler || boardFehler;
   const [chatCollapsed, toggleChat] = useCollapsed('vtt-chat', true);
   const [scenesOpen, setScenesOpen] = useState(false);
   const [chatWidth, setChatWidth] = usePersistedState<number>('vtt-chat-w', 300);
   const chatW = Math.min(520, Math.max(260, Math.round(chatWidth)));
 
   useEffect(() => {
-    apiGet<GroupMeta>(`/api/groups/${groupId}`)
-      .then(setMeta)
-      .catch((e) => setError(e instanceof Error ? e.message : 'Fehler'));
     apiGet<BoardSnapshotResponse>(`/api/groups/${groupId}/board`)
       .then((snap) =>
         hydrateBoard(

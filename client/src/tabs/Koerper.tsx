@@ -1,3 +1,4 @@
+import { patchAbgleichen } from '@shared/abgleich';
 import { useEffect, useState } from 'react';
 import type { KoerperArt, KoerperEintrag, KoerperForm } from '@shared/koerper';
 import {
@@ -59,8 +60,11 @@ export default function KoerperTab() {
   }, [editierbar]);
 
   const patch = (uid: string, p: Partial<KoerperEintrag>) => update('koerper', list.map((e) => (e.uid === uid ? { ...e, ...p } : e)));
-  const speichern = (e: KoerperEintrag) =>
-    update('koerper', list.some((x) => x.uid === e.uid) ? list.map((x) => (x.uid === e.uid ? e : x)) : [...list, e]);
+  // The dialog hands back the whole entry; of an existing one only what the
+  // dialog changed is applied, on top of the current state.
+  const mitDialog = (e: KoerperEintrag) =>
+    list.map((x) => (x.uid === e.uid ? { ...x, ...patchAbgleichen(dlg?.eintrag.uid === e.uid && !dlg.neu ? dlg.eintrag : x, e, x) } : x));
+  const speichern = (e: KoerperEintrag) => update('koerper', list.some((x) => x.uid === e.uid) ? mitDialog(e) : [...list, e]);
 
   const onNeu = (s: NeueStelle) => {
     if (platzEintrag) {
@@ -330,7 +334,7 @@ export default function KoerperTab() {
           setDlg(null);
           setPlatzieren(e.uid);
         }}
-        onHeilen={(e, wie) => update('koerper', heilen(list.map((x) => (x.uid === e.uid ? e : x)), e.uid, wie))}
+        onHeilen={(e, wie) => update('koerper', heilen(mitDialog(e), e.uid, wie))}
       />
     </>
   );

@@ -65,8 +65,8 @@ export default function CharacterPage() {
   const sheetParam = Number(searchParams.get('sheet')) || undefined;
 
   const {
-    sheetId, info, setInfo, access, summary, data, setData, stats, catalogs, loading, error,
-    update, flush, reload, saveState, setSaveState, rollCtx, requestCtx, reloadTick, dynDirty,
+    sheetId, info, access, summary, data, stats, catalogs, loading, error,
+    update, sektionen, setTableWidths, moveItem, flush, reload, saveState, rollCtx, requestCtx,
   } = useCharSheet(charId, viewAs || undefined, sheetParam);
 
   // Aktiver Reiter: normalerweise der Heldenbrief, aber ein ?tab=-Parameter
@@ -123,21 +123,19 @@ export default function CharacterPage() {
     </div>
   ) : null;
 
-  // Spaltenbreiten einer eingebauten Tabelle sichern. Wie beim Namen bewusst
-  // sofort statt über das entprellte Sammel-Speichern: es passiert genau einmal,
-  // beim Klick auf „Fertig". Der Server normalisiert und antwortet mit dem
-  // gespeicherten Satz — den übernehmen wir, damit Anzeige und Datenbank
-  // garantiert dasselbe zeigen.
-  const saveTableWidths = (key: string, widths: number[]) => {
-    setData((prev) => (prev ? { ...prev, tableWidths: { ...prev.tableWidths, [key]: widths } } : prev));
-    setSaveState('Speichere…');
-    apiPut<{ widths: number[] }>(`/api/characters/${charId}/table-widths?sheet=${sheetId}`, { key, widths })
-      .then((res) => {
-        setData((prev) => (prev ? { ...prev, tableWidths: { ...prev.tableWidths, [key]: res.widths } } : prev));
-        setSaveState(`Gespeichert (${new Date().toLocaleTimeString()})`);
-      })
-      .catch((e) => setSaveState(`Fehler beim Speichern: ${e instanceof Error ? e.message : e}`));
-  };
+  // The viewed form is gone (deleted here or elsewhere): back to the active one.
+  const bogenWeg = !!error && sheetParam !== undefined;
+  useEffect(() => {
+    if (!bogenWeg) return;
+    setSearchParams(
+      (alt) => {
+        const next = new URLSearchParams(alt);
+        next.delete('sheet');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [bogenWeg, setSearchParams]);
 
   // Reiter aus der URL übernehmen — für Zurück/Vorwärts und Deep-Links (z. B. der
   // „Einstellungen"-Zurücklink, der auf ?tab=… zeigt).
@@ -234,28 +232,11 @@ export default function CharacterPage() {
     next.set('sheet', String(id));
     setSearchParams(next, { replace: true });
   };
-  // Nach Änderungen an den Formen (anlegen, löschen, aktivieren, umbenennen): neu laden.
-  // War der betrachtete Bogen gelöscht, fällt die Ansicht auf den Standard (aktiv) zurück.
-  const sheetsChanged = async (view?: number) => {
-    if (view !== undefined) {
-      await viewSheet(view);
-      return;
-    }
-    if (sheetParam !== undefined) {
-      const res = await apiGet<{ character: { sheets?: { id: number }[] } }>(`/api/characters/${charId}?sheet=${sheetParam}`).catch(() => null);
-      if (!res || !res.character.sheets?.some((s) => s.id === sheetParam)) {
-        const next = new URLSearchParams(searchParams);
-        next.delete('sheet');
-        setSearchParams(next, { replace: true });
-        return;
-      }
-    }
-    // Still nachladen: der „Formen“-Dialog (anlegen, aktivieren, entkoppeln, verknüpfen) bleibt dabei offen.
-    await reload(true);
-  };
+  // Nach Änderungen an den Formen (anlegen, löschen, aktivieren, umbenennen) nachladen;
+  // der „Formen“-Dialog bleibt dabei offen.
+  const sheetsChanged = (view?: number) => (view !== undefined ? viewSheet(view) : reload());
 
   const tabs = data.tabs;
-  const setTabs = (fn: (t: DynTab[]) => DynTab[]) => setData((prev) => (prev ? { ...prev, tabs: fn(prev.tabs) } : prev));
 
   // Eingebaute und selbst angelegte Reiter in einer Liste — nur so lassen sie
   // sich gemeinsam sortieren. Was der Charakter nicht (mehr) hat, fällt hier
@@ -318,9 +299,8 @@ export default function CharacterPage() {
       return;
     }
     try {
-      const res = await apiPut<{ name: string }>(`/api/characters/${charId}/name`, { name: next });
-      setInfo((prev) => (prev ? { ...prev, name: res.name } : prev));
-      setSaveState(`Gespeichert (${new Date().toLocaleTimeString()})`);
+      await apiPut(`/api/characters/${charId}/name`, { name: next });
+      await reload();
       cancelName();
     } catch (e) {
       setNameError(e instanceof Error ? e.message : 'Fehler beim Speichern');
@@ -345,8 +325,8 @@ export default function CharacterPage() {
   };
 
   return (
-    <CharCtx.Provider value={{ charId, sheetId, groupId: info?.groupId ?? null, isCompanion: !!info?.companion, data, stats, catalogs, update, rollCtx, requestCtx }}>
-      <TableLayoutProvider widths={data.tableWidths ?? {}} save={saveTableWidths}>
+    <CharCtx.Provider value={{ charId, sheetId, groupId: info?.groupId ?? null, isCompanion: !!info?.companion, data, stats, catalogs, update, moveItem, reload, rollCtx, requestCtx }}>
+      <TableLayoutProvider widths={data.tableWidths ?? {}} save={setTableWidths}>
       <DisplayModeProvider mode={inspecting ? 'inspect' : editing ? 'edit' : 'readonly'}>
       <div className="screen-only">
         {viewAsBar}
@@ -403,7 +383,7 @@ export default function CharacterPage() {
                 companionId={charId}
                 companion={info.companion}
                 isGm={!!user.isGm && !viewAs && !inspecting}
-                onChanged={() => void reload(true)}
+                onChanged={() => void reload()}
               />
             : <>
                 Spieler: {info.ownerName} · Gruppe:{' '}
@@ -510,7 +490,7 @@ export default function CharacterPage() {
         )}
         {activeContentTab ? (
           <ContentTabView
-            key={`${activeContentTab.id}:${reloadTick}`}
+            key={activeContentTab.id}
             basePath={`/api/characters/${charId}`}
             sheetId={sheetId}
             tab={activeContentTab}
@@ -518,12 +498,7 @@ export default function CharacterPage() {
             isFirst
             isLast
             showTabControls={false}
-            onDirtyChange={(d) => {
-              dynDirty.current = d;
-            }}
-            onSectionsChange={(secs) =>
-              setTabs((t) => t.map((x) => (x.id === activeContentTab.id ? { ...x, sections: secs } : x)))
-            }
+            speicher={sektionen}
           />
         ) : (
           builtinTab(shownKey)
@@ -561,6 +536,7 @@ export default function CharacterPage() {
                     attributes={data.attributes}
                     isFirst
                     isLast
+                    speicher={sektionen}
                     showVisibility={false}
                     showTabControls={false}
                   />

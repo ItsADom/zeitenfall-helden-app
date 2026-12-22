@@ -18,9 +18,10 @@ import {
   wochentag,
   zerlegeTag,
 } from 'shared';
-import type { KalenderAntwort, KalenderAnzeige, KalenderBlock, KalenderEintrag, KalenderLiveNachricht, KalenderMitglied } from 'shared';
+import type { KalenderAntwort, KalenderAnzeige, KalenderBlock, KalenderEintrag, KalenderMitglied } from 'shared';
 import { useAuth } from '../App';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api';
+import { useGeteilt } from '../live/useGeteilt';
 import { Dialog } from '../components/Dialog';
 
 interface Gruppe {
@@ -50,57 +51,8 @@ function schreib(k: string, v: string): void {
   }
 }
 
-/**
- * Live updates: the server's channel (/ws/kalender/<gruppeId>,
- * server/src/kalender/live.ts) only says "changed"; we refetch over REST.
- * A burst of pings collapses into one refetch; after a reconnect we fetch
- * once for anything missed.
- */
-function useKalenderLive(gruppeId: number | null, nachladen: () => void): void {
-  const cb = useRef(nachladen);
-  cb.current = nachladen;
-  useEffect(() => {
-    if (gruppeId === null) return;
-    let aktiv = true;
-    let ws: WebSocket | null = null;
-    let wiederTimer: number | undefined;
-    let sammelTimer: number | undefined;
-    let versuche = 0;
-    const verbinde = () => {
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      ws = new WebSocket(`${proto}://${location.host}/ws/kalender/${gruppeId}`);
-      ws.onopen = () => {
-        if (versuche > 0) cb.current();
-        versuche = 0;
-      };
-      ws.onmessage = (ev) => {
-        let msg: KalenderLiveNachricht | null = null;
-        try {
-          msg = JSON.parse(String(ev.data)) as KalenderLiveNachricht;
-        } catch {
-          return;
-        }
-        if (msg?.type !== 'kalender.geaendert' || msg.gruppeId !== gruppeId) return;
-        window.clearTimeout(sammelTimer);
-        sammelTimer = window.setTimeout(() => aktiv && cb.current(), 150);
-      };
-      ws.onclose = (ev) => {
-        if (!aktiv) return;
-        // 4403: no longer in the group; refetch so the page says so.
-        if (ev.code === 4403) cb.current();
-        versuche++;
-        wiederTimer = window.setTimeout(verbinde, Math.min(30_000, 1000 * 2 ** Math.min(versuche, 5)));
-      };
-    };
-    verbinde();
-    return () => {
-      aktiv = false;
-      window.clearTimeout(wiederTimer);
-      window.clearTimeout(sammelTimer);
-      ws?.close();
-    };
-  }, [gruppeId]);
-}
+/** A write answers with the whole calendar. */
+const GANZ = { lese: (d: KalenderAntwort) => d, schreibe: (_d: KalenderAntwort, neu: KalenderAntwort) => neu };
 
 function fehlerText(e: unknown): string {
   return e instanceof Error ? e.message : 'Das hat nicht geklappt.';
@@ -111,8 +63,6 @@ export default function Kalender() {
   const istGm = user.isGm;
   const [gruppen, setGruppen] = useState<Gruppe[] | null>(null);
   const [gruppeId, setGruppeId] = useState<number | null>(null);
-  // The answer carries the group it belongs to (see CLAUDE.md: async state keeps its key).
-  const [geladen, setGeladen] = useState<{ gruppeId: number; daten: KalenderAntwort } | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [block, setBlock] = useState<{ jahr: number; index: number } | null>(null);
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
@@ -134,33 +84,9 @@ export default function Kalender() {
     };
   }, []);
 
-  // The group on screen right now: an answer for another group (the user
-  // switched while it was on its way) is dropped instead of replacing it.
-  const gezeigt = useRef<number | null>(null);
-  gezeigt.current = gruppeId;
-  const laden = useCallback((g: number, istAktuell: () => boolean = () => true) => {
-    apiGet<KalenderAntwort>(`/api/kalender/${g}`)
-      .then((daten) => istAktuell() && gezeigt.current === g && setGeladen({ gruppeId: g, daten }))
-      .catch((e) => istAktuell() && gezeigt.current === g && setFehler(fehlerText(e)));
-  }, []);
-
-  useEffect(() => {
-    if (gruppeId === null) return;
-    let aktuell = true;
-    laden(gruppeId, () => aktuell);
-    // Live updates come over useKalenderLive; this also catches anything a
-    // sleeping tab missed while its socket was down.
-    const sichtbar = () => document.visibilityState === 'visible' && laden(gruppeId, () => aktuell);
-    document.addEventListener('visibilitychange', sichtbar);
-    return () => {
-      aktuell = false;
-      document.removeEventListener('visibilitychange', sichtbar);
-    };
-  }, [gruppeId, laden]);
-
-  useKalenderLive(gruppeId, () => gruppeId !== null && laden(gruppeId));
-
-  const daten = geladen?.gruppeId === gruppeId ? geladen.daten : null;
+  const basis = gruppeId === null ? '' : `/api/kalender/${gruppeId}`;
+  const g = useGeteilt<KalenderAntwort>({ schluessel: basis || null, themen: basis ? [`kalender:${gruppeId}`] : [], laden: () => apiGet<KalenderAntwort>(basis) });
+  const { daten } = g;
 
   // Show today's month on first load and after switching groups.
   useEffect(() => {
@@ -177,12 +103,10 @@ export default function Kalender() {
 
   /** Runs a write; its answer is the new state of the calendar. */
   async function ausfuehren(f: () => Promise<KalenderAntwort>): Promise<boolean> {
-    if (gruppeId === null) return false;
     setBeschaeftigt(true);
     setFehler(null);
     try {
-      const neu = await f();
-      setGeladen({ gruppeId, daten: neu });
+      g.uebernimm(GANZ, await f());
       return true;
     } catch (e) {
       setFehler(fehlerText(e));
@@ -191,8 +115,6 @@ export default function Kalender() {
       setBeschaeftigt(false);
     }
   }
-
-  const basis = gruppeId === null ? '' : `/api/kalender/${gruppeId}`;
 
   if (gruppen === null) return <p className="muted">{fehler ?? 'Lade…'}</p>;
   if (gruppen.length === 0) {
@@ -230,7 +152,7 @@ export default function Kalender() {
         )}
       </div>
 
-      {fehler && <p className="error">{fehler}</p>}
+      {(fehler || g.fehler) && <p className="error">{fehler || g.fehler}</p>}
       {!daten || !aktuellerBlock ? (
         <p className="muted">Lade…</p>
       ) : (

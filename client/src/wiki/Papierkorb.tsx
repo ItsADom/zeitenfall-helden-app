@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../api';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
+import { useLive } from '../live/useGeteilt';
 import { zeitText } from './log';
 import type { WikiPapierkorbEintrag } from './api';
 import { holeZurueck, ladePapierkorb, loescheEndgueltig } from './api';
@@ -25,6 +26,7 @@ export default function WikiPapierkorb() {
   }, []);
 
   useEffect(laden, [laden]);
+  useLive(['wiki'], laden);
 
   const zurueck = async (slug: string) => {
     setFehler('');

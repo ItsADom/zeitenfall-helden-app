@@ -327,7 +327,8 @@ export function AbilityTable({
       {filtering && <p className="muted abil-count">{filtered.length} von {list.length} angezeigt.</p>}
 
       <AbilityEditDialog
-        open={dlg !== null}
+        // Closes when someone else deletes the entry being edited.
+        open={dlg !== null && (!dlg.uid || !!editing)}
         onClose={() => setDlg(null)}
         ability={editing}
         magisch={magisch}

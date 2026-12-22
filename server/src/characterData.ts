@@ -111,6 +111,7 @@ import type { NaturalArmor } from 'shared';
 import type { DomainMode, SheetDomain } from 'shared';
 import { loescheAssetsFuer } from './assets/store.js';
 import { db, initCharacterRows } from './db.js';
+import { ersetzeZeilen } from './zeilen.js';
 import {
   hatPortrait,
   ladePortrait,
@@ -1062,6 +1063,16 @@ function ensureAttrPointsMigration(charId: number, meta: Record<string, unknown>
   return loadExternalAttrPoints(charId);
 }
 
+/** char_meta of a sheet; a further form shows the base form's Schicksalspunkte. */
+function loadMeta(charId: number): Record<string, unknown> {
+  const meta = loadSingleRow('char_meta', charId);
+  const identityId = identityOf(charId);
+  if (identityId === charId) return meta;
+  const base = loadSingleRow('char_meta', identityId);
+  for (const c of SCHICKSALS_COLS) meta[c] = base[c];
+  return meta;
+}
+
 // `requesterIsGm` gates Hidden/revealable Ausrüstung stats (TODO.md): a
 // character's own owner is NOT exempt — an unrevealed item stays hidden from
 // them too, only the GM sees the real rs/haltbarkeit/bonusse. Called with the
@@ -1069,13 +1080,7 @@ function ensureAttrPointsMigration(charId: number, meta: Record<string, unknown>
 // in routes.ts), not always the raw session user.
 export function loadFullCharacter(charId: number, requesterIsGm: boolean) {
   const identityId = identityOf(charId);
-  let meta = loadSingleRow('char_meta', charId);
-  if (identityId !== charId) {
-    // Weitere Form: die Schicksalspunkte kommen aus der Grundform.
-    const base = loadSingleRow('char_meta', identityId);
-    meta = { ...meta };
-    for (const c of SCHICKSALS_COLS) meta[c] = base[c];
-  }
+  const meta = loadMeta(charId);
   const attributes = loadAttributesRaw(charId);
   const items = loadItems(identityId);
   return {
@@ -1828,25 +1833,17 @@ export function savePouches(charId: number, raw: unknown): void {
   // Verweise werden hier still ausgelassen (das Feld erscheint dann leer/„—").
   const { validSystemIds, validDenomIds } = currentCurrencyIds();
   const tx = db.transaction(() => {
-    db.prepare("DELETE FROM char_pouches WHERE owner_type = 'character' AND owner_id = ?").run(charId);
-    const insPouch = db.prepare(
-      "INSERT INTO char_pouches (owner_type, owner_id, pos, name, system_id, kapazitaet, is_bank) VALUES ('character', ?, ?, ?, ?, ?, ?)",
-    );
     const insCoin = db.prepare('INSERT INTO char_pouch_coins (pouch_id, denomination_id, anzahl) VALUES (?, ?, ?)');
-    let pos = 0;
+    const zeilen: { id?: unknown; werte: Record<string, string | number | null> }[] = [];
+    const muenzen: Record<string, unknown>[] = [];
     let bankSeen = false;
     const insertOne = (o: Record<string, unknown>, isBank: boolean) => {
       const systemIdRaw = o.systemId == null || o.systemId === '' ? null : Math.trunc(Number(o.systemId));
       const systemId = systemIdRaw != null && validSystemIds.has(systemIdRaw) ? systemIdRaw : null;
       const name = isBank ? 'Bank' : String(o.name ?? '').slice(0, MAX_POUCH_NAME);
       const kapazitaet = isBank ? 0 : clampMin(o.kapazitaet);
-      const pouchId = Number(insPouch.run(charId, pos++, name, systemId, kapazitaet, isBank ? 1 : 0).lastInsertRowid);
-      const coins = (o.coins ?? {}) as Record<string, unknown>;
-      for (const [key, value] of Object.entries(coins)) {
-        const denomId = Math.trunc(Number(key));
-        const anzahl = clampMin(value);
-        if (validDenomIds.has(denomId) && anzahl > 0) insCoin.run(pouchId, denomId, anzahl);
-      }
+      zeilen.push({ id: o.id, werte: { name, system_id: systemId, kapazitaet, is_bank: isBank ? 1 : 0 } });
+      muenzen.push((o.coins ?? {}) as Record<string, unknown>);
     };
     arr.forEach((raw) => {
       const o = (raw ?? {}) as Record<string, unknown>;
@@ -1860,6 +1857,14 @@ export function savePouches(charId: number, raw: unknown): void {
         | undefined;
       insertOne({ systemId: firstSystem?.id ?? null, coins: {} }, true);
     }
+    ersetzeZeilen('char_pouches', { owner_type: 'character', owner_id: charId }, zeilen).forEach((pouchId, i) => {
+      db.prepare('DELETE FROM char_pouch_coins WHERE pouch_id = ?').run(pouchId);
+      for (const [key, value] of Object.entries(muenzen[i])) {
+        const denomId = Math.trunc(Number(key));
+        const anzahl = clampMin(value);
+        if (validDenomIds.has(denomId) && anzahl > 0) insCoin.run(pouchId, denomId, anzahl);
+      }
+    });
   });
   tx();
 }
@@ -1900,15 +1905,18 @@ export function loadEquipmentPresets(charId: number): EquipmentPreset[] {
 export function saveEquipmentPresets(charId: number, raw: unknown): void {
   const arr = Array.isArray(raw) ? (raw as Record<string, unknown>[]).slice(0, MAX_EQUIPMENT_PRESETS) : [];
   const tx = db.transaction(() => {
-    db.prepare('DELETE FROM char_equipment_presets WHERE character_id = ?').run(charId);
-    const insPreset = db.prepare('INSERT INTO char_equipment_presets (character_id, pos, name) VALUES (?, ?, ?)');
+    const presetIds = ersetzeZeilen(
+      'char_equipment_presets',
+      { character_id: charId },
+      arr.map((r) => ({ id: r?.id, werte: { name: String(r?.name ?? '').slice(0, MAX_PRESET_NAME) } })),
+    );
+    for (const id of presetIds) db.prepare('DELETE FROM char_equipment_preset_items WHERE preset_id = ?').run(id);
     const insItem = db.prepare(
       'INSERT INTO char_equipment_preset_items (preset_id, pos, item_uid, item_name, zone, beidseitig) VALUES (?, ?, ?, ?, ?, ?)',
     );
     arr.forEach((rawPreset, pos) => {
       const o = (rawPreset ?? {}) as Record<string, unknown>;
-      const name = String(o.name ?? '').slice(0, MAX_PRESET_NAME);
-      const presetId = Number(insPreset.run(charId, pos, name).lastInsertRowid);
+      const presetId = presetIds[pos];
       const rawItems = Array.isArray(o.items) ? (o.items as Record<string, unknown>[]).slice(0, MAX_EQUIPMENT_PRESET_ITEMS) : [];
       rawItems.forEach((rawItem, ipos) => {
         const io = (rawItem ?? {}) as Record<string, unknown>;
@@ -3687,6 +3695,34 @@ const str = (v: unknown): string => (v == null ? '' : String(v));
 const sameRows = (a: unknown[][], b: unknown[][]): boolean =>
   a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
 
+/** One section as the client holds it: the state a block save is merged into. */
+export function loadSection(sheetId: number, section: string): unknown {
+  switch (section) {
+    case 'bio':
+      return loadSingleRow('char_bio', sheetId);
+    case 'meta':
+      return loadMeta(sheetId);
+    case 'attributes':
+      return loadAttributesRaw(sheetId);
+    case 'baseValues':
+      return loadBaseValueInputsRaw(sheetId);
+    case 'resources':
+      return loadResourcesRaw(sheetId);
+    case 'special':
+      return loadSpecialResources(sheetId);
+    case 'attrExtern':
+      return loadExternalAttrPoints(sheetId);
+    case 'talents':
+      return loadTalents(sheetId);
+    case 'languages':
+      return loadLanguages(sheetId);
+    case 'naturalArmor':
+      return loadNaturalArmor(sheetId);
+    default:
+      return loadList(section, sheetId);
+  }
+}
+
 export function saveSection(sheetId: number, section: string, data: unknown): void {
   // Teilt die Form diesen Teil mit der Grundform, geht der Schreibzugriff dorthin.
   const domain = sectionDomain(section);
@@ -3884,11 +3920,11 @@ export function saveSection(sheetId: number, section: string, data: unknown): vo
     const cur = (db.prepare(`SELECT ${cols.join(', ')} FROM sec_${section} WHERE character_id = ? ORDER BY pos, id`).all(charId) as Record<string, unknown>[])
       .map((r) => cols.map((k) => r[k]));
     if (sameRows(cur, next)) return;
-    db.prepare(`DELETE FROM sec_${section} WHERE character_id = ?`).run(charId);
-    const stmt = db.prepare(
-      `INSERT INTO sec_${section} (character_id, pos, ${cols.join(', ')}) VALUES (?, ?, ${cols.map(() => '?').join(', ')})`,
+    ersetzeZeilen(
+      `sec_${section}`,
+      { character_id: charId },
+      next.map((values, i) => ({ id: rows[i].id, werte: Object.fromEntries(cols.map((k, j) => [k, values[j]])) })),
     );
-    next.forEach((values, i) => stmt.run(charId, i, ...values));
   });
   tx();
 }

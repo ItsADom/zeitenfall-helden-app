@@ -157,8 +157,8 @@ import {
   removeCoopPool,
 } from './coopPools.js';
 import { isRoomMember } from './routes.js';
-import { weltkarteUpgrade } from './weltkarte/live.js';
-import { kalenderUpgrade } from './kalender/live.js';
+import { liveUpgrade } from './live/hub.js';
+import { meldeCharakter } from './live/themen.js';
 import {
   canSeeFeedEntry,
   insertFeedMessage,
@@ -1988,6 +1988,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         return;
       }
       const updated = setBoardTokenWounds(existing.id, { small, big });
+      if (existing.characterId != null) meldeCharakter(existing.characterId);
       if (updated) {
         const fog = fogSet(board);
         // Same "whoever can see the token at all" filter as every other
@@ -2688,10 +2689,8 @@ export function attachWsServer(server: http.Server): void {
 
   server.on('upgrade', (req: IncomingMessage, socket, head) => {
     const url = new URL(req.url ?? '', 'http://localhost');
-    // Weltkarte: eigener Kanal ohne Raum, Präsenz und Feed (weltkarte/live.ts).
-    if (weltkarteUpgrade(req, socket, head, url)) return;
-    // Kalender: ebenso eigener Kanal (kalender/live.ts).
-    if (kalenderUpgrade(req, socket, head, url)) return;
+    // Everything outside the room (dice, chat, table, presence): live/hub.ts.
+    if (liveUpgrade(req, socket, head, url)) return;
     const match = /^\/ws\/groups\/(\d+)$/.exec(url.pathname);
     if (!match) {
       socket.destroy();

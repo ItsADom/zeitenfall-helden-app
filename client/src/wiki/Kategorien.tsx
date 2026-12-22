@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { WikiKategorie } from '@shared/wikiTypen';
+import { useGeteilt } from '../live/useGeteilt';
 import { ladeKategorien } from './api';
 
 // The category directory: which categories exist, and how they sit inside each
@@ -84,18 +85,13 @@ function Zweig({ knoten }: { knoten: Knoten }) {
 }
 
 export default function WikiKategorien() {
-  const [kategorien, setKategorien] = useState<WikiKategorie[] | null>(null);
-  const [fehler, setFehler] = useState('');
 
-  useEffect(() => {
-    ladeKategorien()
-      .then((d) => setKategorien(d.kategorien))
-      .catch(() => setFehler('Die Kategorien konnten nicht geladen werden.'));
-  }, []);
+  const { daten, fehler } = useGeteilt({ schluessel: 'kategorien', themen: ['wiki'], laden: ladeKategorien });
+  const kategorien = daten?.kategorien;
 
   const baum = useMemo(() => baueBaum(kategorien ?? []), [kategorien]);
 
-  if (fehler) return <p className="error">{fehler}</p>;
+  if (fehler) return <p className="error">Die Kategorien konnten nicht geladen werden.</p>;
 
   return (
     <div className="wiki">

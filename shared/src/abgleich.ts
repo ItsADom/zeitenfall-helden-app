@@ -149,8 +149,7 @@ function listeNachFolge(basis: readonly unknown[], lokal: readonly unknown[], se
 }
 
 function zusammenfuehren(basis: unknown, lokal: unknown, server: unknown): unknown {
-  if (gleich(lokal, server)) return lokal; // keep the reference: no re-render
-  if (gleich(lokal, basis)) return server;
+  if (gleich(lokal, server) || gleich(lokal, basis)) return server;
   if (gleich(server, basis)) return lokal;
   if (Array.isArray(lokal) && Array.isArray(server)) {
     const b = Array.isArray(basis) ? basis : [];
@@ -171,12 +170,27 @@ function zusammenfuehren(basis: unknown, lokal: unknown, server: unknown): unkno
 
 /**
  * `server` with the edits that turned `basis` into `lokal` applied on top.
- * Returns `lokal` itself when nothing changed for this client, so a refetch
- * without news causes no re-render.
+ * Everything unchanged for this client keeps its reference (`lokal` itself if
+ * nothing changed), so a refetch redraws and resets only what has news.
  */
 export function abgleichen<T>(basis: unknown, lokal: T, server: T): T {
-  const ergebnis = zusammenfuehren(basis, lokal, server) as T;
-  return gleich(ergebnis, lokal) ? lokal : ergebnis;
+  return mitAltenReferenzen(lokal, zusammenfuehren(basis, lokal, server)) as T;
+}
+
+function mitAltenReferenzen(alt: unknown, neu: unknown): unknown {
+  if (alt === neu) return alt;
+  if (Array.isArray(alt) && Array.isArray(neu)) {
+    const k = schluesselFuer([alt, neu]);
+    const altNach = k ? new Map((alt as Obj[]).map((r) => [r[k], r])) : null;
+    const out = neu.map((r, i) => mitAltenReferenzen(altNach ? altNach.get((r as Obj)[k!]) : alt[i], r));
+    return out.length === alt.length && out.every((r, i) => r === alt[i]) ? alt : out;
+  }
+  if (istObjekt(alt) && istObjekt(neu)) {
+    const out: Obj = {};
+    for (const k of Object.keys(neu)) out[k] = mitAltenReferenzen(alt[k], neu[k]);
+    return gleich(Object.keys(alt).sort(), Object.keys(out).sort()) && Object.keys(out).every((k) => out[k] === alt[k]) ? alt : out;
+  }
+  return neu;
 }
 
 /**

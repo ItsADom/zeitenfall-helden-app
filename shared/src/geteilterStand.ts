@@ -33,6 +33,12 @@ export interface StandOptionen<T> {
   erneutNach?: number;
   /** Errors that repeating won't fix (the server said no). */
   endgueltig?: (e: unknown) => boolean;
+  /**
+   * What a loaded state is of, where the server decides it: a character's
+   * address stays the same when another of its forms becomes active. States of
+   * different things are never merged.
+   */
+  kennung?: (daten: T) => unknown;
   /** Load errors that mean "no longer accessible": drop the data and show them. */
   zugriffWeg?: (e: unknown) => boolean;
 }
@@ -93,19 +99,20 @@ export class GeteilterStand<T> {
         continue;
       }
       const alt = this.daten;
+      if (alt !== null && this.opt.kennung && this.opt.kennung(alt) !== this.opt.kennung(neu)) {
+        // Open edits belong to the old one: save them there, then start afresh.
+        await this.sichern();
+        this.offen.clear();
+        if (this.beendet) return;
+        this.daten = null;
+        this.nochmalLaden = true; // parts both share (items) may just have changed
+      }
       this.daten = this.daten === null ? neu : abgleichen(this.basis, this.daten, neu);
       this.basis = neu;
       const hatteFehler = this.fehler !== null;
       this.fehler = null;
       if (this.daten !== alt || hatteFehler) this.opt.beiAenderung();
     } while (this.nochmalLaden && !this.beendet);
-  }
-
-  /** Local change that is saved elsewhere (own request) or not at all. */
-  aendern(fn: (daten: T) => T): void {
-    if (this.daten === null) return;
-    this.daten = fn(this.daten);
-    this.opt.beiAenderung();
   }
 
   /**

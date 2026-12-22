@@ -1,6 +1,7 @@
 import { normalizeColumns } from 'shared';
 import type { DynColumn, DynSection, DynTab } from 'shared';
 import { db } from './db.js';
+import { ersetzeZeilen } from './zeilen.js';
 
 // Engine für datengesteuerte Tabs/Sektionen. Besitzer ist entweder ein
 // Charakter oder eine Gruppe — beide nutzen dieselbe Logik, nur andere
@@ -248,12 +249,13 @@ export function saveDynRows(sectionId: number, rows: Record<string, unknown>[], 
   }[]).map((x) => x.data);
   if (current.length === next.length && current.every((d, i) => d === next[i])) return;
 
-  const tx = db.transaction(() => {
-    db.prepare(`DELETE FROM ${t.rows} WHERE section_id = ?`).run(sectionId);
-    const stmt = db.prepare(`INSERT INTO ${t.rows} (section_id, pos, data) VALUES (?, ?, ?)`);
-    next.forEach((data, i) => stmt.run(sectionId, i, data));
-  });
-  tx();
+  ersetzeZeilen(t.rows, { section_id: sectionId }, next.map((data, i) => ({ id: rows[i].id, werte: { data } })));
+}
+
+/** One section as the client holds it (rows with their ids). */
+export function loadDynSection(sectionId: number, t: DynTables = CHAR_DYN): DynSection | null {
+  const row = db.prepare(`SELECT id, pos, name, type, columns, visible FROM ${t.sections} WHERE id = ?`).get(sectionId) as DynSectionRow | undefined;
+  return row ? mapSection(row, db.prepare(`SELECT id, pos, data FROM ${t.rows} WHERE section_id = ? ORDER BY pos, id`)) : null;
 }
 
 // --- Gruppen-Standardinhalte ---

@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext } from 'react';
 import { apiGet } from '../api';
+import { useGeteilt } from '../live/useGeteilt';
 
 // Der Überblick über Charaktere und Gruppen. Der Server liefert beide Listen in
 // einem Aufruf (/api/overview) — bei Spielleitern alle, bei Spielern die eigenen.
@@ -35,23 +36,7 @@ interface OverviewCtxValue {
 const OverviewCtx = createContext<OverviewCtxValue | null>(null);
 
 export function OverviewProvider({ children }: { children: React.ReactNode }) {
-  const [overview, setOverview] = useState<Overview | null>(null);
-  const inflight = useRef(false);
-
-  const refresh = useCallback(() => {
-    if (inflight.current) return; // parallele Aufrufe (Hover) zusammenfassen
-    inflight.current = true;
-    apiGet<Overview>('/api/overview')
-      .then(setOverview)
-      .catch(() => {
-        // Fehler still: die vorhandene (evtl. veraltete) Liste bleibt stehen.
-      })
-      .finally(() => {
-        inflight.current = false;
-      });
-  }, []);
-
-  useEffect(refresh, [refresh]);
+  const { daten: overview, nachladen: refresh } = useGeteilt<Overview>({ schluessel: 'overview', themen: ['liste'], laden: () => apiGet('/api/overview') });
 
   return <OverviewCtx.Provider value={{ overview, refresh }}>{children}</OverviewCtx.Provider>;
 }

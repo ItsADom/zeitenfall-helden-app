@@ -1,4 +1,5 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { patchAbgleichen } from '@shared/abgleich';
 import type { ItemBonus } from '@shared/items';
 import type { Vorteil, VorteilArt } from '@shared/vorteile';
 import { makeVorteil, VORTEIL_ART_EINZELN, VORTEIL_ARTEN } from '@shared/vorteile';
@@ -44,10 +45,13 @@ export function VorteilEditDialog({
   const [notiz, setNotiz] = useState('');
   const [boni, setBoni] = useState<ItemBonus[]>([]);
 
+  // As it was when the dialog opened: only what the dialog changed is saved.
+  const anfang = useRef<Vorteil | undefined>(undefined);
   // Layout effect so the freshly opened dialog never paints the previous
   // entry's values (see AbilityEditDialog).
   useLayoutEffect(() => {
     if (!open) return;
+    anfang.current = vorteil;
     setArtVal(vorteil?.art ?? art);
     setName(vorteil?.name ?? '');
     setWert(vorteil?.wert ?? '');
@@ -63,7 +67,7 @@ export function VorteilEditDialog({
   const commit = () => {
     if (!name.trim()) return;
     const patch: Partial<Vorteil> = { art: artVal, name: name.trim(), wert: wert.trim(), beschreibung, notiz, boni };
-    if (vorteil) onSave?.(patch);
+    if (vorteil) onSave?.(patchAbgleichen(anfang.current ?? vorteil, patch, vorteil));
     else onAdd?.(makeVorteil(patch));
     close();
   };

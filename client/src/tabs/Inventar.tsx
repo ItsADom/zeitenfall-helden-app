@@ -1,9 +1,8 @@
 import { Fragment, useState } from 'react';
 import type { Item, ItemLocation, KapazitaetArt } from '@shared/items';
 import { containerFuellungAnzeige, duplicateItem, itemGewicht, itemNotizGesamt, itemsInContainer, lastInfo, makeItem, reorderItems, verwendeLadung } from '@shared/items';
-import { apiPost } from '../api';
 import { useAuth } from '../App';
-import { applyCategoryCascade, CategoryManagerDialog } from '../components/CategoryManagerDialog';
+import { CategoryManagerDialog } from '../components/CategoryManagerDialog';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
 import { AlwaysEditable, useReadOnly } from '../components/displayMode';
 import { AddContainerDialog, AddItemDialog, useMoveTargets } from '../components/itemDialogs';
@@ -52,7 +51,7 @@ function catsOf(list: Item[]): string[] {
 }
 
 export default function InventarTab() {
-  const { data, update, charId, groupId, catalogs, stats } = useChar();
+  const { data, update, moveItem, reload, charId, groupId, catalogs, stats } = useChar();
   const { user } = useAuth();
   const ro = useReadOnly();
   const items = data.items;
@@ -99,11 +98,7 @@ export default function InventarTab() {
   // Verschieben ist ein eigener Endpunkt, kein Op (siehe moveItem in
   // server/src/characterData.ts) — nicht zu verwechseln mit moveTo unten, das
   // nur innerhalb DIESES Bestands zwischen Kategorien/Behältern zieht.
-  const moveItemToOwner = (uid: string, target: MoveTarget) =>
-    void apiPost<{ items: Item[] }>(`/api/characters/${charId}/items/${uid}/move`, {
-      toOwnerType: target.toOwnerType,
-      toOwnerId: target.toOwnerId,
-    }).then((res) => update('items', res.items));
+  const moveItemToOwner = (uid: string, target: MoveTarget) => void moveItem(uid, target);
 
   const ancestors = (uid: string): Set<string> => {
     const seen = new Set<string>();
@@ -327,10 +322,7 @@ export default function InventarTab() {
         onClose={() => setCatDialogOpen(false)}
         categories={data.itemCategories}
         endpoint={`/api/characters/${charId}/item-categories/manage`}
-        onSaved={(cats, cascade) => {
-          update('itemCategories', cats);
-          update('items', applyCategoryCascade(items, cascade));
-        }}
+        onSaved={() => void reload()}
       />
 
       {q === '' && storageConts.length === 0 && loose.length === 0 && (
@@ -493,7 +485,7 @@ export default function InventarTab() {
         onAdd={(fields) => setItems([...items, makeItem({ ...fields, location: 'behaelter', containerUid: addItemFor! })])}
       />
       <AddItemDialog
-        open={editUid !== null}
+        open={editUid !== null && byUid.has(editUid)}
         onClose={() => setEditUid(null)}
         categories={catOptions}
         item={editUid !== null ? byUid.get(editUid) : undefined}

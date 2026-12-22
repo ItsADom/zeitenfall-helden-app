@@ -1,8 +1,10 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ElementBonusFeld, Item, ItemBonus, ItemBonusKind, ItemOwnerType, ItemText, KapazitaetArt, TalentBonusFeld, WaffenArt, WaffenStat, WaffenStatFeld } from '@shared/items';
 import { istMunitionKategorie, makeUid, MUNITION_KATEGORIE, patchWaffenStat, waffenFelderFuerArt, waffenStatsFuerArt } from '@shared/items';
 import { ATTR_CODES, ATTR_LABELS, BASE_VALUE_KEYS, BASE_VALUE_LABELS, RESOURCE_KEYS, RESOURCE_LABELS } from '@shared/types';
+import { patchAbgleichen } from '@shared/abgleich';
 import { apiGet } from '../api';
+import { useGeteilt } from '../live/useGeteilt';
 import type { SpecialEnergyCatalogRow, TalentCatalogRow } from './charSheet';
 import { AlwaysEditable } from './displayMode';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
@@ -25,20 +27,13 @@ export interface MoveTarget {
 }
 
 export function useMoveTargets(groupId: number | null, exclude: { type: ItemOwnerType; id: number } | null): MoveTarget[] {
-  const [roster, setRoster] = useState<{ groupName: string; characters: { id: number; name: string }[] }>({
-    groupName: '',
-    characters: [],
+  const url = groupId == null ? null : `/api/groups/${groupId}`;
+  const { daten } = useGeteilt<{ group: { name: string }; characters: { id: number; name: string }[] }>({
+    schluessel: url,
+    themen: groupId == null ? [] : [`gruppe:${groupId}`],
+    laden: () => apiGet(url!),
   });
-
-  useEffect(() => {
-    if (groupId == null) {
-      setRoster({ groupName: '', characters: [] });
-      return;
-    }
-    apiGet<{ group: { name: string }; characters: { id: number; name: string }[] }>(`/api/groups/${groupId}`)
-      .then((d) => setRoster({ groupName: d.group.name, characters: d.characters }))
-      .catch(() => setRoster({ groupName: '', characters: [] }));
-  }, [groupId]);
+  const roster = { groupName: daten?.group.name ?? '', characters: daten?.characters ?? [] };
 
   const excluded = (type: ItemOwnerType, id: number) => exclude != null && exclude.type === type && exclude.id === id;
   const targets: MoveTarget[] = [];
@@ -686,8 +681,12 @@ export function AddItemDialog({
   // Muster. `item?.uid` als Abhängigkeit: ein Wechsel des Bearbeiten-Ziels
   // (anderes Item, Dialog bleibt offen) seedet neu, ohne dass open selbst
   // wechseln müsste.
+  // The item as it was when the dialog opened: only what the dialog changed is
+  // saved, so an update arriving meanwhile (a reveal, a spent charge) survives.
+  const anfang = useRef<Item | undefined>(undefined);
   useEffect(() => {
     if (!open) return;
+    anfang.current = item;
     setMoveTargetKey('');
     setStep(item ? 'grunddaten' : 'art');
     if (item) {
@@ -822,7 +821,7 @@ export function AddItemDialog({
       patch.munitionSchaden = munitionSchaden;
       patch.munitionProbenBonus = munitionProbenBonus;
     }
-    if (item) onSave?.(patch);
+    if (item) onSave?.(patchAbgleichen(anfang.current ?? item, patch, item));
     else onAdd?.(patch);
     close();
   };

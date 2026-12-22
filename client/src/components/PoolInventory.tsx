@@ -565,7 +565,7 @@ export default function PoolInventory({
         onAdd={(fields) => onAdd({ ...fields, location: 'behaelter', containerUid: addItemFor! })}
       />
       <AddItemDialog
-        open={editUid !== null}
+        open={!!editingItem}
         onClose={() => setEditUid(null)}
         categories={categories}
         houses={editingItem?.location !== 'behaelter' ? houses : undefined}

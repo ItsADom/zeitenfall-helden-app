@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
 import { apiGet, apiPost, apiPut } from '../api';
 import CharacterCard from '../components/CharacterCard';
+import { useGeteilt } from '../live/useGeteilt';
 import { useOverview, useOverviewRefresh } from '../components/overview';
 
 interface GroupName {
@@ -20,13 +21,8 @@ export default function CharaktereePage() {
   // Gruppe, die nicht in den eigenen Gruppen des Spielers steht). Nur Spieler
   // brauchen sie — der Spielleiter legt Charaktere in der Verwaltung an.
   const canCreate = !user.isGm;
-  const [groupNames, setGroupNames] = useState<GroupName[]>([]);
-  useEffect(() => {
-    if (!canCreate) return;
-    apiGet<GroupName[]>('/api/groups/names')
-      .then(setGroupNames)
-      .catch(() => setGroupNames([]));
-  }, [canCreate]);
+  const { daten } = useGeteilt<GroupName[]>({ schluessel: canCreate ? 'gruppennamen' : null, themen: canCreate ? ['liste'] : [], laden: () => apiGet('/api/groups/names') });
+  const groupNames = daten ?? [];
   // Namen einer erbetenen Gruppe auflösen: erst aus den (allen) Gruppen der
   // Übersicht — der Spielleiter hat sie dort —, sonst aus der Namensliste, die
   // sich der Spieler zieht.

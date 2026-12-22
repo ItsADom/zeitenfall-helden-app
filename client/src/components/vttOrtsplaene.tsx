@@ -15,6 +15,7 @@ import { Link } from 'react-router-dom';
 import type { BoardSettings } from '@shared/boardProtocol';
 import type { KartenArt, KartenOrt, OrtTyp } from 'shared';
 import { ApiError, apiGet, apiPost } from '../api';
+import { useLive } from '../live/useGeteilt';
 import { useDicePanel } from './dice/DicePanelProvider';
 import { erneuerePlanbild, type KarteInfo } from '../weltkarte/api';
 import { farbeVon, typName } from '../weltkarte/darstellung';
@@ -100,10 +101,7 @@ export function VttOrtsplaene({ board, isGm }: { board: BoardSettings; isGm: boo
     };
   }, [gruppeId, stand]);
 
-  useEffect(() => {
-    window.addEventListener('focus', neuLaden);
-    return () => window.removeEventListener('focus', neuLaden);
-  }, [neuLaden]);
+  useLive([`ortsplaene:${gruppeId}`], neuLaden);
 
   const verbunden = useMemo(() => {
     if (board.planMapId === null || !auswahl) return null;

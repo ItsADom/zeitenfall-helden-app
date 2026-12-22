@@ -22,7 +22,6 @@ import { applyEquipmentPreset, equipmentPresetItemsFromWorn, missingPresetItems 
 import type { AttrCode, BaseValueKey, ResourceKey } from '@shared/types';
 import { ATTR_LABELS, BASE_VALUE_LABELS, RESOURCE_LABELS } from '@shared/types';
 import type { SpecialEnergyCatalogRow, TalentCatalogRow } from '../components/charSheet';
-import { apiPost } from '../api';
 import { useAuth } from '../App';
 import { BonusWert } from '../components/BonusWert';
 import { bonusLabel } from '../components/bonusLabel';
@@ -55,7 +54,7 @@ interface DropTarget {
 const dropKey = (t: DropTarget) => `${t.location}:${t.zone ?? ''}:${t.containerUid ?? ''}:${t.beidseitig ? 'both' : ''}`;
 
 export default function AusruestungTab() {
-  const { charId, groupId, data, update, catalogs, stats } = useChar();
+  const { charId, groupId, data, update, moveItem, catalogs, stats } = useChar();
   const { user } = useAuth();
   const ro = useReadOnly();
   const items = data.items;
@@ -74,11 +73,7 @@ export default function AusruestungTab() {
   // server/src/characterData.ts / ItemOwnerType in shared/src/items.ts) — die
   // Antwort trägt den vollen verbleibenden Bestand, den Rest übernimmt der
   // normale Speicherpfad wie jede andere Item-Änderung.
-  const moveItemTo = (uid: string, target: MoveTarget) =>
-    void apiPost<{ items: Item[] }>(`/api/characters/${charId}/items/${uid}/move`, {
-      toOwnerType: target.toOwnerType,
-      toOwnerId: target.toOwnerId,
-    }).then((res) => update('items', res.items));
+  const moveItemTo = (uid: string, target: MoveTarget) => void moveItem(uid, target);
 
   // Ausrüstungs-Sets: Anwenden ist ein
   // reiner Client-Vorgang auf `items` (kein eigener Endpunkt) — die Sets
@@ -479,7 +474,7 @@ export default function AusruestungTab() {
         onAdd={(fields) => setItems([...items, makeItem({ ...fields, location: 'bench' })])}
       />
       <AddItemDialog
-        open={editUid !== null}
+        open={editUid !== null && byUid.has(editUid)}
         onClose={() => setEditUid(null)}
         categories={catOptions}
         item={editUid !== null ? byUid.get(editUid) : undefined}

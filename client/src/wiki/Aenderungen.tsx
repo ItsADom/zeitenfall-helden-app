@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { WikiLogEintrag } from '@shared/wikiTypen';
 import { LogZeile } from './log';
+import { useLive } from '../live/useGeteilt';
 import { ladeAenderungen, ladeAenderungsFilter } from './api';
 
 // „Letzte Änderungen" — the wiki-wide change log.
@@ -47,13 +48,13 @@ export default function WikiAenderungen() {
   }, []);
 
   const laden = useCallback(
-    (vor?: string) => {
+    (vor?: string, anzahl = SEITE) => {
       setFehler('');
       setLaedt(true);
-      ladeAenderungen({ ...filter, limit: SEITE, ...(vor ? { vor } : {}) })
+      ladeAenderungen({ ...filter, limit: anzahl, ...(vor ? { vor } : {}) })
         .then((d) => {
           setEintraege((bisher) => (vor && bisher ? [...bisher, ...d.eintraege] : d.eintraege));
-          setMehr(d.eintraege.length === SEITE);
+          setMehr(d.eintraege.length === Math.min(anzahl, 300));
         })
         .catch(() => setFehler('Die Änderungen konnten nicht geladen werden.'))
         .finally(() => setLaedt(false));
@@ -66,19 +67,8 @@ export default function WikiAenderungen() {
     laden();
   }, [laden]);
 
-  // Someone else may have written while this tab sat open — the wiki lives in
-  // its own tab, so returning to it is the natural moment to refresh.
-  useEffect(() => {
-    const vielleicht = () => {
-      if (document.visibilityState === 'visible') laden();
-    };
-    window.addEventListener('focus', vielleicht);
-    document.addEventListener('visibilitychange', vielleicht);
-    return () => {
-      window.removeEventListener('focus', vielleicht);
-      document.removeEventListener('visibilitychange', vielleicht);
-    };
-  }, [laden]);
+  // Keeps as many entries as are on screen („Mehr laden" may have been used).
+  useLive(['wiki'], () => laden(undefined, Math.max(SEITE, eintraege?.length ?? 0)));
 
   const setzen = (teil: Partial<Filter>) => setFilter((f) => ({ ...f, ...teil }));
   const gefiltert = filter.autor || filter.seite || filter.von || filter.bis;

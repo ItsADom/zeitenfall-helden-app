@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
 import { apiGet } from '../api';
 import { useCollapsed } from './collapse';
 import { useDicePanel } from './dice/DicePanelProvider';
 import RequestProbePicker from './dice/RequestProbePicker';
 import { GmNoteField, VITAL_LABELS, vitalClass } from './gmRoster';
 import { usePersistedState } from './persist';
+import { gmNotizTeil } from '../live/teile';
+import { useGeteilt } from '../live/useGeteilt';
 
 // Die Spielleiter-Seitenleiste des virtuellen Tisches: dieselben Daten wie
 // GroupOverview.tsx, aber eine schmale Spalte statt einer eigenen Seite — die
@@ -41,7 +42,9 @@ export default function VttRoster({ groupId, cols, rows }: { groupId: number; co
   const [collapsed, toggle] = useCollapsed('vtt-roster', true);
   const [width, setWidth] = usePersistedState<number>('vtt-roster-w', DEFAULT_W);
   const w = clampW(width);
-  const [data, setData] = useState<RosterData | null>(null);
+  const url = `/api/groups/${groupId}/overview`;
+  const g = useGeteilt<RosterData>({ schluessel: url, themen: [`uebersicht:${groupId}`], laden: () => apiGet<RosterData>(url) });
+  const data = g.daten;
   const { boardTokens, createToken } = useDicePanel();
   const onTable = (charId: number) => boardTokens.some((t) => t.characterId === charId);
   // A beast master may bring six at once: place all of a character's companions
@@ -56,14 +59,6 @@ export default function VttRoster({ groupId, cols, rows }: { groupId: number; co
       createToken({ kind: 'character', characterId: k.id, x, y });
     });
   };
-
-  const load = useCallback(() => {
-    apiGet<RosterData>(`/api/groups/${groupId}/overview`)
-      .then(setData)
-      .catch(() => {});
-  }, [groupId]);
-
-  useEffect(() => void load(), [load]);
 
   // Die Leiste sitzt links vom Kartenbereich (wie CharacterSidebar am Tisch),
   // also vergrößert ein Zug nach RECHTS die Breite.
@@ -187,7 +182,7 @@ export default function VttRoster({ groupId, cols, rows }: { groupId: number; co
               <RequestProbePicker groupId={groupId} charId={c.id} targetUserId={c.ownerUserId} charName={c.name} />
             )}
 
-            <GmNoteField key={c.id} charId={c.id} initial={c.gmNotiz} />
+            <GmNoteField value={c.gmNotiz} onChange={(x) => g.setze(gmNotizTeil(c.id), x)} />
           </div>
         ))}
       </div>

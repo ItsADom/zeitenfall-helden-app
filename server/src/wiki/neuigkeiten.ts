@@ -26,6 +26,7 @@
 // „noch ungelesen" und „seit dem letzten Blick dazugekommen". Der Schnitt ist
 // der Grund, warum die Zahl mitsinkt, wenn man eine Seite direkt aus der
 // Übersicht öffnet, statt bis zum nächsten Wiki-Besuch falsch stehen zu bleiben.
+import { melde } from '../live/hub.js';
 import { db } from '../db.js';
 import type { WikiLeser } from './zugriff.js';
 import { sichtbarkeitsFilter } from './zugriff.js';
@@ -150,9 +151,13 @@ export function merkeAllesGelesen(userId: number): number {
  * Umbenennung für immer ungelesen.
  */
 export function merkeSeiteGelesen(userId: number, pageId: number): void {
-  db.prepare(
+  const neu = db.prepare(
     `INSERT INTO wiki_seite_gelesen (user_id, page_id, gesehen_rev)
      VALUES (?, ?, (SELECT COALESCE(MAX(id), 0) FROM wiki_revisions WHERE page_id = ?))
-     ON CONFLICT(user_id, page_id) DO UPDATE SET gesehen_rev = excluded.gesehen_rev`,
-  ).run(userId, pageId, pageId);
+     ON CONFLICT(user_id, page_id) DO UPDATE SET gesehen_rev = excluded.gesehen_rev
+       WHERE excluded.gesehen_rev <> gesehen_rev`,
+  ).run(userId, pageId, pageId).changes > 0;
+  // The reader's other tabs show marks too. Only when something changed: the
+  // tab showing this page refetches it on that message and would loop.
+  if (neu) melde('wiki', 0, (_k, u) => u.id === userId);
 }

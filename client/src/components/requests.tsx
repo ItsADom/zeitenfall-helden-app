@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext } from 'react';
 import { apiGet } from '../api';
+import { useGeteilt } from '../live/useGeteilt';
 
 // Offene Gruppen-Anfragen selbst angelegter Charaktere. EINE Quelle für das
 // Navigations-Abzeichen (Anzahl) und die „Offene Anfragen"-Liste in der
@@ -22,43 +23,17 @@ interface RequestsCtxValue {
 }
 const RequestsCtx = createContext<RequestsCtxValue | null>(null);
 
+const KEINE: GroupRequest[] = [];
+
 export function RequestsProvider({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
-  const [requests, setRequests] = useState<GroupRequest[]>([]);
-  const inflight = useRef(false);
+  const { daten, nachladen } = useGeteilt<{ requests: GroupRequest[] }>({
+    schluessel: enabled ? 'anfragen' : null,
+    themen: enabled ? ['anfragen'] : [],
+    laden: () => apiGet('/api/admin/requests'),
+  });
+  const requests = daten?.requests ?? KEINE;
 
-  const refresh = useCallback(() => {
-    if (!enabled || inflight.current) return;
-    inflight.current = true;
-    apiGet<{ requests: GroupRequest[] }>('/api/admin/requests')
-      .then((d) => setRequests(d.requests))
-      .catch(() => {
-        // Fehler still: die vorhandene Liste bleibt stehen.
-      })
-      .finally(() => {
-        inflight.current = false;
-      });
-  }, [enabled]);
-
-  // Erstladung plus stilles Nachladen bei Rückkehr auf den Tab/ins Fenster — wie
-  // die Gruppenseiten, damit die Zahl frisch bleibt, ohne zu pollen.
-  useEffect(() => {
-    if (!enabled) {
-      setRequests([]);
-      return;
-    }
-    refresh();
-    const maybe = () => {
-      if (document.visibilityState === 'visible') refresh();
-    };
-    window.addEventListener('focus', maybe);
-    document.addEventListener('visibilitychange', maybe);
-    return () => {
-      window.removeEventListener('focus', maybe);
-      document.removeEventListener('visibilitychange', maybe);
-    };
-  }, [enabled, refresh]);
-
-  return <RequestsCtx.Provider value={{ requests, refresh }}>{children}</RequestsCtx.Provider>;
+  return <RequestsCtx.Provider value={{ requests, refresh: nachladen }}>{children}</RequestsCtx.Provider>;
 }
 
 export function usePendingRequests(): RequestsCtxValue {
