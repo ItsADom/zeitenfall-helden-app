@@ -211,6 +211,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         title: 'Eingaben in Dialogen',
         changed: [
           'Ein Klick neben einen Dialog, die Escape-Taste oder das ✕ verwirft Eingaben nicht mehr ohne Rückfrage. Ohne Änderungen schließt der Dialog wie bisher sofort.',
+          'Der Wechsel der Währung eines Geldbeutels fragt jetzt nach, wenn sich Münzen darin befinden, und nennt, was dabei verloren geht. Das gilt auch für die Gruppenkasse.',
           'Beim Anlegen eines Gegenstands steht „Gegenstand anlegen“ bereit, sobald ein Name eingetragen ist. Die übrigen Schritte sind freiwillig.',
         ],
         fixed: [
