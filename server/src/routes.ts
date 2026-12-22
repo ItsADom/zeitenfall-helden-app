@@ -21,6 +21,8 @@ import { createAttemptLimiter, clientIp } from './rateLimit.js';
 import { wikiApi } from './wiki/router.js';
 import { weltkarteApi } from './weltkarte/router.js';
 import { kalenderApi } from './kalender/router.js';
+import { COMING_SOON, KNOWN_BUGS, veroeffentlichteEintraege } from 'shared/src/changelog.js';
+import type { ChangelogAntwort } from 'shared';
 import { neuerTag } from './kalender/zeit.js';
 import { ladeHaeuser, ladeKategorien, verwalteHaeuser, verwalteKategorien } from './namenslisten.js';
 import { ebenenApi } from './weltkarte/ebenen.js';
@@ -582,6 +584,18 @@ api.get('/easter-eggs', requireAuth, (_req, res) => {
     })
     .sort((a, b) => a.foundAt - b.foundAt);
   res.json({ found, moreToFind: found.length < EASTER_EGG_CATALOG.length });
+});
+
+// --- Changelog ---
+
+// Released entries only: the drafts stay on the server (shared/src/changelog.ts).
+api.get('/changelog', requireAuth, (req, res) => {
+  const eintraege = veroeffentlichteEintraege();
+  const antwort: ChangelogAntwort =
+    req.query.neueste === '1'
+      ? { eintraege: eintraege.slice(0, 1), demnaechst: [], bekannteFehler: [] }
+      : { eintraege, demnaechst: COMING_SOON, bekannteFehler: KNOWN_BUGS };
+  res.json(antwort);
 });
 
 // --- Kataloge ---

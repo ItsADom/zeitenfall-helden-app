@@ -1,4 +1,5 @@
-import { CHANGELOG, COMING_SOON, KNOWN_BUGS, changelogGroups } from '../changelog';
+import { useEffect } from 'react';
+import { changelogGroups, useChangelog } from '../changelog';
 import EasterEggTracker from '../components/EasterEggTracker';
 
 const fmtDate = (iso: string) => {
@@ -9,10 +10,14 @@ const fmtDate = (iso: string) => {
 };
 
 export default function ChangelogPage() {
-  // Nur veröffentlichte Einträge zeigen: ein Eintrag ohne `version` ist ein
-  // Entwurf und bleibt für Spieler unsichtbar, bis er beim Release seine Nummer
-  // bekommt (gleiche Regel wie beim Discord-Spiegel, siehe server/discord.ts).
-  const released = CHANGELOG.filter((entry) => entry.version);
+  const { daten, fehler } = useChangelog();
+  // The Discord posts link to #v<version>, which exists only once loaded.
+  useEffect(() => {
+    if (daten && window.location.hash) document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView();
+  }, [daten]);
+
+  if (!daten) return <p className="muted">{fehler ? 'Die Versionshistorie konnte nicht geladen werden.' : 'Lade…'}</p>;
+  const { eintraege, demnaechst, bekannteFehler } = daten;
   return (
     <>
       <h1>Versionshistorie</h1>
@@ -23,9 +28,9 @@ export default function ChangelogPage() {
       <div className="panel outlook">
         <section className="outlook-section coming-soon">
           <h3>Demnächst</h3>
-          {COMING_SOON.length > 0 ? (
+          {demnaechst.length > 0 ? (
             <ul className="changelog-list">
-              {COMING_SOON.map((c, i) => (
+              {demnaechst.map((c, i) => (
                 <li key={i}>{c}</li>
               ))}
             </ul>
@@ -38,9 +43,9 @@ export default function ChangelogPage() {
 
         <section className="outlook-section known-bugs">
           <h3>Bekannte Fehler</h3>
-          {KNOWN_BUGS.length > 0 ? (
+          {bekannteFehler.length > 0 ? (
             <ul className="changelog-list">
-              {KNOWN_BUGS.map((b, i) => (
+              {bekannteFehler.map((b, i) => (
                 <li key={i}>
                   <strong>{b.title}</strong>
                   {b.status && <span className="known-bugs-status">{b.status}</span>}
@@ -59,10 +64,10 @@ export default function ChangelogPage() {
         </section>
       </div>
 
-      {released.length === 0 && <p className="muted">Noch keine Einträge.</p>}
+      {eintraege.length === 0 && <p className="muted">Noch keine Einträge.</p>}
 
-      {released.map((entry) => (
-        <div className="panel" id={`v${entry.version}`} key={`${entry.date}-${entry.title}`}>
+      {eintraege.map((entry) => (
+        <div className="panel" id={`v${entry.version}`} style={{ scrollMarginTop: 'calc(var(--topbar-h, 47px) + 0.75rem)' }} key={`${entry.date}-${entry.title}`}>
           <h3>{entry.title}</h3>
           <div className="changelog-meta">
             {entry.version && <span className="changelog-version">Version {entry.version}</span>}

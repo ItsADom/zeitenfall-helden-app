@@ -81,9 +81,13 @@ not general DSA5 knowledge.
   records what was finished. If the finished task was player-visible, don't just
   drop it — promote it to the changelog (see below).
 - **The in-app changelog is curated, not a commit log.** The entries live in
-  `shared/src/changelog.ts` (so the server's Discord mirror and the client share
-  one source; `client/src/changelog.ts` just re-exports it), and are rendered by
-  `client/src/pages/Changelog.tsx`. It is a short, user-facing summary for
+  `shared/src/changelog.ts` and stay on the server: the Discord mirror reads
+  them there, and the client gets the released ones from `GET /api/changelog`
+  (`useChangelog` in `client/src/changelog.ts`), rendered by
+  `client/src/pages/Changelog.tsx`. **Never import that file from the client or
+  re-export it from `shared/src/index.ts`**: it would put the unreleased drafts
+  into the publicly downloadable script (`shared/test/clientChangelog.test.ts`).
+  Types and helpers are in `shared/src/changelogFormat.ts`. It is a short, user-facing summary for
   players. Only propose entries for notable, user-visible changes, and keep
   each to a few high-level bullets. Don't add entries proactively for routine
   work. Leave the `version` field unset until the user starts real versioned
@@ -101,7 +105,7 @@ not general DSA5 knowledge.
 - **Changelog text is plain text in the app but Discord markdown in the
   mirror.** The in-app page shows an entry exactly as typed, so write it plain
   (backticks would show literally there). `server/src/discord.ts` posts every
-  bullet and feature title through `discordMarkdown()` (`shared/src/changelog.ts`),
+  bullet and feature title through `discordMarkdown()` (`shared/src/changelogFormat.ts`),
   which backslash-escapes `*`, `_`, `~`, `|` and backticks: without it a chat
   formula like „2*Athletik" and, further on, „2*Akrobatik" italicizes the text
   between the asterisks. Formulas therefore appear as typed, without
@@ -119,8 +123,8 @@ not general DSA5 knowledge.
   no `version` is NOT shown to players on the Changelog page and NOT mirrored to
   Discord; it surfaces only once it gets a number. So finished work accumulates
   in the top version-less entry, and cutting the release is the moment someone
-  assigns the version. (Both `client/src/pages/Changelog.tsx` and
-  `server/src/discord.ts` filter to versioned entries; the Discord watermark
+  assigns the version. (`veroeffentlichteEintraege()` filters for both the
+  API and `server/src/discord.ts`; the Discord watermark
   therefore only ever tracks a stable `vX` key.)
 - **Never assign a version yourself.** Numbering a release is the developer's
   decision, always. When a draft is ready, *recommend* a bump with a short

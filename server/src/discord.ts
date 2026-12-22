@@ -21,7 +21,8 @@
 // starten → der Spiegel merkt sich den aktuellen Stand, ohne die Historie zu posten.
 // Ab dem nächsten neuen Eintrag landet dieser automatisch im Kanal.
 
-import { CHANGELOG, changelogGroups, discordMarkdown, type ChangelogEntry } from 'shared';
+import { changelogGroups, discordMarkdown, type ChangelogEntry } from 'shared';
+import { veroeffentlichteEintraege } from 'shared/src/changelog.js';
 import { db } from './db.js';
 
 const WEBHOOK = (process.env.DISCORD_CHANGELOG_WEBHOOK ?? '').trim();
@@ -175,7 +176,7 @@ export async function mirrorChangelog(): Promise<void> {
   // bekommt. Damit kann ein Entwurf nie versehentlich nach Discord gelangen,
   // egal wann der Server startet — und der Wasserstand zeigt immer auf eine
   // stabile Versionskennung (`vX`), nie auf ein noch änderbares Datum+Titel.
-  const released = CHANGELOG.filter((e) => e.version); // neueste zuerst (Reihenfolge bleibt)
+  const released = veroeffentlichteEintraege(); // neueste zuerst (Reihenfolge bleibt)
 
   // Rauchtest: nur den neuesten (veröffentlichten) Eintrag senden, Wasserstand nicht anfassen.
   if (TEST) {

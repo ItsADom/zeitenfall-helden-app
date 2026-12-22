@@ -16,7 +16,7 @@ export * from './koerper.js';
 export * from './koerperGeometrie.js';
 export * from './tableLayout.js';
 export * from './tabOrder.js';
-export * from './changelog.js';
+export * from './changelogFormat.js';
 export * from './funFacts.js';
 export * from './accessGate.js';
 export * from './deployStatus.js';
