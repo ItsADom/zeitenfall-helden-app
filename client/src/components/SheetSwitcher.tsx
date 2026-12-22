@@ -11,10 +11,6 @@ import type { CharacterInfo, SheetInfo } from './charSheet';
 // Besitzer — „Aktivieren" und die Verwaltung der Formen. „Aktiv" ist das, was
 // Tisch, Gruppe und Würfe sehen; „betrachtet" ist nur, was hier im Editor offen ist.
 
-const radioRow: React.CSSProperties = { display: 'flex', flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'flex-start', gap: 8, textAlign: 'left' };
-// Globale input-Regeln strecken sonst auch Radios auf volle Breite.
-const radioInput: React.CSSProperties = { width: 'auto', flex: '0 0 auto', margin: '3px 0 0' };
-
 export const sheetLabel = (s: SheetInfo) => s.label || (s.isBase ? 'Grundform' : 'Form');
 
 export function SheetSwitcher({

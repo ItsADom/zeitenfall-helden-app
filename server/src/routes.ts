@@ -96,7 +96,6 @@ import {
   NOT_A_SUB_SHEET,
   activeSheetId,
   displayName,
-  identityOf,
   importFullCharacter,
   instantiateStandardSections,
   loadAbilities,
@@ -145,7 +144,6 @@ import {
 } from './characterData.js';
 import {
   loadDynSection,
-  CHAR_DYN,
   GROUP_DYN,
   createDynSection,
   resolveTabTarget,
@@ -3159,7 +3157,7 @@ api.put('/admin/currency-systems/:id', requireAuth, requireGmOrAdmin, (req, res)
 
 // Gleiche Idee wie oben bei den generischen Katalogen, nur für die zwei
 // Währungs-Tabellen (Systeme flach, Münzsorten je System).
-api.post('/admin/currency-systems/renumber', requireAuth, requireGmOrAdmin, (req, res) => {
+api.post('/admin/currency-systems/renumber', requireAuth, requireGmOrAdmin, (_req, res) => {
   const rows = db.prepare('SELECT id FROM currency_systems ORDER BY sort, id').all() as { id: number }[];
   const upd = db.prepare('UPDATE currency_systems SET sort = ? WHERE id = ?');
   db.transaction(() => {
@@ -3348,7 +3346,10 @@ api.post('/admin/characters/import', requireAuth, requireGmOrAdmin, (req, res) =
   }
 });
 
-// Einmalige Migration bestehender Listendaten in generische Sektionen
+// Einmalige Migration bestehender Listendaten in generische Sektionen.
+// Nothing in the app calls this, but it is the only way to convert a character
+// from before July 2026 that never was. Remove it (and STANDARD_TABS) only once
+// the live database is known to hold none.
 api.post('/admin/characters/:id/migrate-sections', requireAuth, requireGm, (req, res) => {
   const char = getChar(Number(req.params.id));
   if (!char) {

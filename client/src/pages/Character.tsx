@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import type { DynTab } from '@shared/dynamicSections';
 import { BUILTIN_TAB_LABELS, defaultTabKeys, dynTabId, orderTabKeys } from '@shared/tabOrder';
 import { wikiSlug } from '@shared/wikiSlug';
 import { apiGet, apiPut } from '../api';

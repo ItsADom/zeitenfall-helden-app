@@ -64,7 +64,7 @@ export default function WikiEditor() {
   const feldRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Survives a crashed tab; cleared the moment a real save succeeds.
-  const [entwurf, setEntwurf] = usePersistedState<string | null>(`wiki:entwurf:${slug}`, null);
+  const [, setEntwurf] = usePersistedState<string | null>(`wiki:entwurf:${slug}`, null);
 
   useEffect(() => {
     // ladeQuelle, not ladeSeite: the editor needs the source WITH the [[gm:n]]

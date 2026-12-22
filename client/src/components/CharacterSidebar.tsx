@@ -4,8 +4,7 @@ import { applyFilterBonus, computeResource, psycheMax, psycheProzent } from '@sh
 import { attrsMitBoni, resourceInputMitBoni } from '@shared/items';
 import { pouchUeberfuellt } from '@shared/currency';
 import { BOARD_STATUS_BY_KEY } from '@shared/boardStatus';
-import { useEffect, useState } from 'react';
-import { apiPut } from '../api';
+import { useState } from 'react';
 import { useChar } from '../pages/Character';
 import { AktuellFeld } from './AktuellFeld';
 import { WundZaehler } from './koerper';

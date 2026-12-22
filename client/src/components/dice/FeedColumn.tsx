@@ -207,7 +207,6 @@ const FeedColumn = forwardRef<FeedColumnHandle>(function FeedColumn(_props, ref)
   }));
 
   const rollMatch = /^\/(?:r|roll)\s+(.*)$/i.exec(draft);
-  const rollRest = rollMatch ? rollMatch[1] : null;
   const koopMatch = /^\/(?:koop|coop)\s+(.*)$/i.exec(draft);
   const wettstreitMatch = /^\/(?:wettstreit|contest)\s+(.*)$/i.exec(draft);
   // Beide Pool-Befehle teilen sich dieselbe Vorschlagsliste/-logik unten —

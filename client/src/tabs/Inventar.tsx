@@ -52,7 +52,7 @@ function catsOf(list: Item[]): string[] {
 }
 
 export default function InventarTab() {
-  const { data, update, moveItem, reload, charId, groupId, catalogs, stats } = useChar();
+  const { data, update, reload, charId } = useChar();
   const kannAnlegen = useDialogeOffen();
   const items = data.items;
   const byUid = new Map(items.map((it) => [it.uid, it]));

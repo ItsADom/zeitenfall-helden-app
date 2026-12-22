@@ -119,6 +119,3 @@ export function assetsDb(): DatenbankTyp | null {
     return null;
   }
 }
-
-/** For the backup schedule, which needs the handle but must not create it. */
-export const assetsVerfuegbar = (): boolean => assetsDb() !== null;

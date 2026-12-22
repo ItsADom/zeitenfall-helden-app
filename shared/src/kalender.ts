@@ -198,13 +198,6 @@ export function datumText(tagNr: number, a: KalenderAnzeige, mitWochentag = true
   return `${vorn}${d.tag}. ${MONATE[d.monat]} ${jahr}${u ? ` · ${u}` : ''}`;
 }
 
-/** Short form without weekday and subtitle, e.g. „1. Januar 1049 BF". */
-export function datumKurz(tagNr: number, a: Pick<KalenderAnzeige, 'jahrName' | 'jahrVersatz'>): string {
-  const d = zerlegeTag(tagNr);
-  const jahr = jahrText(d.jahr, a);
-  return d.art === 'namenlos' ? `${d.tag}. Namenloser Tag ${jahr}` : `${d.tag}. ${MONATE[d.monat]} ${jahr}`;
-}
-
 // ---------------------------------------------------------------------------
 // Weather
 

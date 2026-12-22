@@ -139,18 +139,7 @@
   flex-wrap: wrap;
   margin-bottom: 0.5rem;
 }
-/* Signatur-Zauber: Stern auf der Verwaltungsseite und im Reiter */
-.abil-sig {
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-size: 1.05em;
-  color: var(--muted);
-  padding: 0 0.125rem;
-}
-.abil-sig.on {
-  color: var(--accent, gold);
-}
+/* Signatur-Zauber: Stern im Reiter */
 .abil-sig-star {
   color: var(--accent, gold);
   margin-right: 0.25rem;

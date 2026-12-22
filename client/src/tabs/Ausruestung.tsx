@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Item, ItemBonus, ItemLocation } from '@shared/items';
+import type { Item, ItemLocation } from '@shared/items';
 import {
   BODY_ZONES,
   containerFuellungAnzeige,
@@ -15,9 +15,6 @@ import {
 import type { BodyZone } from '@shared/items';
 import type { EquipmentPreset, EquipmentPresetItem } from '@shared/equipmentPresets';
 import { applyEquipmentPreset, equipmentPresetItemsFromWorn, missingPresetItems } from '@shared/equipmentPresets';
-import type { AttrCode, BaseValueKey, ResourceKey } from '@shared/types';
-import { ATTR_LABELS, BASE_VALUE_LABELS, RESOURCE_LABELS } from '@shared/types';
-import type { SpecialEnergyCatalogRow, TalentCatalogRow } from '../components/charSheet';
 import { useAuth } from '../App';
 import { BogenItemDialog } from '../components/BogenItemDialog';
 import type { BogenItemZustand } from '../components/BogenItemDialog';
@@ -52,7 +49,7 @@ interface DropTarget {
 const dropKey = (t: DropTarget) => `${t.location}:${t.zone ?? ''}:${t.containerUid ?? ''}:${t.beidseitig ? 'both' : ''}`;
 
 export default function AusruestungTab() {
-  const { charId, groupId, data, update, moveItem, catalogs, stats } = useChar();
+  const { data, update, catalogs } = useChar();
   const { user } = useAuth();
   const kannAnlegen = useDialogeOffen();
   const items = data.items;

@@ -8,7 +8,7 @@ import { RESOURCE_KEYS } from '@shared/types';
 import type { ResourceKey } from '@shared/types';
 import { AbilityEditDialog } from '../components/AbilityEditDialog';
 import { BonusWert } from '../components/BonusWert';
-import { AlwaysEditable, useDialogeOffen, useDisplayMode } from '../components/displayMode';
+import { AlwaysEditable, useDialogeOffen } from '../components/displayMode';
 import AbilityWeaponRollButton from '../components/dice/AbilityWeaponRollButton';
 import ProbeRollButton from '../components/dice/ProbeRollButton';
 import { FavPin } from '../components/FavPin';
@@ -67,7 +67,6 @@ export function AbilityTable({
   const [fPassiv, setFPassiv] = useState<'' | 'passiv' | 'aktiv'>('');
   const [sort, setSort] = useState<SortBy>('');
 
-  const mode = useDisplayMode();
   // Nie in der Verwaltung (inspect) oder im Druck.
   const canOpen = useDialogeOffen();
   // Dialog: uid gesetzt = diesen Eintrag bearbeiten, null = neu anlegen.

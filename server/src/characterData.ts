@@ -25,7 +25,6 @@ import {
   psycheMax,
   dynTabId,
   dynTabKey,
-  erleichterung,
   BODY_ZONES,
   CONTAINER_ARTEN,
   KAPAZITAET_ARTEN,
@@ -79,7 +78,6 @@ import type {
   ItemBonus,
   ItemBonusKind,
   ItemLocation,
-  ItemOp,
   ItemOwnerType,
   ItemText,
   ResourceInput,
@@ -109,7 +107,6 @@ import {
 import type { KoerperEintrag, KoerperForm } from 'shared';
 import type { NaturalArmor } from 'shared';
 import type { DomainMode, SheetDomain } from 'shared';
-import { loescheAssetsFuer } from './assets/store.js';
 import { db, initCharacterRows } from './db.js';
 import { ersetzeZeilen } from './zeilen.js';
 import {
@@ -185,10 +182,6 @@ export function isForm(characterId: number): boolean {
  */
 export const NOT_A_SUB_SHEET = (col = 'id') =>
   `${col} NOT IN (SELECT character_id FROM character_forms) AND ${col} NOT IN (SELECT companion_id FROM character_companions)`;
-
-export function isCompanion(characterId: number): boolean {
-  return !!db.prepare('SELECT 1 FROM character_companions WHERE companion_id = ?').get(characterId);
-}
 
 // Schicksalspunkte gehören zum Charakter, stehen aber in char_meta (Bogen-Zeile).
 // Eine weitere Form liest sie aus der Grundform und schreibt sie nie selbst.

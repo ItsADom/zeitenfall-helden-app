@@ -1,7 +1,7 @@
 // In-game calendar per group: today's date, the daily weather roll and a
 // diary of entries per day. See docs/concepts/calendar.md; the date
 // arithmetic lives in shared/src/kalender.ts, the API in server/src/kalender/.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BLOECKE_PRO_JAHR,

@@ -500,10 +500,6 @@ export function verwendeLadung(items: readonly Item[], uid: string): Item[] {
 // pool (only one GM account exists, so per-GM scoping would be dead
 // complexity) — ownerId is unused for it, always 0.
 export type ItemOwnerType = 'character' | 'group' | 'gm';
-export interface ItemOwnerRef {
-  ownerType: ItemOwnerType;
-  ownerId: number; // unused (0) when ownerType === 'gm'
-}
 
 // A cross-owner move is its own imperative call (moveItem in
 // server/src/characterData.ts), never an ItemOp: diffItems compares one

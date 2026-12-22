@@ -19,17 +19,6 @@ export type WikiArt =
   | 'geschuetzt'
   | 'besitzer';
 
-export const WIKI_ARTEN: WikiArt[] = [
-  'angelegt',
-  'bearbeitet',
-  'umbenannt',
-  'geloescht',
-  'wiederhergestellt',
-  'sichtbarkeit',
-  'geschuetzt',
-  'besitzer',
-];
-
 export const WIKI_LIMITS = {
   TITEL_MAX: 120,
   /** Hard cap on a page body. Also the parser's guard against pathological input. */

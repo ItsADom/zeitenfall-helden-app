@@ -200,6 +200,17 @@ and a table basis that all assumed one width), so:
 
 ## Codebase constraints & gotchas (don't relearn these)
 
+- **`npm test` type-checks first, and unused imports, variables and parameters
+  are errors** (`noUnusedLocals`/`noUnusedParameters` in `tsconfig.base.json`;
+  `npm run typecheck` alone is quick). Prefix a parameter that has to stay with
+  `_`. Unused *exports* are not caught, so removing the last use of one means
+  removing it too.
+- **`db.prepare` hands out a shared, remembered statement**
+  (`server/src/anweisungen.ts`), so inline `db.prepare(sql).get(...)` is cheap.
+  Never call `pluck`/`raw`/`iterate`/`bind` on one; schema changes go through
+  `db.exec`, which empties the memory. What stays expensive is loading a whole
+  character in a loop: load once and pass it along (`ProbenKontext` in
+  `diceSource.ts`).
 - **Buttons: every `<button>` gets a class, never the browser default.** A bare
   `<button>` renders as the native grey button and looks broken next to the
   app's own. Use `primary` for the main action (a dialog's Speichern/Setzen/

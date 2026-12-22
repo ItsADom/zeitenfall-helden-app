@@ -84,8 +84,7 @@ table.sheet td:last-child {
 table.sheet tr:last-child td {
   border-bottom: none;
 }
-table.sheet th,
-.rules-table thead th {
+table.sheet th {
   background: var(--surface-head);
   font-size: 0.75rem;
   font-weight: 650;
@@ -165,47 +164,6 @@ table.sheet tbody tr:hover td.res-crit {
 }
 table.sheet tbody tr:hover td.res-over {
   background: var(--over-soft);
-}
-
-/* Reine Lese-Regeltabelle (z. B. "Zauber erschaffen" in AbilityManager.tsx):
-   kein Eingabegitter, deshalb eigene Optik statt table.sheet (dessen Sticky-Kopf/
-   -Spalte für editierbare Datentabellen gedacht ist und hier nur störte). Trägt
-   Rahmen/Rundung selbst statt über .table-wrap, damit `overflow: hidden` fürs
-   Eckenrunden nicht mit der geteilten Sticky-Logik anderer Tabellen kollidiert. */
-.rules-table {
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  border-collapse: separate;
-  border-spacing: 0;
-  overflow: hidden;
-}
-.rules-table th,
-.rules-table td {
-  padding: 0.5rem 0.75rem;
-  text-align: left;
-  vertical-align: middle;
-  border-bottom: 1px solid var(--border-soft);
-}
-.rules-table thead th {
-  border-bottom: 1px solid var(--border-strong);
-}
-.rules-table tbody tr:last-child th,
-.rules-table tbody tr:last-child td {
-  border-bottom: none;
-}
-.rules-table tbody tr:nth-child(even) th,
-.rules-table tbody tr:nth-child(even) td {
-  background: var(--surface-sunken);
-}
-.rules-table tbody tr:hover th,
-.rules-table tbody tr:hover td {
-  background: var(--surface-hover);
-}
-.rules-table th[scope='row'] {
-  color: var(--accent);
-  font-weight: 700;
-  white-space: nowrap;
 }
 
 /* Zell-eigenes Label: für Zeilen, deren Eingaben nicht zur geteilten Kopfzeile
@@ -327,7 +285,7 @@ table.sheet tbody tr:hover td.res-over {
   align-items: flex-start;
 }
 
-/* Item-bonusierter Wert (BonusWert.tsx) — dieselbe Färbung wie .chip-rs/
+/* Item-bonusierter Wert (BonusWert.tsx) — dieselbe Färbung wie .zone-rs/
    .chip-bonus, damit "von einem Gegenstand angehoben" überall gleich aussieht. */
 .bonus-mark {
   color: var(--accent);

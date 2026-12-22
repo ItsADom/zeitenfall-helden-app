@@ -151,10 +151,9 @@ export function groupAbilities(list: readonly Ability[], by: 'element' | 'katego
 
 export const MAGIER_MAX_STUFE = 5;
 
-// Obergrenzen für Einträge: die Zauber-/Fähigkeitsstufe geht bis 10; die
-// Komplexität hat einen weichen Richtwert von 5 (höher ist selten, aber möglich).
+// Die Zauber-/Fähigkeitsstufe geht bis 10; die Komplexität hat keine feste
+// Grenze (mehr als 5 ist selten, aber möglich).
 export const ABILITY_STUFE_MAX = 10;
-export const ABILITY_KOMPLEX_SOFT_MAX = 5;
 
 // Magiepunkte EINES Zaubers: Stufe × Komplexität.
 export function spellPunkte(a: Pick<Ability, 'stufe' | 'komplexitaet'>): number {

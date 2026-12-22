@@ -159,70 +159,6 @@ export interface ExternalAttrPoint {
 export const MAX_EXTERNAL_ATTR_POINTS = 50;
 export const MAX_EXTERNAL_ATTR_POINT_NAME = 100;
 
-// Bio (Heldenbrief Kopf)
-export interface Bio {
-  alterGeburtstag: string;
-  geschlecht: string;
-  groesse: string;
-  gewicht: string;
-  augenfarbe: string;
-  haarfarbe: string;
-  hautfarbe: string;
-  familienstand: string;
-  anrede: string;
-  // Freitext-Altbestand (Anzeige-Fallback/Legacy) — wird beim Auswählen einer
-  // Katalog-Rasse mit deren Namen mitgesetzt, aber nicht mehr frei editiert.
-  rasse: string;
-  // Verweis in den Rassen-Katalog (races_catalog); null = keine gewählt.
-  rasseId: number | null;
-  rasseMod: string;
-  kultur: string;
-  kulturMod: string;
-  profession: string;
-  zweitprofession: string;
-  gottheit: string;
-  goettergeschenke: string;
-}
-
-// Meta (Stufe, AP, Karma, Psyche, Ruf). Geld ist NICHT mehr Teil von Meta —
-// siehe CoinPouch in shared/src/currency.ts (Geldbeutel + GM-Währungskatalog).
-export interface Meta {
-  stufe: number;
-  ap: number;
-  apNextLevel: number;
-  apGuthaben: number;
-  karma: number;
-  karmaGuthaben: number;
-  ruf: number;
-  psycheAkt: number;
-  // Rassengrundwert der Psyche: manuell vom Spieler gepflegt (bis es einen
-  // Rassen-Katalog gibt, der ihn liefert — siehe TODO). Zusammen mit einem
-  // optionalen Bonus und der MU-Komponente bildet er das Psyche-Maximum.
-  psycheBase: number;
-  psycheBonus: number;
-  // psycheMax ist NICHT mehr die Quelle der Wahrheit — das Maximum wird über
-  // psycheMax() aus Rassengrundwert + Bonus + MU-Anteil berechnet. Die Spalte
-  // bleibt (Altbestand), wird aber nicht mehr gelesen.
-  psycheMax: number;
-  // Zusatz auf die berechnete maximale Traglast (kg). Additiv, kann negativ sein
-  // (z. B. Vor-/Nachteile). Die Formel bleibt sichtbar; dies erhöht nur das Maximum.
-  traglastBonus: number;
-  // Erlauben, eine komplette Probe neu zu würfeln, wenn die Spielleitung
-  // zustimmt — reine Zählung (siehe DicePanel), kein eigener Wurf-Mechanismus.
-  schicksalspunkteAktuell: number;
-  schicksalspunkteMax: number;
-  // Filtern (Astralenergie-Umverteilung, TODO.md "Percentage bonus for
-  // energies, and what 'Filtern' actually is"): AsE-only. filterBonusMax ist
-  // direkt vom Spieler gesetzt (keine Formel-Herleitung — wie gut DIESER
-  // Charakter filtern kann); gefiltert ist ein reines manuelles An/Aus (kein
-  // In-App-Timer/Ablauf — der Spieler/die SL schaltet es um, wenn die Fiktion
-  // es hergibt). Ist es an, hebt es AsE's Maximum NACH computeResource() um
-  // den Prozentsatz an (applyFilterBonus in rules.ts) — kein Bestandteil von
-  // mods/permanent.
-  filterBonusMax: number;
-  gefiltert: number;
-}
-
 // Talente
 export type TalentKategorie = 'kampf' | 'koerper' | 'gesellschaft' | 'natur' | 'wissen' | 'handwerk' | 'gaben';
 export const TALENT_KATEGORIE_LABELS: Record<TalentKategorie, string> = {
@@ -234,17 +170,6 @@ export const TALENT_KATEGORIE_LABELS: Record<TalentKategorie, string> = {
   handwerk: 'Handwerkstalente',
   gaben: 'Gaben',
 };
-
-export interface TalentCatalogEntry {
-  id: number;
-  kategorie: TalentKategorie;
-  gruppe: string; // z.B. "Hiebwaffen" bei Kampftalenten, sonst ''
-  name: string;
-  probe: [AttrCode, AttrCode, AttrCode] | null; // null bei Kampftalenten
-  ableiten: string; // "Verwandte Fertigkeiten (+5)" bzw. "Ableiten (+10)"
-  skill100: string; // freigeschaltete Meisterschaft ab 100 TaW
-  sort: number;
-}
 
 export interface CharTalent {
   talentId: number;
@@ -263,15 +188,6 @@ export interface CharTalent {
 }
 
 // Sprachen & Schriften
-export type SpracheKind = 'sprache' | 'schrift';
-export interface LanguageCatalogEntry {
-  id: number;
-  kind: SpracheKind;
-  familie: string;
-  name: string;
-  komplexitaet: string;
-  sort: number;
-}
 export interface CharLanguage {
   languageId: number;
   taw: number;
@@ -296,19 +212,6 @@ export interface UserInfo {
   // which is how the login response lost it once — the bar stayed hidden until
   // a full page reload.
   devViewAs: boolean;
-}
-
-export interface GroupInfo {
-  id: number;
-  name: string;
-  memberIds: number[];
-}
-
-export interface CharacterInfo {
-  id: number;
-  name: string;
-  ownerUserId: number;
-  groupId: number;
 }
 
 // Sichtbarkeits-Sektionen des berechneten Kerns (Bio ist immer sichtbar).

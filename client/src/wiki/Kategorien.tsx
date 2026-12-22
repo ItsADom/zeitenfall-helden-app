@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import type { WikiKategorie } from '@shared/wikiTypen';
 import { useGeteilt } from '../live/useGeteilt';

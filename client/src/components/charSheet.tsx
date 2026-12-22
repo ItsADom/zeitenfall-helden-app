@@ -20,7 +20,7 @@ import { bogenBoni, diffVorteile } from '@shared/vorteile';
 import type { KoerperEintrag, KoerperForm } from '@shared/koerper';
 import { diffKoerper } from '@shared/koerper';
 import type { CoinPouch, CurrencySystem } from '@shared/currency';
-import { apiGet, apiPost, apiPut } from '../api';
+import { apiGet, apiPut } from '../api';
 import { useAuth, useThemeControls } from '../App';
 import { statusText, useGeteilt, type Teil } from '../live/useGeteilt';
 import { useKataloge } from '../live/kataloge';

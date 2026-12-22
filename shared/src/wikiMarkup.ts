@@ -455,7 +455,6 @@ function alleKnoten(
 }
 
 const KEIN_BLOCK = () => {};
-const KEIN_INLINE = () => {};
 
 function inlineText(kinder: WikiInline[]): string {
   const teile: string[] = [];

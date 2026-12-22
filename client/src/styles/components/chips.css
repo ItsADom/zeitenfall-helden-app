@@ -130,33 +130,7 @@ button.small.active,
   font-size: 0.8125rem;
   color: var(--muted);
   transition: all 0.13s;
-  /* Beim Ziehen soll die Beschriftung nicht markiert werden */
   user-select: none;
-}
-/* Verschiebbare Reiter: Übersicht und Heldenbrief bleiben, wo sie sind. */
-.tabs button.movable {
-  cursor: grab;
-}
-.tabs button.dragging {
-  opacity: 0.45;
-  cursor: grabbing;
-}
-/* Einfügemarke in der 6px-Lücke zwischen zwei Reitern */
-.tabs button.drop-before::before,
-.tabs button.drop-after::after {
-  content: '';
-  position: absolute;
-  top: 1px;
-  bottom: 1px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-.tabs button.drop-before::before {
-  left: -5px;
-}
-.tabs button.drop-after::after {
-  right: -5px;
 }
 .tabs button:hover {
   color: var(--accent);

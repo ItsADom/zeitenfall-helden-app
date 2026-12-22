@@ -15,7 +15,6 @@ import type {
   ClientToServerMessage,
   LabelOverlayData,
   MeasureOverlayData,
-  CoopPoolRequest,
   ExpressionRollPayload,
   FeedEntry,
   GroupRollRequest,
@@ -55,9 +54,8 @@ import {
   type AttrRowCode,
   type DiceExpression,
 } from 'shared';
-import crypto from 'node:crypto';
 import { getSessionToken, userForToken } from './auth.js';
-import { activeSheetId, displayName as formDisplayName, loadItems, loadList, loadNaturalArmor, loadStats } from './characterData.js';
+import { activeSheetId, displayName as formDisplayName, loadItems, loadList, loadNaturalArmor } from './characterData.js';
 import { db } from './db.js';
 import { performExpressionRoll, performProbeRoll, rollD20, rollSeed } from './dice.js';
 import { computeProbeForCharacter, makeNameLookup, parseProbeSource, type NamedProbe } from './diceSource.js';

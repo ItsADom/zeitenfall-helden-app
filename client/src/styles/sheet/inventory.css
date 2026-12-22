@@ -242,7 +242,6 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.chip-rs,
 .zone-rs {
   color: var(--accent);
   font-weight: 700;
