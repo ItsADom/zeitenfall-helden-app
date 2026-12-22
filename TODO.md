@@ -42,13 +42,16 @@ concept worked out (and sign-off) before building. Do not assume a sketch to be 
    - Proposed: own order (default), name, weight, amount; sorts within the category
      groups; remembered per browser; only changes the view, so the own order is
      kept and dragging to reorder is off while sorted. Same for the group inventory.
-- [ready] **Leave a container out of the item search (Ctrl+K)**: a switch in the
-  container's dialog, stored on the container, so it travels with it and counts for
-  everyone.
-   - Proposed: the search says "3 Treffer in ausgeblendeten Behältern" with a button
-     to show them, so nothing seems lost.
-   - Open: houses and rooms of the group inventory are only names, not items. Same
-     switch there, or containers only?
+- [ready] **Leave rooms out of the item search (Ctrl+K)**: some players keep the
+  contents of their bank locker in the group inventory, but can't get at them all
+  the time.
+   - A switch per room and per house of the group inventory (a house covers all its
+     rooms), counting for the whole group. It covers everything in there, also items
+     inside containers. Containers get no switch of their own.
+   - The search says "3 Treffer in ausgeblendeten Räumen" with a button to show
+     them, so nothing seems lost. Only this search is affected, not the inventory.
+   - Houses and rooms are only names (`group_houses`, `group_rooms`), so the switch
+     has to survive renaming them.
 - [ready] **Pet details**: a "Tier" block on a companion's sheet. Reitbarkeit (free
   text), Zugkraft (kg), Bindungsgrad (0 to 100, as a bar; player and GM may change
   it), Fütterung (what, how often, how much per day). Information only, no hunger
