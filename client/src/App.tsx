@@ -19,6 +19,7 @@ import { RequestsProvider, PendingBadge } from './components/requests';
 import { DicePanelProvider, useDicePanel } from './components/dice/DicePanelProvider';
 import { WartungProvider } from './components/wartung';
 import { NeustartOverlay } from './components/NeustartOverlay';
+import { Fehlergrenze, Fehlerseite } from './components/Fehlergrenze';
 import WichtigerWurfOverlay from './components/dice/WichtigerWurfOverlay';
 import KonamiPartyOverlay from './components/KonamiPartyOverlay';
 import DicePanel from './components/dice/DicePanel';
@@ -285,6 +286,7 @@ export default function App() {
         </button>
       </header>
       <main>
+        <Fehlergrenze ersatz={<Fehlerseite />}>
         <Suspense fallback={<p className="muted">Lade…</p>}>
         <Routes>
           <Route path="/" element={<HomePage onCompassClick={handleCompassClick} />} />
@@ -321,8 +323,17 @@ export default function App() {
           <Route path="*" element={<Navigate to="/charaktere" />} />
         </Routes>
         </Suspense>
+        </Fehlergrenze>
       </main>
       </div>
+      {/* Dock and overlays apart from the page: a crash in one leaves the other. */}
+      <Fehlergrenze
+        ersatz={
+          <button type="button" className="small dock-abgestuerzt" onClick={() => window.location.reload()}>
+            Chat abgestürzt: neu laden
+          </button>
+        }
+      >
       <DicePanelDock />
       {/* Over the dock (which it ends by flying into), but under the restart
           screen: a redeploy beats any performance. */}
@@ -330,6 +341,7 @@ export default function App() {
       {/* Geheimes Easter Egg (Konami-Code) — siehe KonamiPartyOverlay.tsx.
           Hört global auf die Tastatur, nicht nur im Chat-Eingabefeld. */}
       <KonamiPartyOverlay />
+      </Fehlergrenze>
       {/* Ganz zuletzt und außerhalb von <main>: der Wartebildschirm muss alles
           überdecken, den Würfel-Dock eingeschlossen. */}
       <NeustartOverlay />

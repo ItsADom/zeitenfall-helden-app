@@ -17,7 +17,8 @@ import {
   verifyPassword,
 } from './auth.js';
 import type { SessionUser } from './auth.js';
-import { createAttemptLimiter, clientIp } from './rateLimit.js';
+import { clientFehler, leereClientFehler, merkeClientFehler } from './clientFehler.js';
+import { createAttemptLimiter, createTokenBucket, clientIp } from './rateLimit.js';
 import { wikiApi } from './wiki/router.js';
 import { weltkarteApi } from './weltkarte/router.js';
 import { kalenderApi } from './kalender/router.js';
@@ -3362,6 +3363,26 @@ api.get('/admin/deploy/status', requireAuth, requireAdmin, (_req, res) => {
   // reply, without having to observe a connection drop that a fast restart may
   // never give it a chance to see.
   res.json({ verfuegbar: deployVerfuegbar(), boot: BOOT_ID, status: leseDeployStatus() });
+});
+
+// Errors in somebody's browser: reported by the page itself
+// (client/src/fehlerMelden.ts), read by admins in the Wartung tab. One bucket
+// for everybody: a broken release crashes for all at once, and the first few
+// reports already say everything. Beyond it the report is dropped, still
+// answered with ok, since the page could do nothing about a refusal.
+const fehlerEimer = createTokenBucket({ capacity: 30, refillPerSec: 0.2 });
+api.post('/client-fehler', requireAuth, (req, res) => {
+  if (fehlerEimer.take()) merkeClientFehler(req.body, req.user!.username, req.get('user-agent') ?? '');
+  res.json({ ok: true });
+});
+
+api.get('/admin/client-fehler', requireAuth, requireAdmin, (_req, res) => {
+  res.json(clientFehler());
+});
+
+api.delete('/admin/client-fehler', requireAuth, requireAdmin, (_req, res) => {
+  leereClientFehler();
+  res.json({ ok: true });
 });
 
 // The server's own backups and the check each one got when it was written

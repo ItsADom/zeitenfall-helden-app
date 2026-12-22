@@ -68,6 +68,7 @@ const REGELN: Regel[] = [
   [/^\/me\/displayname$/, (_m, req) => (req.user ? nutzer(req.user.id) : [])],
   [/^\/me\//, NICHTS],
   [/^\/easter-eggs\//, NICHTS],
+  [/^\/client-fehler$/, NICHTS],
 
   [/^\/characters$/, () => ['liste', 'anfragen']],
   [/^\/characters\/([^/]+)\/request$/, ([, id]) => [...charakter(id), 'liste', 'anfragen']],
@@ -99,7 +100,7 @@ const REGELN: Regel[] = [
   // The new character's id isn't in the request: every group page looks again.
   [/^\/admin\/characters(\/import)?$/, () => ['liste', 'anfragen', 'gruppe:alle', 'uebersicht:alle']],
   [/^\/admin\/characters\/([^/]+)\//, ([, id]) => charakter(id)],
-  [/^\/admin\/(bilder-aufraeumen|deploy)(\/|$)/, NICHTS],
+  [/^\/admin\/(bilder-aufraeumen|deploy|client-fehler)(\/|$)/, NICHTS],
 
   // Reading marks concern only the reader (all of their tabs).
   [/^\/wiki\/(gelesen|alle-gelesen)$/, (_m, req) => (req.user ? [`wiki@${req.user.id}`] : [])],

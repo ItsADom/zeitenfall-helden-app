@@ -145,3 +145,29 @@
   font: inherit;
 }
 
+/* ── Fehlerseite (components/Fehlergrenze.tsx) ───────────────────────────── */
+.fehlerseite {
+  max-width: 36rem;
+  margin: 12vh auto 0;
+  text-align: center;
+}
+.fehlerseite-knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1.2rem;
+}
+.dock-abgestuerzt {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+}
+.client-fehler {
+  margin-bottom: 0.6rem;
+}
+.client-fehler summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}

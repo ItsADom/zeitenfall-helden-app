@@ -751,6 +751,20 @@ db.exec(`
     form TEXT NOT NULL DEFAULT 'schlank'
   );
 
+  -- Errors reported by browsers (clientFehler.ts), one row per distinct error.
+  CREATE TABLE IF NOT EXISTS client_fehler (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    schluessel TEXT NOT NULL UNIQUE,
+    meldung TEXT NOT NULL,
+    stack TEXT NOT NULL DEFAULT '',
+    pfad TEXT NOT NULL DEFAULT '',
+    browser TEXT NOT NULL DEFAULT '',
+    nutzer TEXT NOT NULL DEFAULT '',
+    anzahl INTEGER NOT NULL DEFAULT 1,
+    zuerst INTEGER NOT NULL,
+    zuletzt INTEGER NOT NULL
+  );
+
   -- Kleiner Schlüssel/Wert-Speicher für App-weite Merker (kein Charakterbezug).
   -- Aktuell: Wasserstand des Changelog→Discord-Spiegels (server/discord.ts).
   CREATE TABLE IF NOT EXISTS app_meta (
