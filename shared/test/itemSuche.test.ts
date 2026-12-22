@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entferneAus, itemOrt, makeItem, sucheItems } from '../src/index.js';
+import { entferneAus, istSucheAus, itemOrt, makeItem, sucheItems } from '../src/index.js';
 
 const tasche = makeItem({ uid: 't', name: 'Rucksack', istBehaelter: true });
 const items = [
@@ -21,6 +21,20 @@ describe('sucheItems', () => {
     expect(uids('seil')).toEqual([]);
     expect(uids('  ')).toEqual([]);
   });
+});
+
+it('istSucheAus: a room or a whole house, also for what lies in containers there', () => {
+  const liste = [
+    makeItem({ uid: 'truhe', istBehaelter: true, haus: 'Bank', raum: 'Fach' }),
+    makeItem({ uid: 'beutel', istBehaelter: true, location: 'behaelter', containerUid: 'truhe' }),
+    makeItem({ uid: 'ring', location: 'behaelter', containerUid: 'beutel' }),
+    makeItem({ uid: 'tisch', haus: 'Bank', raum: 'Halle' }),
+    makeItem({ uid: 'lose' }),
+  ];
+  const aus = (a: { haus: string; raum: string }[]) => liste.filter((it) => istSucheAus(it, liste, a)).map((it) => it.uid);
+  expect(aus([{ haus: 'Bank', raum: 'Fach' }])).toEqual(['truhe', 'beutel', 'ring']);
+  expect(aus([{ haus: 'Bank', raum: '' }])).toEqual(['truhe', 'beutel', 'ring', 'tisch']);
+  expect(aus([{ haus: 'Villa', raum: 'Fach' }])).toEqual([]);
 });
 
 it('itemOrt names container, zone, house and room', () => {

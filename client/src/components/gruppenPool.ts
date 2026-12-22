@@ -1,4 +1,5 @@
 import type { Item } from '@shared/items';
+import type { SucheAus } from '@shared/itemSuche';
 import { charakterZiele, type MoveTarget, type ZielCharakter } from './itemDialogs';
 
 /** The part of GET /api/groups/:id that the group's inventory needs (group page, InventarSuche). */
@@ -8,6 +9,8 @@ export interface GruppenPool {
   itemCategories: string[];
   houses: string[];
   roomsByHaus: Record<string, string[]>;
+  /** Houses and rooms the inventory search leaves out. */
+  sucheAus: SucheAus[];
 }
 
 /** Where the items sit in it (see `pool` in live/teile.ts). */

@@ -80,6 +80,7 @@ import type {
   ItemBonusKind,
   ItemLocation,
   ItemOwnerType,
+  SucheAus,
   ItemText,
   ResourceInput,
   Resources,
@@ -1897,6 +1898,16 @@ export function loadRoomsForGroup(groupId: number): Record<string, string[]> {
     out[r.haus] = list;
   }
   return out;
+}
+
+/** Houses (raum '') and rooms that the inventory search leaves out. */
+export function loadSucheAus(groupId: number): SucheAus[] {
+  return db
+    .prepare(
+      `SELECT name AS haus, '' AS raum FROM group_houses WHERE group_id = ? AND suche_aus = 1
+       UNION ALL SELECT haus, name AS raum FROM group_rooms WHERE group_id = ? AND suche_aus = 1`,
+    )
+    .all(groupId, groupId) as SucheAus[];
 }
 
 // Legt für einen Hausnamen, der bisher nur als Text an Gegenständen steht, die

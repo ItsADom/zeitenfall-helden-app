@@ -24,6 +24,26 @@ export function sucheItems(items: readonly Item[], eingabe: string): Item[] {
   return treffer.sort((a, b) => a.rang - b.rang || a.it.name.localeCompare(b.it.name, 'de')).map((t) => t.it);
 }
 
+/** A house (raum '') or a room of the group's inventory that the search leaves out, e.g. a bank locker. */
+export interface SucheAus {
+  haus: string;
+  raum: string;
+}
+
+/** Only the outermost container carries house and room, its contents lie where it does. */
+export function istSucheAus(item: Item, items: readonly Item[], aus: readonly SucheAus[]): boolean {
+  if (aus.length === 0) return false;
+  let ort = item;
+  const gesehen = new Set<string>();
+  while (ort.location === 'behaelter' && !gesehen.has(ort.uid)) {
+    gesehen.add(ort.uid);
+    const behaelter = items.find((x) => x.uid === ort.containerUid);
+    if (!behaelter) break;
+    ort = behaelter;
+  }
+  return ort.haus !== '' && aus.some((a) => a.haus === ort.haus && (a.raum === '' || a.raum === ort.raum));
+}
+
 /** Where an item is, in words: container, body zone or (pool) house and room. '' = lying loose. */
 export function itemOrt(item: Item, items: readonly Item[]): string {
   if (item.location === 'behaelter') return items.find((x) => x.uid === item.containerUid)?.name ?? '';

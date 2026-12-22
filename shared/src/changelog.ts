@@ -262,9 +262,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         ],
       },
       {
-        title: 'Inventar von überall durchsuchen',
+        title: 'Inventar durchsuchen und sortieren',
         added: [
           'Die Lupe in der Kopfleiste oder Strg+K öffnet auf jeder Seite eine Suche nach Gegenständen, im Inventar des aktiven Charakters und im Gruppeninventar. Gesucht wird nach Name und Kategorie; jeder Treffer zeigt, wo der Gegenstand liegt.',
+          'Unter „Häuser verwalten“ lassen sich Häuser und Räume des Gruppeninventars aus dieser Suche ausblenden, etwa ein Bankschließfach. Das gilt für die ganze Gruppe. Treffer dort zeigt die Suche als Zahl an und auf Knopfdruck vollständig.',
+          'Jeder Behälter hat im Kopf eine eigene Sortierung für seinen Inhalt: nach Name, Gewicht oder Anzahl, jeweils innerhalb der Kategorien. Die eigene Reihenfolge bleibt dabei erhalten und lässt sich jederzeit wieder wählen.',
           'Ein Treffer öffnet direkt den Dialog des Gegenstands: bearbeiten, Ladung verwenden, duplizieren, verschieben oder löschen, ohne die Seite zu verlassen.',
         ],
       },

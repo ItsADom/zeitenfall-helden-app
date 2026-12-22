@@ -17,8 +17,10 @@ const MAX_ZEILEN = 200;
 interface DbZeile {
   id: number;
   name: string;
+  sucheAus?: number;
 }
 const alsZeile = (r: DbZeile): NamensZeile => ({ uid: String(r.id), name: r.name });
+const alsOrt = (r: DbZeile): NamensZeile => ({ ...alsZeile(r), sucheAus: !!r.sucheAus });
 
 function zeilenAus(raw: unknown): NamensZeile[] {
   const gesehen = new Set<string>();
@@ -26,7 +28,7 @@ function zeilenAus(raw: unknown): NamensZeile[] {
     const uid = String(r?.uid ?? '');
     if (!uid || gesehen.has(uid)) return [];
     gesehen.add(uid);
-    return [{ uid, name: String(r?.name ?? '').trim().slice(0, MAX_NAME) }];
+    return [{ uid, name: String(r?.name ?? '').trim().slice(0, MAX_NAME), sucheAus: r?.sucheAus === true }];
   });
 }
 
@@ -94,13 +96,13 @@ export function verwalteKategorien(ownerType: ItemOwnerType, ownerId: number, bo
 // --- houses and their rooms (group pool only) ---
 
 const haeuserDb = (groupId: number) =>
-  db.prepare('SELECT id, name FROM group_houses WHERE group_id = ? ORDER BY pos, id').all(groupId) as DbZeile[];
+  db.prepare('SELECT id, name, suche_aus AS sucheAus FROM group_houses WHERE group_id = ? ORDER BY pos, id').all(groupId) as DbZeile[];
 const raeumeDb = (groupId: number) =>
-  db.prepare('SELECT id, haus, name FROM group_rooms WHERE group_id = ? ORDER BY pos, id').all(groupId) as (DbZeile & { haus: string })[];
+  db.prepare('SELECT id, haus, name, suche_aus AS sucheAus FROM group_rooms WHERE group_id = ? ORDER BY pos, id').all(groupId) as (DbZeile & { haus: string })[];
 
 export function ladeHaeuser(groupId: number): HausZeile[] {
   const raeume = raeumeDb(groupId);
-  return haeuserDb(groupId).map((h) => ({ ...alsZeile(h), raeume: raeume.filter((r) => r.haus === h.name).map(alsZeile) }));
+  return haeuserDb(groupId).map((h) => ({ ...alsOrt(h), raeume: raeume.filter((r) => r.haus === h.name).map(alsOrt) }));
 }
 
 function haeuserAus(raw: unknown): HausZeile[] {
@@ -120,7 +122,7 @@ export function verwalteHaeuser(groupId: number, body: unknown): HausZeile[] | n
 
     // Rooms first, while the items still carry the stored house names.
     const raum = db.prepare("UPDATE char_items SET raum = ? WHERE owner_type = 'group' AND owner_id = ? AND haus = ? AND raum = ?");
-    const raeume: { id?: number; haus: string; name: string }[] = [];
+    const raeume: { id?: number; haus: string; name: string; sucheAus: boolean }[] = [];
     for (const h of zusammen) {
       const alt = nameDesHauses.get(h.uid);
       const haus = (alt !== undefined && neueNamen.get(alt)) || h.name;
@@ -128,18 +130,18 @@ export function verwalteHaeuser(groupId: number, body: unknown): HausZeile[] | n
       const r = auswerten(alteRaeume.filter((x) => x.haus === alt), h.raeume);
       if (alt !== undefined) umbenennen(r.neueNamen, (von, nach) => raum.run(nach, groupId, alt, von));
       // Houses that became one bring their rooms together.
-      for (const z of r.zeilen) if (!raeume.some((x) => x.haus === haus && x.name === z.name)) raeume.push({ id: z.id, haus, name: z.name });
+      for (const z of r.zeilen) if (!raeume.some((x) => x.haus === haus && x.name === z.name)) raeume.push({ id: z.id, haus, name: z.name, sucheAus: !!z.quelle.sucheAus });
     }
     // Rows whose house has no row of its own aren't shown in the dialog: leave them.
-    raeume.push(...alteRaeume.filter((r) => !gespeichert.some((h) => h.name === r.haus)));
+    raeume.push(...alteRaeume.filter((r) => !gespeichert.some((h) => h.name === r.haus)).map((r) => ({ ...r, sucheAus: !!r.sucheAus })));
 
     const hausWeg = db.prepare("UPDATE char_items SET haus = '', raum = '' WHERE owner_type = 'group' AND owner_id = ? AND haus = ?");
     const hausNeu = db.prepare("UPDATE char_items SET haus = ? WHERE owner_type = 'group' AND owner_id = ? AND haus = ?");
     umbenennen(neueNamen, (von, nach) => (nach ? hausNeu.run(nach, groupId, von) : hausWeg.run(groupId, von)));
 
     // Written in place: a house keeps its id for life, its gallery hangs off it.
-    const ids = new Set(ersetzeZeilen('group_houses', { group_id: groupId }, zeilen.map(({ id, name }) => ({ id, werte: { name } }))));
-    ersetzeZeilen('group_rooms', { group_id: groupId }, raeume.map(({ id, haus, name }) => ({ id, werte: { haus, name } })));
+    const ids = new Set(ersetzeZeilen('group_houses', { group_id: groupId }, zeilen.map(({ id, name, quelle }) => ({ id, werte: { name, suche_aus: quelle.sucheAus ? 1 : 0 } }))));
+    ersetzeZeilen('group_rooms', { group_id: groupId }, raeume.map(({ id, haus, name, sucheAus }) => ({ id, werte: { haus, name, suche_aus: sucheAus ? 1 : 0 } })));
     return gespeichert.filter((h) => !ids.has(h.id)).map((h) => h.id);
   })();
   // The images live in helden-assets.db, outside the transaction.

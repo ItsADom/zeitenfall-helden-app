@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import { ACCESS_DENIED, abgleichen, blockWert, LIST_SECTION_IDS, MAX_TAB_KEYS, normalizeColumns, normalizeTabOrder, normalizeWidths, ohneVerborgeneItems } from 'shared';
-import type { BilderAufraeumStatus, CoinPouch, Item, ItemOwnerType, SicherungsStatus, UserInfo } from 'shared';
+import type { BilderAufraeumStatus, CoinPouch, Item, ItemOwnerType, SicherungsStatus, SucheAus, UserInfo } from 'shared';
 import { MAX_CHIME_BYTES, istWavKopf } from 'shared';
 import { instanceGate, mayEnter } from './accessGate.js';
 import {
@@ -110,6 +110,7 @@ import {
   loadHouses,
   loadHouseIds,
   loadRoomsForGroup,
+  loadSucheAus,
   loadPouches,
   loadGroupPouch,
   saveGroupPouch,
@@ -847,6 +848,7 @@ api.get('/groups/:id', requireAuth, (req, res) => {
   let houses: string[] = [];
   let houseIds: Record<string, number> = {};
   let roomsByHaus: Record<string, string[]> = {};
+  let sucheAus: SucheAus[] = [];
   // Gruppenkasse: derselbe Event-Gruppen-Ausschluss wie Gruppenpool/Häuser
   // oben — Event-Gruppen bekommen keinen gemeinsamen Topf.
   let pouch: CoinPouch | null = null;
@@ -862,6 +864,7 @@ api.get('/groups/:id', requireAuth, (req, res) => {
     houses = loadHouses(groupId);
     houseIds = loadHouseIds(groupId);
     roomsByHaus = loadRoomsForGroup(groupId);
+    sucheAus = loadSucheAus(groupId);
     pouch = loadGroupPouch(groupId);
   }
   res.json({
@@ -874,6 +877,7 @@ api.get('/groups/:id', requireAuth, (req, res) => {
     houses,
     houseIds,
     roomsByHaus,
+    sucheAus,
     pouch,
   });
 });

@@ -8,6 +8,7 @@ import type { SpecialEnergyCatalogRow, TalentCatalogRow } from './charSheet';
 import { Field, NumInput } from './inputs';
 import { ItemTexteAnzeige } from './ItemTexte';
 import { CollapsedText } from './notes';
+import { SortierAuswahl, useItemSortierung } from './itemSortierung';
 import { usePersistedState } from './persist';
 import { useSearchHeight } from './stickyChrome';
 
@@ -115,6 +116,7 @@ export default function PoolInventory({
   const [addItemFor, setAddItemFor] = useState<string | null>(null);
   const [editUid, setEditUid] = useState<string | null>(null);
   const [collapsed, setCollapsed] = usePersistedState<string[]>(`${storageKey}:collapsed`, []);
+  const sortierung = useItemSortierung(`${storageKey}:sort`);
   const isColl = (k: string) => collapsed.includes(k);
   const toggleColl = (k: string) => setCollapsed((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
   // Suche (Spieler-Feedback, Gruppeninventare werden schnell groß): dasselbe
@@ -253,13 +255,14 @@ export default function PoolInventory({
   const prefillHaus = availableHouses ? (activeHaus === OHNE_HAUS ? '' : activeHaus) : undefined;
   const prefillRaum = availableHouses && activeRaum !== ALLE_RAEUME ? activeRaum : undefined;
 
-  const row = (it: Item, target: DropTarget, hint?: string) => (
+  // `vor`: drop in front of this row; not while sorted, the own order isn't visible then.
+  const row = (it: Item, target: DropTarget, vor?: string, hint?: string) => (
     <tr
       key={it.uid}
-      className={`inv-row${isOver(target, it.uid) ? ' inv-row-drop-before' : ''}`}
+      className={`inv-row${vor && isOver(target, vor) ? ' inv-row-drop-before' : ''}`}
       title="Klicken für Details — Bearbeiten, Duplizieren, Löschen, Verschieben"
       onClick={() => setEditUid(it.uid)}
-      {...dropHandlers(target, it.uid)}
+      {...dropHandlers(target, vor)}
     >
       <td className="grip-cell" onClick={(e) => e.stopPropagation()}>
         <span
@@ -325,10 +328,10 @@ export default function PoolInventory({
 
   const groupedRows = (list: Item[], base: DropTarget) =>
     catsOf(list).map((cat) => {
-      const rows = list.filter((it) => it.kategorie === cat);
+      const keyBase = base.containerUid || '__loose';
+      const rows = sortierung.sortiert(keyBase, list.filter((it) => it.kategorie === cat));
       const sum = rows.reduce((s, it) => s + itemGewicht(it), 0);
       const target: DropTarget = { ...base, patch: { ...base.patch, kategorie: cat } };
-      const keyBase = base.containerUid || '__loose';
       const catKey = `cat:${keyBase}:${cat}`;
       const open = q !== '' || !isColl(catKey);
       return (
@@ -349,7 +352,7 @@ export default function PoolInventory({
               </button>
             </td>
           </tr>
-          {open && rows.map((it) => row(it, target, ortHinweis(it)))}
+          {open && rows.map((it) => row(it, target, sortierung.art(keyBase) === '' ? it.uid : undefined, ortHinweis(it)))}
         </Fragment>
       );
     });
@@ -437,7 +440,8 @@ export default function PoolInventory({
                 {ortHinweis(c) && <> · {ortHinweis(c)}</>}
               </span>
               <span className="head-rule" aria-hidden />
-              <span className="panel-actions" onClick={(e) => e.stopPropagation()}>
+              <span className="panel-actions" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                {open && <SortierAuswahl behaelter={c.uid} name={c.name} sortierung={sortierung} />}
                 <button type="button" className="small" onClick={() => setEditUid(c.uid)}>
                   Bearbeiten
                 </button>
@@ -474,6 +478,9 @@ export default function PoolInventory({
 
       {looseFiltered.length > 0 && (
         <div className="panel">
+          <div className="inv-sort-zeile">
+            <SortierAuswahl behaelter="__loose" name="Ohne Behälter" sortierung={sortierung} />
+          </div>
           <div className="table-wrap">
             <table className="sheet inv-table">
               {colgroup}

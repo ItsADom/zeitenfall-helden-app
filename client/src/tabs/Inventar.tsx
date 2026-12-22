@@ -9,6 +9,7 @@ import { AddContainerDialog } from '../components/itemDialogs';
 import { Field, NumInput } from '../components/inputs';
 import { ItemTexteAnzeige } from '../components/ItemTexte';
 import { CollapsedText } from '../components/notes';
+import { SortierAuswahl, useItemSortierung } from '../components/itemSortierung';
 import { usePersistedState } from '../components/persist';
 import { TraglastPanel } from '../components/TraglastPanel';
 import { useSearchHeight } from '../components/stickyChrome';
@@ -61,6 +62,7 @@ export default function InventarTab() {
   const [catDialogOpen, setCatDialogOpen] = useState(false);
   const [itemDlg, setItemDlg] = useState<BogenItemZustand>(null);
   const [collapsed, setCollapsed] = usePersistedState<string[]>('inv:collapsed', []);
+  const sortierung = useItemSortierung('inv:sort');
   const isColl = (k: string) => collapsed.includes(k);
   const toggleColl = (k: string) => setCollapsed((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
   // Suche (Spieler-Feedback, große Gruppeninventare): dasselbe Muster wie
@@ -143,13 +145,14 @@ export default function InventarTab() {
   // selbst editierbar (stoppt die Ausbreitung, damit ein Klick hinein nicht den
   // Dialog öffnet); der Ziehgriff stoppt sie ebenfalls, damit ein bloßer Klick
   // darauf nicht versehentlich den Dialog aufreißt.
-  const row = (it: Item, target: DropTarget) => (
+  // `vor`: drop in front of this row; not while sorted, the own order isn't visible then.
+  const row = (it: Item, target: DropTarget, vor?: string) => (
     <tr
       key={it.uid}
-      className={`inv-row${isOver(target, it.uid) ? ' inv-row-drop-before' : ''}`}
+      className={`inv-row${vor && isOver(target, vor) ? ' inv-row-drop-before' : ''}`}
       title="Klicken für Details — Bearbeiten, Duplizieren, Löschen"
       onClick={() => setItemDlg({ uid: it.uid })}
-      {...dropHandlers(target, it.uid)}
+      {...dropHandlers(target, vor)}
     >
       <td className="grip-cell" onClick={(e) => e.stopPropagation()}>
         <span
@@ -195,7 +198,7 @@ export default function InventarTab() {
   const groupedRows = (list: Item[], base: DropTarget) => {
     const keyBase = base.containerUid || '__loose';
     return catsOf(list).map((cat) => {
-      const rows = list.filter((it) => it.kategorie === cat);
+      const rows = sortierung.sortiert(keyBase, list.filter((it) => it.kategorie === cat));
       const sum = rows.reduce((s, it) => s + itemGewicht(it), 0);
       const target: DropTarget = { ...base, kategorie: cat };
       const catKey = `cat:${keyBase}:${cat}`;
@@ -218,7 +221,7 @@ export default function InventarTab() {
               </button>
             </td>
           </tr>
-          {open && rows.map((it) => row(it, target))}
+          {open && rows.map((it) => row(it, target, sortierung.art(keyBase) === '' ? it.uid : undefined))}
         </Fragment>
       );
     });
@@ -311,13 +314,14 @@ export default function InventarTab() {
                 {!stueck && c.gewichtsreduktion > 0 && ` · ${c.gewichtsreduktion}% Reduktion`}
               </span>
               <span className="head-rule" aria-hidden />
-              {kannAnlegen && (
-                <span className="panel-actions" onClick={(e) => e.stopPropagation()}>
+              <span className="panel-actions" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                {open && <SortierAuswahl behaelter={c.uid} name={c.name} sortierung={sortierung} />}
+                {kannAnlegen && (
                   <button type="button" className="small" onClick={() => setItemDlg({ uid: c.uid })}>
                     Bearbeiten
                   </button>
-                </span>
-              )}
+                )}
+              </span>
               <span className="chev" aria-hidden>{open ? '▾' : '▸'}</span>
             </h3>
             {open && (
@@ -370,6 +374,11 @@ export default function InventarTab() {
               Alt-Bestand und frisch zugeschobene Gegenstände — in einen Behälter ziehen oder zu Ausrüstung
             </span>
             <span className="head-rule" aria-hidden />
+            {(q !== '' || !isColl('__loose')) && (
+              <span className="panel-actions" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                <SortierAuswahl behaelter="__loose" name="Nicht in einem Behälter" sortierung={sortierung} />
+              </span>
+            )}
             <span className="chev" aria-hidden>{q !== '' || !isColl('__loose') ? '▾' : '▸'}</span>
           </h3>
           {(q !== '' || !isColl('__loose')) && (

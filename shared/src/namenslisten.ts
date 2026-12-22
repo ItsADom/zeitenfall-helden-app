@@ -4,6 +4,8 @@
 export interface NamensZeile {
   uid: string;
   name: string;
+  /** Houses and rooms only: their items stay out of the inventory search (Ctrl+K). */
+  sucheAus?: boolean;
 }
 
 export interface HausZeile extends NamensZeile {

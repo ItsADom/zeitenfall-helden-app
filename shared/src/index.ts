@@ -4,6 +4,7 @@ export * from './sections.js';
 export * from './dynamicSections.js';
 export * from './items.js';
 export * from './itemSuche.js';
+export * from './itemSortierung.js';
 export * from './equipmentPresets.js';
 export * from './currency.js';
 export * from './abilities.js';

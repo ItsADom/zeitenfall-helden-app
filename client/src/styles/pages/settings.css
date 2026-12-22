@@ -48,6 +48,20 @@
 .cat-row input {
   width: 18em;
 }
+/* House or room left out of the inventory search: the magnifier is struck through. */
+.suche-aus {
+  position: relative;
+}
+.suche-aus--an {
+  opacity: 0.6;
+}
+.suche-aus--an::after {
+  content: '';
+  position: absolute;
+  inset: 50% 15% auto;
+  border-top: 2px solid var(--error-text);
+  transform: rotate(-45deg);
+}
 .tabm-row {
   display: inline-flex;
   align-items: center;

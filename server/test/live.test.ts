@@ -314,6 +314,23 @@ describe('two people save one block', () => {
       expect(await item('hs')).toMatchObject({ haus: '', raum: '' });
     });
 
+    it('leaving a room out of the search outlives a rename and an older client', async () => {
+      const pfad = `/groups/${gruppe}/houses/manage`;
+      const aus = async () => (await s.api('GET', `/groups/${gruppe}`, spieler)).body.sucheAus;
+      const alt = await lese(pfad);
+      await sende(gm, pfad, alt, [...alt, neu('Bank', { raeume: [neu('Fach', { sucheAus: true }), neu('Halle')] })]);
+      expect(await aus()).toEqual([{ haus: 'Bank', raum: 'Fach' }]);
+      const basis = await lese(pfad);
+      const ohne = (h: any) => ({ uid: h.uid, name: h.name, raeume: h.raeume.map((r: any) => ({ uid: r.uid, name: r.name })) });
+      const bank = basis.at(-1) as any;
+      const umbenannt = { ...ohne(bank), name: 'Nordbank', raeume: [{ ...ohne(bank).raeume[0], name: 'Schließfach' }, ohne(bank).raeume[1]] };
+      await sende(gm, pfad, basis.map(ohne), [...basis.slice(0, -1).map(ohne), umbenannt]);
+      expect(await aus()).toEqual([{ haus: 'Nordbank', raum: 'Schließfach' }]);
+      const jetzt = await lese(pfad);
+      await sende(gm, pfad, jetzt, jetzt.map((h: any) => (h.name === 'Nordbank' ? { ...h, sucheAus: true } : h)));
+      expect(await aus()).toEqual([{ haus: 'Nordbank', raum: '' }, { haus: 'Nordbank', raum: 'Schließfach' }]);
+    });
+
     it('refuses the body of an older client and outsiders', async () => {
       const pfad = `/groups/${gruppe}/houses/manage`;
       const vorher = await lese(pfad);

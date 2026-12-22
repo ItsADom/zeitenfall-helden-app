@@ -380,6 +380,19 @@
   gap: 0.5rem;
   align-items: center;
 }
+/* Sorting of one container, in its head (or above loose items without one). */
+.inv-sort {
+  width: auto;
+  max-width: 11rem;
+  padding: 0.125rem 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.inv-sort-zeile {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}
 /* Sprung-Navigation der Einstellungen-Seite: klebt unter der Kopfzeile
    (gemessener Versatz, wie .talent-search/.inv-equip-drop). */
 .einst-nav {

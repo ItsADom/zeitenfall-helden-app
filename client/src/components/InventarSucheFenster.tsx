@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { itemOrt, sucheItems } from '@shared/itemSuche';
+import { istSucheAus, itemOrt, sucheItems, type SucheAus } from '@shared/itemSuche';
 import type { Item } from '@shared/items';
 import { apiGet } from '../api';
 import { useAuth } from '../App';
@@ -97,7 +97,7 @@ function Fenster({ offen, onZu, onFertig, sheet, groupId }: Props & { sheet: Cha
         <SuchDialog
           bereiche={[
             ...(sheet ? [{ quelle: 'charakter' as const, titel: sheet.info?.name ?? 'Charakter', items: eigene }] : []),
-            ...(groupId !== null ? [{ quelle: 'gruppe' as const, titel: g.daten ? `Gruppeninventar (${g.daten.group.name})` : 'Gruppeninventar', items: vorrat.items }] : []),
+            ...(groupId !== null ? [{ quelle: 'gruppe' as const, titel: g.daten ? `Gruppeninventar (${g.daten.group.name})` : 'Gruppeninventar', items: vorrat.items, aus: g.daten?.sucheAus }] : []),
           ]}
           laedt={(sheet !== null && !ctx && (sheet.loading || sheet.access === 'edit')) || (groupId !== null && g.daten === null && !g.fehler)}
           fehler={sheet?.error || g.fehler || (sheet?.info && sheet.access !== 'edit' ? 'Dieser Charakter lässt sich nicht bearbeiten.' : '')}
@@ -152,18 +152,24 @@ interface Bereich {
   quelle: Wahl['quelle'];
   titel: string;
   items: Item[];
+  aus?: SucheAus[];
 }
 
 function SuchDialog({ bereiche, laedt, fehler, onWahl, onClose }: { bereiche: Bereich[]; laedt: boolean; fehler: string; onWahl: (w: Wahl) => void; onClose: () => void }) {
   const [eingabe, setEingabe] = useState('');
   const [aktiv, setAktiv] = useState(0);
+  // Hidden rooms are shown for as long as the search stays open.
+  const [zeigeAus, setZeigeAus] = useState(false);
   const id = useId();
   const liste = useRef<HTMLDivElement>(null);
 
   // `ab`: position of the group's first hit in the whole list.
   let gesamt = 0;
+  let versteckt = 0;
   const gruppen = bereiche.map((b) => {
-    const alle = sucheItems(b.items, eingabe);
+    const gefunden = sucheItems(b.items, eingabe);
+    const alle = zeigeAus ? gefunden : gefunden.filter((it) => !istSucheAus(it, b.items, b.aus ?? []));
+    versteckt += gefunden.length - alle.length;
     const treffer = alle.slice(0, HOECHSTENS);
     const ab = gesamt;
     gesamt += treffer.length;
@@ -257,12 +263,20 @@ function SuchDialog({ bereiche, laedt, fehler, onWahl, onClose }: { bereiche: Be
             ),
         )}
       </div>
+      {versteckt > 0 && (
+        <p className="muted inv-suche-hinweis">
+          {versteckt} Treffer in ausgeblendeten Räumen{' '}
+          <button type="button" className="small" onClick={() => setZeigeAus(true)}>
+            Anzeigen
+          </button>
+        </p>
+      )}
       {laedt ? (
         <p className="muted inv-suche-hinweis">Lade…</p>
       ) : (
         !fehler && flach.length === 0 && (
           <p className="muted inv-suche-hinweis">
-            {eingabe.trim() !== '' ? 'Nichts gefunden.' : `Durchsucht: ${bereiche.map((b) => b.titel).join(', ')}`}
+            {eingabe.trim() !== '' ? (versteckt > 0 ? 'Sonst nichts gefunden.' : 'Nichts gefunden.') : `Durchsucht: ${bereiche.map((b) => b.titel).join(', ')}`}
           </p>
         )
       )}

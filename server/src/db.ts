@@ -2170,6 +2170,13 @@ db.exec('DROP TABLE IF EXISTS group_members');
   if (!cols.has('derived_from')) db.exec("ALTER TABLE char_abilities ADD COLUMN derived_from TEXT NOT NULL DEFAULT ''");
 }
 
+// Migration: houses and rooms the inventory search (Ctrl+K) leaves out, such as
+// a bank locker. 0 (searched as before) is right for every existing row.
+for (const tabelle of ['group_houses', 'group_rooms']) {
+  const cols = new Set((db.prepare(`PRAGMA table_info(${tabelle})`).all() as { name: string }[]).map((c) => c.name));
+  if (!cols.has('suche_aus')) db.exec(`ALTER TABLE ${tabelle} ADD COLUMN suche_aus INTEGER NOT NULL DEFAULT 0`);
+}
+
 // Legt die festen Zeilen (Attribute, Basiswerte, Energien, Bio, Meta) für einen Charakter an
 export function initCharacterRows(characterId: number, withPouches = true): void {
   const attr = db.prepare('INSERT OR IGNORE INTO char_attributes (character_id, attr) VALUES (?, ?)');
