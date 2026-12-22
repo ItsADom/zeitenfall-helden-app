@@ -667,6 +667,17 @@ becomes **layers** of drawn **shapes** with a **legend**.
   "Timelines" below for what else a row carries.
 - **A layer** is sent to a group only if at least one of its shapes is visible
   to it (Umriss or higher); then its name is sent too.
+- **A layer may concern only some groups** (`gilt`), because campaigns differ
+  and the GM's lens would otherwise show every layer. The setting is a default
+  (all groups, future ones included, or none) plus exceptions per group. A
+  group it doesn't concern never receives the layer, whatever its shapes say,
+  and under that group's lens it is gone from map and sidebar. It reveals
+  nothing by itself and touches no shape, reveal or deviation, so hiding is
+  undone by adding the layer again. UI: under the lens „Ausblenden" per layer
+  and „n weitere Ebenen" with + (asks first when shapes become visible at
+  once); in edit mode „Gilt für …" for all groups. A layer made under a lens
+  concerns that group only. Not a substitute for deviations: a region that
+  merely developed differently stays one layer.
 - **A legend entry** is sent to a group only if at least one shape that group
   sees as Bekannt points at it. Unrevealed beasts' names never leave the
   server.
@@ -894,6 +905,8 @@ New tables only (`CREATE TABLE IF NOT EXISTS`, no ALTER, no re-derive):
 ```
 map_layers          (id, map_id, name, sort, erstellt_von,
                      geloescht_at, created_at, updated_at)
+map_layer_limits    (layer_id)            -- row = concerns no group by default
+map_layer_exceptions (layer_id, group_id) -- the opposite of the default
 map_legend_entries  (id, layer_id, name, farbe, sort,
                      geloescht_at, created_at, updated_at)
 map_shapes          (id, layer_id, art 'flaeche'|'linie', punkte_json,

@@ -21,6 +21,7 @@ import {
   labelPunkt,
   zeileWeichtAb,
 } from '../src/weltkarteEbenen.js';
+import { GILT_FUER_ALLE, ebeneGilt, ebenenImBlick, sichtbareFormenFuer } from '../src/weltkarteEbenen.js';
 import type { EbeneVoll, FormVoll, FormZeile } from '../src/weltkarteEbenen.js';
 import type { KartenBetrachter, Punkt } from '../src/weltkarte.js';
 
@@ -72,6 +73,7 @@ function bestien(): { ebene: EbeneVoll; greif: FormVoll; mutter: FormVoll; gehei
       id: 7,
       name: 'Bestienreviere',
       sort: 0,
+      gilt: GILT_FUER_ALLE,
       legende: [
         { id: 2, name: 'Die Aschenmutter', farbe: '#aa3300', sort: 1 },
         { id: 1, name: 'Sturmgreif', farbe: '#3366cc', sort: 0 },
@@ -167,7 +169,7 @@ describe('ebenenFuerBetrachter: what a player receives', () => {
   });
 
   it('a layer without a visible shape is not sent, name included', () => {
-    const leer: EbeneVoll = { id: 9, name: 'Geheime Pfade', sort: 1, legende: [], formen: [form()] };
+    const leer: EbeneVoll = { id: 9, name: 'Geheime Pfade', sort: 1, gilt: GILT_FUER_ALLE, legende: [], formen: [form()] };
     expect(ebenenFuerBetrachter([leer], spieler(G1))).toEqual([]);
   });
 
@@ -191,7 +193,7 @@ describe('ebenenFuerBetrachter: what a player receives', () => {
 
   it('group shapes: own group sees and edits them, others never see them', () => {
     const eigen = form({ gruppeId: G1, name: 'Vermutete Grenze', art: 'linie', punkte: QUADRAT.slice(0, 2) });
-    const ebene: EbeneVoll = { id: 11, name: 'Notizen', sort: 0, legende: [], formen: [eigen] };
+    const ebene: EbeneVoll = { id: 11, name: 'Notizen', sort: 0, gilt: GILT_FUER_ALLE, legende: [], formen: [eigen] };
     const [e] = ebenenFuerBetrachter([ebene], spieler(G1));
     expect(e.formen[0]).toMatchObject({ gruppeId: G1, bearbeitbar: true, stufe: 'bekannt' });
     expect(ebenenFuerBetrachter([ebene], spieler(G2))).toEqual([]);
@@ -267,7 +269,7 @@ describe('live updates: who refetches', () => {
     expect([...(gruppenDieLegendeSehen(ebene, 3) as Set<number>)]).toEqual([]);
   });
   it('layer: union over its shapes, before and after', () => {
-    const vorher: EbeneVoll = { id: 1, name: 'x', sort: 0, legende: [], formen: [form({ zeilen: [zeile(G1, { stufe: 'umriss' })] })] };
+    const vorher: EbeneVoll = { id: 1, name: 'x', sort: 0, gilt: GILT_FUER_ALLE, legende: [], formen: [form({ zeilen: [zeile(G1, { stufe: 'umriss' })] })] };
     const nachher: EbeneVoll = { ...vorher, formen: [form({ zeilen: [zeile(G2, { stufe: 'bekannt' })] })] };
     expect([...(gruppenDieEbeneSehen(vorher) as Set<number>)]).toEqual([G1]);
     expect([...(betroffeneGruppenEbene(vorher, nachher) as Set<number>)].sort()).toEqual([G1, G2]);
@@ -353,6 +355,7 @@ function krieg() {
     id: 20,
     name: 'Reiche',
     sort: 0,
+    gilt: GILT_FUER_ALLE,
     legende: [
       { id: 1, name: 'Königreich West', farbe: '#336699', sort: 0 },
       { id: 2, name: 'Königreich Ost', farbe: '#993333', sort: 1 },
@@ -420,7 +423,7 @@ describe('timelines: shape state per group', () => {
 
   it("timeline-only shape: its group knows it fully, nobody else receives it", () => {
     const streifen = form({ name: 'Eroberter Streifen', zeitlinieGruppeId: G1, fuerAlleStufe: 'bekannt' });
-    const ebene: EbeneVoll = { id: 21, name: 'Reiche', sort: 0, legende: [], formen: [streifen] };
+    const ebene: EbeneVoll = { id: 21, name: 'Reiche', sort: 0, gilt: GILT_FUER_ALLE, legende: [], formen: [streifen] };
     expect(ebenenFuerBetrachter([ebene], spieler(G1))[0].formen[0]).toMatchObject({ stufe: 'bekannt', name: 'Eroberter Streifen', gruppeId: null, bearbeitbar: false });
     expect(ebenenFuerBetrachter([ebene], spieler(G2))).toEqual([]);
     streifen.zeilen = [zeile(G1, { stufe: 'umriss' })];
@@ -510,5 +513,58 @@ describe('timelines: live updates', () => {
     const nachher = krieg().ebene;
     nachher.formen[1].zeilen.push(zeile(G2, { ungueltig: true }));
     expect(betroffeneGruppenEbene(vorher, nachher)).toBe('alle');
+  });
+});
+
+describe('layers that concern only some groups', () => {
+  const nurG1 = { alle: false, ausnahmen: [G1] };
+  const ohneG1 = { alle: true, ausnahmen: [G1] };
+
+  it('exceptions flip the default; future groups follow the default', () => {
+    expect([G1, G2, 99].map((g) => ebeneGilt(GILT_FUER_ALLE, g))).toEqual([true, true, true]);
+    expect([G1, G2, 99].map((g) => ebeneGilt(nurG1, g))).toEqual([true, false, false]);
+    expect([G1, G2, 99].map((g) => ebeneGilt(ohneG1, g))).toEqual([false, true, true]);
+  });
+
+  it('a group it does not concern receives nothing, even with shapes known to all or revealed to it', () => {
+    const { ebene } = bestien();
+    ebene.gilt = nurG1;
+    expect(ebenenFuerBetrachter([ebene], spieler(G2))).toEqual([]);
+    expect(ebenenFuerBetrachter([ebene], vorschau(G2))).toEqual([]);
+    expect(ebenenFuerBetrachter([ebene], spieler(G1))).toHaveLength(1);
+  });
+
+  it('concerning a group reveals nothing by itself', () => {
+    const ebene: EbeneVoll = { id: 9, name: 'Geheim', sort: 0, gilt: nurG1, legende: [], formen: [form()] };
+    expect(ebenenFuerBetrachter([ebene], spieler(G1))).toEqual([]);
+  });
+
+  it('players never learn which groups a layer concerns', () => {
+    const { ebene } = bestien();
+    ebene.gilt = { alle: false, ausnahmen: [G1, G2] };
+    const [e] = ebenenFuerBetrachter([ebene], spieler(G1));
+    expect(e).not.toHaveProperty('gm');
+    expect(e).not.toHaveProperty('gilt');
+  });
+
+  it('the lens shows exactly the layers that concern the group; the canon shows all', () => {
+    const { ebene } = bestien();
+    const e = ebenenFuerBetrachter([{ ...ebene, gilt: nurG1 }, { ...ebene, id: 8, gilt: ohneG1 }], SL);
+    expect(ebenenImBlick(e, null)).toHaveLength(2);
+    expect(ebenenImBlick(e, G1).map((x) => x.id)).toEqual([ebene.id]);
+    expect(ebenenImBlick(e, G2).map((x) => x.id)).toEqual([8]);
+  });
+
+  it('counts what a group would see at once if the layer were added', () => {
+    const { ebene } = bestien();
+    const [offen] = ebenenFuerBetrachter([ebene], spieler(G2));
+    const [gm] = ebenenFuerBetrachter([{ ...ebene, gilt: nurG1 }], SL);
+    expect(sichtbareFormenFuer(gm, G2).map((f) => f.id)).toEqual(offen.formen.map((f) => f.id));
+  });
+
+  it('a change of the setting pings the group that gains or loses the layer', () => {
+    const f = form({ zeilen: [zeile(G1, { stufe: 'bekannt' })] });
+    const vorher: EbeneVoll = { id: 9, name: 'x', sort: 0, gilt: GILT_FUER_ALLE, legende: [], formen: [f] };
+    expect([...(betroffeneGruppenEbene(vorher, { ...vorher, gilt: ohneG1 }) as Set<number>)]).toEqual([G1]);
   });
 });

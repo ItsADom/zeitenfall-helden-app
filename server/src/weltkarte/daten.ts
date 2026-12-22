@@ -394,10 +394,19 @@ export function ladeEbenenVoll(mapId: number, ebeneId?: number): EbeneVoll[] {
     });
     formenJeEbene.set(f.layer_id, l);
   }
+  const begrenzt = new Set(
+    (db.prepare(`SELECT layer_id FROM map_layer_limits WHERE layer_id IN (${platz})`).all(...ids) as { layer_id: number }[]).map(
+      (r) => r.layer_id,
+    ),
+  );
+  const ausnahmen = db
+    .prepare(`SELECT layer_id, group_id FROM map_layer_exceptions WHERE layer_id IN (${platz}) ORDER BY group_id`)
+    .all(...ids) as { layer_id: number; group_id: number }[];
   return ebenen.map((e) => ({
     id: e.id,
     name: e.name,
     sort: e.sort,
+    gilt: { alle: !begrenzt.has(e.id), ausnahmen: ausnahmen.filter((a) => a.layer_id === e.id).map((a) => a.group_id) },
     legende: legende
       .filter((l) => l.layer_id === e.id)
       .map((l) => ({ id: l.id, name: l.name, farbe: l.farbe, sort: l.sort })),

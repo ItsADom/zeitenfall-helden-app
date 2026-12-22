@@ -1291,6 +1291,55 @@ button.wk-vis--aus:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Layer name with the lens's "Ausblenden" at its right. */
+.wk-ebene-zeile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.wk-ebene-zeile .wk-linkknopf,
+.wk-weitere-ebenen .wk-linkknopf {
+  flex: none;
+}
+.wk-ebene-geltung {
+  padding-left: 1.3rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.wk-weitere-ebenen {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.15rem;
+}
+.wk-weitere-ebenen > .wk-linkknopf {
+  align-self: flex-start;
+}
+.wk-weitere-ebene {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-left: 1.3rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+button.wk-mini.wk-ebene-dazu {
+  padding: 0.05rem 0.5rem;
+  font-size: 1rem;
+  color: var(--accent);
+}
+/* Used at the table, so also by finger. */
+@media (pointer: coarse) {
+  button.wk-mini.wk-ebene-dazu,
+  .wk-ebene-zeile button.wk-linkknopf,
+  .wk-weitere-ebenen > button.wk-linkknopf {
+    min-height: 2.25rem;
+    min-width: 2.25rem;
+  }
+}
 .wk-ebene--aus .wk-legende {
   opacity: 0.45;
 }
@@ -1713,6 +1762,31 @@ button.wk-kuerzel-kopf {
   width: 3rem;
   height: 2rem;
   padding: 0.1rem;
+}
+/* Which groups a layer concerns. */
+.wk-geltung-schnell {
+  display: flex;
+  gap: 0.4rem;
+}
+.wk-formular .wk-geltung-zeile {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.wk-formular .wk-geltung-zeile input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: 0.15rem 0 0;
+}
+.wk-geltung-zeile small,
+.wk-gilt-nicht {
+  display: block;
+  color: var(--muted);
+}
+.wk-geltung-kuenftige {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
 }
 .wk-neuer-eintrag-fuss {
   display: flex;

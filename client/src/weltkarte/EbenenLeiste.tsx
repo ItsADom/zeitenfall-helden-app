@@ -4,6 +4,8 @@
 // where drawing starts: a new layer, and per layer the draw modes (desktop
 // only, hidden for touch in CSS).
 import type { FormArt, KartenEbene } from 'shared';
+import type { KartenGruppe } from './api';
+import { WeitereEbenen, geltungText } from './EbeneGeltung';
 import { LegendenEditor } from './LegendenEditor';
 import type { EbenenUebersicht, Hervorhebung } from './ebenen';
 
@@ -27,6 +29,10 @@ export function EbenenLeiste({
   onEbeneErsetzt,
   onEbeneGeloescht,
   onFehler,
+  gruppen = [],
+  blick = null,
+  weitere = [],
+  onGilt,
 }: {
   uebersicht: EbenenUebersicht[];
   aus: ReadonlySet<number>;
@@ -44,6 +50,12 @@ export function EbenenLeiste({
   onEbeneErsetzt?: (e: KartenEbene) => void;
   onEbeneGeloescht?: () => void;
   onFehler?: (text: string) => void;
+  /** GM: the fixed groups. */
+  gruppen?: KartenGruppe[];
+  /** GM lens: the group in view, the layers that don't concern it, and the switch for one layer. */
+  blick?: KartenGruppe | null;
+  weitere?: KartenEbene[];
+  onGilt?: (ebeneId: number, gilt: boolean) => Promise<void>;
 }) {
   if (!uebersicht.length && !onNeueEbene) return null;
   const an = uebersicht.filter((u) => !aus.has(u.ebene.id)).length;
@@ -64,22 +76,42 @@ export function EbenenLeiste({
       </div>
       {!zu && (
         <div className="wk-sektion-inhalt">
-          {!uebersicht.length && <p className="wk-dialog-hinweis">Noch keine Ebenen auf dieser Karte.</p>}
+          {!uebersicht.length && (
+            <p className="wk-dialog-hinweis">
+              {blick && weitere.length ? `Keine Ebene gilt für ${blick.name}.` : 'Noch keine Ebenen auf dieser Karte.'}
+            </p>
+          )}
           {uebersicht.map(({ ebene, legende }) => {
             const istAus = aus.has(ebene.id);
+            // Without a lens a note says which groups a limited layer concerns.
+            const nurFuer = !blick && ebene.gm ? geltungText(ebene.gm.gilt, gruppen) : null;
             return (
               <div key={ebene.id} className={`wk-ebene${istAus ? ' wk-ebene--aus' : ''}`}>
-                <label className="wk-ebene-kopf">
-                  <input
-                    type="checkbox"
-                    checked={!istAus}
-                    onChange={(e) => {
-                      setzeAus(ebene.id, !e.target.checked);
-                      if (!e.target.checked && hervor?.ebeneId === ebene.id) setzeHervor(null);
-                    }}
-                  />
-                  <span className="wk-ebene-name">{ebene.name}</span>
-                </label>
+                <div className="wk-ebene-zeile">
+                  <label className="wk-ebene-kopf">
+                    <input
+                      type="checkbox"
+                      checked={!istAus}
+                      onChange={(e) => {
+                        setzeAus(ebene.id, !e.target.checked);
+                        if (!e.target.checked && hervor?.ebeneId === ebene.id) setzeHervor(null);
+                      }}
+                    />
+                    <span className="wk-ebene-name">{ebene.name}</span>
+                  </label>
+                  {blick && onGilt && (
+                    <button
+                      type="button"
+                      className="wk-linkknopf"
+                      title={`Gilt nicht für ${blick.name}: hier und für die Gruppe ausblenden`}
+                      aria-label={`„${ebene.name}“ für ${blick.name} ausblenden`}
+                      onClick={() => void onGilt(ebene.id, false)}
+                    >
+                      Ausblenden
+                    </button>
+                  )}
+                </div>
+                {nurFuer && <div className="wk-ebene-geltung">{nurFuer}</div>}
                 {onZeichnen && (
                   <div className="wk-ebene-werkzeuge wk-nur-maus" role="group" aria-label={`In „${ebene.name}“ zeichnen`}>
                     {(['flaeche', 'linie', 'bearbeiten'] as const).map((art) => {
@@ -101,6 +133,7 @@ export function EbenenLeiste({
                 {zeichnen?.ebeneId === ebene.id && zeichnen.art === 'bearbeiten' && onEbeneErsetzt ? (
                   <LegendenEditor
                     ebene={ebene}
+                    gruppen={gruppen}
                     onErsetzt={onEbeneErsetzt}
                     onGeloescht={() => onEbeneGeloescht?.()}
                     onFehler={(t) => onFehler?.(t)}
@@ -133,6 +166,7 @@ export function EbenenLeiste({
               </div>
             );
           })}
+          {blick && onGilt && <WeitereEbenen key={blick.id} ebenen={weitere} gruppe={blick} onHinzu={(id) => onGilt(id, true)} />}
         </div>
       )}
     </section>

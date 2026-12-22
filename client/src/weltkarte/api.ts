@@ -3,7 +3,7 @@
 // Every place-level call carries the group the viewer LOOKS AS (`gruppe`):
 // a player always names one; the GM names one for the read-only preview and
 // none for the full view. The server decides from that what to send.
-import type { EintragKategorie, FormArt, FormStufe, KartenEbene, KartenOrt, OrtTyp, PlanDaten, ZeilenStufe } from 'shared';
+import type { EbenenGeltung, EintragKategorie, FormArt, FormStufe, KartenEbene, KartenOrt, OrtTyp, PlanDaten, ZeilenStufe } from 'shared';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api';
 
 export interface KartenGruppe {
@@ -89,8 +89,14 @@ export const ladeEbenen = (karteId: number, gruppe: Ansicht) =>
 
 // Layer writes (GM). Each answers with the whole layer as the GM sees it.
 type EbeneAntwort = { ebene: KartenEbene };
-export const legeEbeneAn = (karteId: number, name: string) =>
-  apiPost<EbeneAntwort>(`${BASIS}/karten/${karteId}/ebenen`, { name }).then((r) => r.ebene);
+/** `zeitlinie`: made under that group's lens, the layer concerns only that group. */
+export const legeEbeneAn = (karteId: number, name: string, zeitlinie: number | null) =>
+  apiPost<EbeneAntwort>(`${BASIS}/karten/${karteId}/ebenen`, { name, zeitlinie }).then((r) => r.ebene);
+/** Which groups the layer concerns: all at once, or one group without touching the others. */
+export const setzeEbenenGeltung = (ebeneId: number, g: EbenenGeltung) =>
+  apiPut<EbeneAntwort>(`${BASIS}/ebenen/${ebeneId}/gilt`, g).then((r) => r.ebene);
+export const setzeEbeneGilt = (ebeneId: number, gruppeId: number, gilt: boolean) =>
+  apiPut<EbeneAntwort>(`${BASIS}/ebenen/${ebeneId}/gilt/${gruppeId}`, { gilt }).then((r) => r.ebene);
 export const legeLegendeAn = (ebeneId: number, daten: { name: string; farbe: string }) =>
   apiPost<EbeneAntwort>(`${BASIS}/ebenen/${ebeneId}/legende`, daten).then((r) => r.ebene);
 /** Same, with the new entry's id picked out (the server answers with the whole layer). */

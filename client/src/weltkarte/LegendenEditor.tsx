@@ -4,8 +4,10 @@
 // Deleting an entry is a soft delete: its shapes read as unassigned.
 import { useEffect, useRef, useState } from 'react';
 import type { KartenEbene } from 'shared';
-import { aendereEbene, aendereLegende, loescheEbene, loescheLegende, ordneLegende } from './api';
+import type { KartenGruppe } from './api';
+import { aendereEbene, aendereLegende, loescheEbene, loescheLegende, ordneLegende, setzeEbenenGeltung } from './api';
 import { BestaetigenDialog, NameDialog } from './Dialoge';
+import { GeltungDialog } from './EbeneGeltung';
 
 /** A colour well that saves once the colour has settled, not on every drag step. */
 function FarbFeld({ farbe, name, onWahl }: { farbe: string; name: string; onWahl: (f: string) => void }) {
@@ -63,17 +65,20 @@ function NamensFeld({ name, onName }: { name: string; onName: (n: string) => voi
 
 export function LegendenEditor({
   ebene,
+  gruppen,
   onErsetzt,
   onGeloescht,
   onFehler,
 }: {
   ebene: KartenEbene;
+  gruppen: KartenGruppe[];
   onErsetzt: (e: KartenEbene) => void;
   onGeloescht: () => void;
   onFehler: (text: string) => void;
 }) {
   const [umbenennen, setUmbenennen] = useState(false);
   const [ebeneWeg, setEbeneWeg] = useState(false);
+  const [geltung, setGeltung] = useState(false);
   const [eintragWeg, setEintragWeg] = useState<number | null>(null);
   const los = async (aufruf: () => Promise<KartenEbene>) => {
     try {
@@ -99,6 +104,9 @@ export function LegendenEditor({
       <div className="wk-legenden-editor-ebene">
         <button type="button" className="wk-linkknopf" onClick={() => setUmbenennen(true)}>
           Umbenennen
+        </button>
+        <button type="button" className="wk-linkknopf" onClick={() => setGeltung(true)}>
+          Gilt für …
         </button>
         <button type="button" className="wk-linkknopf wk-linkknopf--gefahr" onClick={() => setEbeneWeg(true)}>
           Ebene löschen
@@ -135,6 +143,16 @@ export function LegendenEditor({
         onSpeichern={async (name) => {
           onErsetzt(await aendereEbene(ebene.id, name));
           setUmbenennen(false);
+        }}
+      />
+      <GeltungDialog
+        offen={geltung}
+        ebene={ebene}
+        gruppen={gruppen}
+        onAbbrechen={() => setGeltung(false)}
+        onSpeichern={async (g) => {
+          onErsetzt(await setzeEbenenGeltung(ebene.id, g));
+          setGeltung(false);
         }}
       />
       <BestaetigenDialog

@@ -6,7 +6,7 @@
 // gets its own way back to the canon (↺). Texts are kept short on purpose
 // (concept follow-up: no walls of text on this panel).
 import { useEffect, useState } from 'react';
-import { zeileWeichtAb } from 'shared';
+import { ebeneGilt, zeileWeichtAb } from 'shared';
 import type { FormStufe, FormZeile, KartenEbene, KartenForm, ZeilenStufe, ZeitlinienForm } from 'shared';
 import type { KanonFeld, KartenGruppe } from './api';
 import { aendereFormen, formZumKanon, legeLegendeAnMitId, loescheForm, loescheLegende, setzeFormStufe } from './api';
@@ -221,7 +221,10 @@ export function FormPanel({
             const standard = zeitlinieNur !== null ? 'Bekannt' : `wie für alle`;
             return (
               <label key={g} className="wk-gruppenwissen-zeile">
-                <span>{gruppenName(g)}</span>
+                <span>
+                  {gruppenName(g)}
+                  {ebene.gm && !ebeneGilt(ebene.gm.gilt, g) && <small className="wk-gilt-nicht">Ebene gilt nicht</small>}
+                </span>
                 <select
                   value={z?.stufe ?? ''}
                   onChange={(e) => void los(() => setzeFormStufe(f.id, g, (e.target.value || null) as ZeilenStufe | null))}

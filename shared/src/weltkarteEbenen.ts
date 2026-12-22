@@ -17,6 +17,9 @@
 //  * A layer reaches a group only if one of its shapes does; a legend entry
 //    only if a shape the group knows fully points at it (after deviations).
 //    An unrevealed beast's name never leaves the server.
+//  * A layer may not concern every campaign (`gilt`): a group it doesn't
+//    apply to never receives it, whatever its shapes say, and the GM's lens
+//    leaves it out. It reveals nothing by itself and changes no shape.
 //
 // v1: the GM draws. Shapes already carry an owner group (null = GM) like
 // places, so group drawing can follow without a migration; a group shape is
@@ -105,10 +108,21 @@ export interface FormVoll {
   zeilen: FormZeile[];
 }
 
+/**
+ * Which groups a layer concerns: the default for every group, future ones
+ * included, and the groups for which the opposite holds.
+ */
+export interface EbenenGeltung {
+  alle: boolean;
+  ausnahmen: number[];
+}
+export const GILT_FUER_ALLE: Readonly<EbenenGeltung> = { alle: true, ausnahmen: [] };
+
 export interface EbeneVoll {
   id: number;
   name: string;
   sort: number;
+  gilt: EbenenGeltung;
   legende: LegendenEintragVoll[];
   formen: FormVoll[];
 }
@@ -150,6 +164,8 @@ export interface KartenEbene {
   legende: KartenLegendenEintrag[];
   formen: KartenForm[];
   bearbeitbar: boolean;
+  /** GM view only: which groups the layer concerns. */
+  gm?: { gilt: EbenenGeltung };
 }
 
 // ---------------------------------------------------------------------------
@@ -157,6 +173,11 @@ export interface KartenEbene {
 // ---------------------------------------------------------------------------
 
 const istGmGesamt = (b: KartenBetrachter) => b.istGm && b.gruppeId === null;
+
+/** Does the layer concern group `gruppeId`? */
+export function ebeneGilt(g: EbenenGeltung, gruppeId: number): boolean {
+  return g.alle !== g.ausnahmen.includes(gruppeId);
+}
 
 type FormKern = Pick<FormVoll, 'punkte' | 'name' | 'legendeId' | 'gruppeId' | 'zeitlinieGruppeId' | 'fuerAlleStufe' | 'zeilen'>;
 
@@ -260,12 +281,14 @@ export function ebenenFuerBetrachter(ebenen: EbeneVoll[], b: KartenBetrachter): 
         gm: { fuerAlleStufe: f.fuerAlleStufe, zeitlinieGruppeId: f.zeitlinieGruppeId, zeilen: f.zeilen.map(kopieZeile) },
       })),
       bearbeitbar: true,
+      gm: { gilt: { alle: e.gilt.alle, ausnahmen: [...e.gilt.ausnahmen] } },
     }));
   }
   const g = b.gruppeId;
   if (g === null) return [];
   const ergebnis: KartenEbene[] = [];
   for (const e of sortiert) {
+    if (!ebeneGilt(e.gilt, g)) continue;
     const formen: KartenForm[] = [];
     for (const f of e.formen) {
       const v = formInZeitlinie(f, g);
@@ -329,6 +352,16 @@ export function formInZeitlinieFuer(f: KartenForm, gruppeId: number): FormInZeit
 /** How well group `gruppeId` knows a shape, from the GM's full payload. Player payloads: null. */
 export function formStufeFuer(f: KartenForm, gruppeId: number): FormStufe | null {
   return formInZeitlinieFuer(f, gruppeId)?.stufe ?? null;
+}
+
+/** The layers the GM's lens shows: all without a lens, else those that concern the group. Player payloads pass through. */
+export function ebenenImBlick(ebenen: KartenEbene[], gruppeId: number | null): KartenEbene[] {
+  return gruppeId === null ? ebenen : ebenen.filter((e) => !e.gm || ebeneGilt(e.gm.gilt, gruppeId));
+}
+
+/** The shapes group `gruppeId` sees as soon as the layer concerns it (whether or not it does now). GM payload only. */
+export function sichtbareFormenFuer(e: KartenEbene, gruppeId: number): KartenForm[] {
+  return e.formen.filter((f) => formStufeFuer(f, gruppeId) !== null);
 }
 
 /** A shape as the GM sees it in the timeline being shown. */
@@ -403,7 +436,11 @@ export function gruppenDieFormSehen(f: FormVoll | undefined, min: FormStufe = 'u
   return new Set(f.zeilen.filter((z) => mindestens(formStufe(f, z.gruppeId), min)).map((z) => z.gruppeId));
 }
 
-/** Groups that receive the layer at all (name, order). */
+/**
+ * Groups that receive the layer at all (name, order). Ignores `gilt`, so it may
+ * name groups the layer doesn't concern: that way a change of `gilt` itself
+ * reaches the group that gains or loses the layer.
+ */
 export function gruppenDieEbeneSehen(e: EbeneVoll | undefined): BetroffeneGruppen {
   if (!e) return new Set();
   return e.formen.reduce<BetroffeneGruppen>((acc, f) => vereinige(acc, gruppenDieFormSehen(f)), new Set());

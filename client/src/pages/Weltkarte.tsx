@@ -19,12 +19,12 @@ import {
   ortInZeitlinieFuer,
   ortNameFuer,
 } from 'shared';
-import { flaecheKreuztSich, formenDerZeitlinie, kantenVerknuepfen, MIN_PUNKTE, naechsterTreffer, rasteEin, streckeInPx, streckeText, trefferTest } from 'shared';
+import { ebenenImBlick, flaecheKreuztSich, formenDerZeitlinie, kantenVerknuepfen, MIN_PUNKTE, naechsterTreffer, rasteEin, streckeInPx, streckeText, trefferTest } from 'shared';
 import type { GeoForm } from 'shared';
 import type { KartenEbene, KartenOrt, OrtTyp } from 'shared';
 import { useAuth } from '../App';
 import type { Ansicht, KarteInfo, KartenGruppe } from '../weltkarte/api';
-import { aendereFormen, aendereKarte, aendereOrt, aendereOrtInZeitlinie, erneuerePlanbild, fuehreOrtZusammen, ladeEbenen, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeEbeneAn, legeFormAn, legeKarteAn, legeLegendeAnMitId, legeOrtAn, loescheKarte, loescheLegende, ordneHauptkarten } from '../weltkarte/api';
+import { aendereFormen, aendereKarte, aendereOrt, aendereOrtInZeitlinie, erneuerePlanbild, fuehreOrtZusammen, ladeEbenen, ladeGruppen, ladeKarten, ladeKartenbildHoch, ladeOrte, legeEbeneAn, legeFormAn, legeKarteAn, legeLegendeAnMitId, legeOrtAn, loescheKarte, loescheLegende, ordneHauptkarten, setzeEbeneGilt } from '../weltkarte/api';
 import { farbeVon, gruppenFarbe, herkunftKey, herkunftKlassen, istGeheim, typName } from '../weltkarte/darstellung';
 import { Detail } from '../weltkarte/Detail';
 import { BestaetigenDialog, KartenbildDialog, MassstabDialog, NameDialog, OrtDialog } from '../weltkarte/Dialoge';
@@ -248,7 +248,10 @@ export default function Weltkarte() {
     }
     return s;
   }, [orteKanon, blick]);
-  const ebenen = ebenenGeladen && ebenenGeladen.schluessel === schluessel ? ebenenGeladen.ebenen : null;
+  const ebenenAlle = ebenenGeladen && ebenenGeladen.schluessel === schluessel ? ebenenGeladen.ebenen : null;
+  // Under the GM's lens only the layers that concern the group: everything
+  // below (map, sidebar, drawing, right-click) works on these.
+  const ebenen = useMemo(() => ebenenAlle && ebenenImBlick(ebenenAlle, blick), [ebenenAlle, blick]);
   const gmGesamt = istGm && ansicht === null;
 
   // Lens: which places the group in view doesn't know, and the names it knows
@@ -403,6 +406,30 @@ export default function Weltkarte() {
     if (ebenenAus.has(m.ebeneId)) ebeneSchalten(m.ebeneId, false); // work where it shows
   };
   const zeichenEbene = ebenen?.find((e) => e.id === zeichenModus?.ebeneId) ?? null;
+  // The layer being drawn on is gone from view (lens switched, no longer for
+  // this group, deleted elsewhere): leave its mode.
+  const modusEbeneWeg = !!ebenen && !!zeichenModus && !zeichenEbene;
+  const einzelEbeneWeg = !!ebenen && !!einzelForm && !ebenen.some((e) => e.id === einzelForm.ebeneId);
+  useEffect(() => {
+    if (modusEbeneWeg) {
+      setWerkzeug(null);
+      setFormDialog(false);
+    }
+    if (einzelEbeneWeg) setEinzelForm(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setWerkzeug only sets state
+  }, [modusEbeneWeg, einzelEbeneWeg]);
+  /** Lens: whether a layer concerns the group in view. */
+  const ebeneGiltSetzen = async (ebeneId: number, gilt: boolean) => {
+    if (blick === null) return;
+    const fuer = schluessel;
+    try {
+      ebeneErsetzen(await setzeEbeneGilt(ebeneId, blick, gilt), fuer);
+      if (gilt && ebenenAus.has(ebeneId)) ebeneSchalten(ebeneId, false); // added = meant to be seen
+      if (!gilt && hervor?.ebeneId === ebeneId) setHervor(null);
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Speichern fehlgeschlagen.');
+    }
+  };
   const zeichenArt = zeichenModus && zeichenModus.art !== 'bearbeiten' ? zeichenModus.art : null;
   const entwurf = useMemo<Entwurf | null>(
     () => (werkzeug === 'zeichnen' && zeichenArt ? { art: zeichenArt, punkte: entwurfPunkte } : null),
@@ -1109,6 +1136,10 @@ export default function Weltkarte() {
               nachladen();
             }}
             onFehler={setFehler}
+            gruppen={gruppen}
+            blick={gmGesamt ? (gruppen.find((g) => g.id === blick) ?? null) : null}
+            weitere={gmGesamt && ebenenAlle && ebenen ? ebenenAlle.filter((e) => !ebenen.includes(e)) : []}
+            onGilt={gmGesamt ? ebeneGiltSetzen : undefined}
           />
 
           <section className={`wk-sektion${filterZu ? ' wk-sektion--zu' : ''}`}>
@@ -1475,12 +1506,12 @@ export default function Weltkarte() {
       />
       <NameDialog
         offen={neueEbene}
-        titel="Neue Ebene"
+        titel={blick !== null ? `Neue Ebene nur für ${gruppenName(blick)}` : 'Neue Ebene'}
         start=""
         onAbbrechen={() => setNeueEbene(false)}
         onSpeichern={async (name) => {
           const fuer = schluessel;
-          ebeneErsetzen(await legeEbeneAn(karte.id, name), fuer);
+          ebeneErsetzen(await legeEbeneAn(karte.id, name, blick), fuer);
           setNeueEbene(false);
           if (ebenenZu) {
             setEbenenZu(false);

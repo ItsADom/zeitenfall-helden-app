@@ -22,6 +22,7 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import {
   betroffeneGruppenEbene,
+  ebeneGilt,
   ebenenFuerBetrachter,
   flaecheKreuztSich,
   formPunkteGueltig,
@@ -276,19 +277,37 @@ ebenenApi.get('/karten/:id/ebenen', requireAuth, (req, res) => {
 
 // ── Layers ──────────────────────────────────────────────────────────────────
 
+const ausnahmeAn = db.prepare('INSERT INTO map_layer_exceptions (layer_id, group_id) VALUES (?, ?) ON CONFLICT DO NOTHING');
+const ausnahmeWeg = db.prepare('DELETE FROM map_layer_exceptions WHERE layer_id = ? AND group_id = ?');
+
+/** Replaces which groups a layer concerns (call inside a transaction). */
+function setzeGeltung(ebeneId: number, alle: boolean, ausnahmen: readonly number[]): void {
+  if (alle) db.prepare('DELETE FROM map_layer_limits WHERE layer_id = ?').run(ebeneId);
+  else db.prepare('INSERT INTO map_layer_limits (layer_id) VALUES (?) ON CONFLICT DO NOTHING').run(ebeneId);
+  db.prepare('DELETE FROM map_layer_exceptions WHERE layer_id = ?').run(ebeneId);
+  for (const g of ausnahmen) ausnahmeAn.run(ebeneId, g);
+}
+
 ebenenApi.post('/karten/:id/ebenen', requireAuth, requireGm, (req, res) => {
   const karte = karteFuerGm(idParam(req.params.id), res);
   if (!karte) return;
   const name = textFeld(req.body?.name, GRENZEN.name, true);
   if (!name) return ungueltig(res, 'Name fehlt oder ist zu lang.');
+  // Made under a group's lens: the layer concerns that group only.
+  const zl = zeitlinieAus(req, res, req.body?.zeitlinie);
+  if (zl === undefined) return;
   const sort =
     (db.prepare('SELECT MAX(sort) AS m FROM map_layers WHERE map_id = ? AND geloescht_at IS NULL').get(karte.id) as { m: number | null })
       .m ?? -1;
-  const id = Number(
-    db
-      .prepare('INSERT INTO map_layers (map_id, name, sort, erstellt_von) VALUES (?, ?, ?, ?)')
-      .run(karte.id, name, sort + 1, nutzer(req).id).lastInsertRowid,
-  );
+  const id = db.transaction(() => {
+    const neu = Number(
+      db
+        .prepare('INSERT INTO map_layers (map_id, name, sort, erstellt_von) VALUES (?, ?, ?, ?)')
+        .run(karte.id, name, sort + 1, nutzer(req).id).lastInsertRowid,
+    );
+    if (zl !== null) setzeGeltung(neu, false, [zl]);
+    return neu;
+  })();
   // An empty layer reaches no group; the GM refetches on any ping.
   meldeKartenAenderung(karte.id, new Set());
   res.status(201).json(ebeneAntwort(karte.id, id));
@@ -300,6 +319,33 @@ ebenenApi.patch('/ebenen/:id', requireAuth, requireGm, (req, res) => {
   const name = textFeld(req.body?.name, GRENZEN.name, true);
   if (!name) return ungueltig(res, 'Name fehlt oder ist zu lang.');
   db.prepare("UPDATE map_layers SET name = ?, updated_at = datetime('now') WHERE id = ?").run(name, geladen.ebene.id);
+  ebeneGeaendert(geladen.karte.id, geladen.ebene, geladen.ebene.id);
+  res.json(ebeneAntwort(geladen.karte.id, geladen.ebene.id));
+});
+
+// Which groups the layer concerns, as a whole: { alle, ausnahmen: groupId[] }.
+ebenenApi.put('/ebenen/:id/gilt', requireAuth, requireGm, (req, res) => {
+  const geladen = ebeneFuerGm(idParam(req.params.id), res);
+  if (!geladen) return;
+  const alle: unknown = req.body?.alle;
+  const ausnahmen: unknown = req.body?.ausnahmen;
+  if (typeof alle !== 'boolean' || !Array.isArray(ausnahmen) || ausnahmen.length > MAX_REIHE) return ungueltig(res, 'Ungültige Auswahl.');
+  if (!ausnahmen.every((g) => Number.isInteger(g) && g > 0 && betrachterFuer(nutzer(req), g))) return nichtGefunden(res, 'Gruppe nicht gefunden');
+  db.transaction(() => setzeGeltung(geladen.ebene.id, alle, ausnahmen as number[]))();
+  ebeneGeaendert(geladen.karte.id, geladen.ebene, geladen.ebene.id);
+  res.json(ebeneAntwort(geladen.karte.id, geladen.ebene.id));
+});
+
+// One group only: { gilt }. Leaves the default and every other group alone.
+ebenenApi.put('/ebenen/:id/gilt/:gruppeId', requireAuth, requireGm, (req, res) => {
+  const geladen = ebeneFuerGm(idParam(req.params.id), res);
+  if (!geladen) return;
+  const g = zeitlinieAus(req, res, req.params.gruppeId);
+  if (g === undefined) return;
+  if (g === null || typeof req.body?.gilt !== 'boolean') return ungueltig(res, 'Ungültige Auswahl.');
+  if (ebeneGilt(geladen.ebene.gilt, g) !== req.body.gilt) {
+    (geladen.ebene.gilt.ausnahmen.includes(g) ? ausnahmeWeg : ausnahmeAn).run(geladen.ebene.id, g);
+  }
   ebeneGeaendert(geladen.karte.id, geladen.ebene, geladen.ebene.id);
   res.json(ebeneAntwort(geladen.karte.id, geladen.ebene.id));
 });

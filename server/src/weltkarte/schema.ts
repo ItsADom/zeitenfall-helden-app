@@ -282,6 +282,25 @@ db.exec(`
   );
 `);
 
+// ── Phase 4: which groups a layer concerns ───────────────────────────────────
+//
+// By default a layer concerns every fixed group, future ones included. A row
+// in map_layer_limits turns that default around (no group), and
+// map_layer_exceptions names the groups for which the opposite of the default
+// holds. Separate tables, so neither needs an ALTER on map_layers. A deleted
+// group takes its exception with it; the limit stays, so a layer meant for
+// that group alone does not open up to everyone.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS map_layer_limits (
+    layer_id INTEGER PRIMARY KEY REFERENCES map_layers(id) ON DELETE CASCADE
+  );
+  CREATE TABLE IF NOT EXISTS map_layer_exceptions (
+    layer_id INTEGER NOT NULL REFERENCES map_layers(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    PRIMARY KEY (layer_id, group_id)
+  );
+`);
+
 // ── Phase 4: timelines for places and entries ────────────────────────────────
 //
 // Every group lives in its own timeline (concept: "Timelines"). For places and
