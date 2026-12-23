@@ -260,12 +260,19 @@ export interface KalenderNotiz {
   erstelltAm: string;
 }
 
+/** A time of day as entries store it: '00:00' to '23:59'. */
+export function istUhrzeit(v: unknown): v is string {
+  return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+}
+
 export interface KalenderEintrag {
   id: number;
   tag: number;
   autorId: number | null;
   autorName: string;
   text: string;
+  /** Time of day, 'HH:MM'; null = none given. */
+  uhrzeit: string | null;
   /** GM entry visible only to the GM. Never sent to players. */
   privat: boolean;
   ort: { id: number; kartenId: number; name: string } | null;

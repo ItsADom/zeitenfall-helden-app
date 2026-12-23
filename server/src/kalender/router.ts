@@ -6,7 +6,7 @@
 // The GM's private entries never leave the server for a player.
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { TAGE_PRO_JAHR, karteSichtbar, wetterBrauchtZweiten } from 'shared';
+import { TAGE_PRO_JAHR, istUhrzeit, karteSichtbar, wetterBrauchtZweiten } from 'shared';
 import type { ExpressionRollPayload, KalenderAntwort, KalenderEintrag, KalenderNotiz, KalenderWetter } from 'shared';
 import { requireAuth, requireGm } from '../auth.js';
 import type { SessionUser } from '../auth.js';
@@ -122,6 +122,7 @@ interface EintragZeile {
   autor_user_id: number | null;
   autor_name: string;
   text: string;
+  uhrzeit: string | null;
   privat: number;
   ort_id: number | null;
   created_at: string;
@@ -151,10 +152,11 @@ function ladeAntwort(g: number, u: SessionUser): KalenderAntwort {
       gewuerfeltVon: t.gewuerfelt_von,
     };
   }
+  // Within a day: entries without a time first (NULL sorts first), then by time.
   const zeilen = db
     .prepare(
-      `SELECT id, tag, autor_user_id, autor_name, text, privat, ort_id, created_at, updated_at FROM kalender_eintraege
-        WHERE group_id = ? AND geloescht_at IS NULL ${u.isGm ? '' : 'AND privat = 0'} ORDER BY tag, id`,
+      `SELECT id, tag, autor_user_id, autor_name, text, uhrzeit, privat, ort_id, created_at, updated_at FROM kalender_eintraege
+        WHERE group_id = ? AND geloescht_at IS NULL ${u.isGm ? '' : 'AND privat = 0'} ORDER BY tag, uhrzeit, id`,
     )
     .all(g) as EintragZeile[];
   const notizen = db
@@ -179,6 +181,7 @@ function ladeAntwort(g: number, u: SessionUser): KalenderAntwort {
       autorId: z.autor_user_id,
       autorName: z.autor_name,
       text: z.text,
+      uhrzeit: z.uhrzeit,
       privat: !!z.privat,
       ort: o ? { id: o.id, kartenId: o.kartenId, name: o.name } : null,
       notizen: notizenVon.get(z.id) ?? [],
@@ -360,6 +363,12 @@ function textWert(v: unknown, max: number): string | null {
   return t && t.length <= max ? t : null;
 }
 
+/** Parses an optional time of day; undefined = absent, null = remove, false = not a time. */
+function uhrzeitFeld(v: unknown): string | null | undefined | false {
+  if (v === undefined || v === null) return v;
+  return istUhrzeit(v) ? v : false;
+}
+
 kalenderApi.post('/:gruppeId/eintraege', (req, res) => {
   const g = gruppeFuer(req);
   if (g === null) return nichtGefunden(res);
@@ -368,15 +377,17 @@ kalenderApi.post('/:gruppeId/eintraege', (req, res) => {
   const tag = tagWert(b.tag);
   const text = textWert(b.text, MAX_EINTRAG);
   const ort = ortFeld(b.ortId, g);
-  if (tag === null || text === null || ort === false) return ungueltig(res);
+  const uhrzeit = uhrzeitFeld(b.uhrzeit);
+  if (tag === null || text === null || ort === false || uhrzeit === false) return ungueltig(res);
   // Only the GM has private entries.
   const privat = u.isGm && b.privat === true ? 1 : 0;
-  db.prepare('INSERT INTO kalender_eintraege (group_id, tag, autor_user_id, autor_name, text, privat, ort_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+  db.prepare('INSERT INTO kalender_eintraege (group_id, tag, autor_user_id, autor_name, text, uhrzeit, privat, ort_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
     g,
     tag,
     u.id,
     u.displayName,
     text,
+    uhrzeit ?? null,
     privat,
     ort ?? null,
   );
@@ -406,14 +417,15 @@ kalenderApi.patch('/:gruppeId/eintraege/:id', (req, res) => {
   const text = b.text === undefined ? undefined : textWert(b.text, MAX_EINTRAG);
   const ort = ortFeld(b.ortId, g);
   const tag = b.tag === undefined ? undefined : tagWert(b.tag);
-  if (text === null || ort === false || tag === null) return ungueltig(res);
+  const uhrzeit = uhrzeitFeld(b.uhrzeit);
+  if (text === null || ort === false || tag === null || uhrzeit === false) return ungueltig(res);
   // Only the GM's own entries can be private: a player's entry must never vanish from its author.
   if (b.privat !== undefined && (typeof b.privat !== 'boolean' || !u.isGm || e.autor_user_id !== u.id)) return ungueltig(res);
   db.prepare(
     `UPDATE kalender_eintraege SET text = COALESCE(?, text), tag = COALESCE(?, tag),
-       ort_id = CASE WHEN ? THEN ? ELSE ort_id END, privat = COALESCE(?, privat), updated_at = datetime('now')
+       ort_id = CASE WHEN ? THEN ? ELSE ort_id END, uhrzeit = CASE WHEN ? THEN ? ELSE uhrzeit END, privat = COALESCE(?, privat), updated_at = datetime('now')
      WHERE id = ?`,
-  ).run(text ?? null, tag ?? null, ort !== undefined ? 1 : 0, ort ?? null, b.privat === undefined ? null : b.privat ? 1 : 0, e.id);
+  ).run(text ?? null, tag ?? null, ort !== undefined ? 1 : 0, ort ?? null, uhrzeit !== undefined ? 1 : 0, uhrzeit ?? null, b.privat === undefined ? null : b.privat ? 1 : 0, e.id);
   // Private before and after: only the GM's view changed.
   meldeKalenderAenderung(g, !!e.privat && b.privat !== false);
   res.json(ladeAntwort(g, u));

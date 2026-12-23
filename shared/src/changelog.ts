@@ -130,7 +130,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         added: [
           'Neue Seite „Kalender“ in der Kopfleiste: Jede Gruppe hat ihr eigenes heutiges Datum nach der Zwölfgöttlichen Zeitrechnung (Monate Januar bis Dezember, das Jahr beginnt im Juli, die fünf Namenlosen Tage stehen außerhalb der Woche).',
           'Jeden Tag würfelt reihum ein anderer Charakter der Gruppe das Wetter (W20, je höher desto besser). Bei einer 1 oder 20 folgt ein zweiter Wurf, der daneben vermerkt wird. Der Wurf erscheint im Chat und bleibt am Tag stehen.',
-          'Zu jedem Tag lassen sich Einträge schreiben, auf Wunsch mit einem bekannten Ort der Weltkarte verknüpft. Einträge anderer Gruppenmitglieder lassen sich um Anmerkungen ergänzen.',
+          'Zu jedem Tag lassen sich Einträge schreiben, auf Wunsch mit einer Uhrzeit versehen und mit einem bekannten Ort der Weltkarte verknüpft. Einträge anderer Gruppenmitglieder lassen sich um Anmerkungen ergänzen.',
         ],
         admin: [
           '(Spielleiter) „Neuer Spieltag“ heißt bei festen Gruppen jetzt „Neuer Tag“ und rückt zusätzlich den Kalender einen Tag weiter und ruft den nächsten Wettermacher auf. Auf der Kalenderseite gibt es denselben Knopf.',

@@ -1,8 +1,7 @@
 // In-game calendar schema. See docs/concepts/calendar.md and shared/src/kalender.ts.
 //
 // Imported in index.ts after db.js (and after the world map schema, which
-// kalender_eintraege.ort_id refers to). All tables are new, so
-// `CREATE TABLE IF NOT EXISTS` is the whole migration.
+// kalender_eintraege.ort_id refers to). Columns added later are at the end.
 //
 // Only fixed groups have a calendar; event groups and the meeting hub are
 // "outside time". A group can only be deleted once it has no characters left,
@@ -60,6 +59,8 @@ db.exec(`
     -- Name at the time of writing: survives the account.
     autor_name TEXT NOT NULL,
     text TEXT NOT NULL,
+    -- Optional time of day, 'HH:MM'. NULL = none given.
+    uhrzeit TEXT,
     -- GM entry visible only to the GM. Never sent to players.
     privat INTEGER NOT NULL DEFAULT 0,
     -- Map places are soft-deleted; readers check geloescht_at themselves.
@@ -83,3 +84,9 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_kalender_notizen_eintrag ON kalender_notizen(eintrag_id);
 `);
+
+// Added after the first build. NULL (no time given) is right for every older entry.
+{
+  const spalten = new Set((db.prepare('PRAGMA table_info(kalender_eintraege)').all() as { name: string }[]).map((c) => c.name));
+  if (!spalten.has('uhrzeit')) db.exec('ALTER TABLE kalender_eintraege ADD COLUMN uhrzeit TEXT');
+}

@@ -41,7 +41,8 @@ Notes from the build:
   - Weekdays are Montag to Sonntag, in an endless 7-day cycle.
   - **The Namenlose Tage are outside the week:** they have no weekday and do
     not advance it. If 30. Dezember is a Dienstag, 1. Januar is a Mittwoch.
-  - Days only, no hours.
+  - Days only, no hours. A diary entry may carry a time of day, the date itself
+    never does.
 - **The GM moves time.**
   - „Neuer Spieltag" becomes „Neuer Tag": the date moves on by one day and
     the existing resets run (Schicksalspunkte to max, training/reading count
@@ -52,7 +53,8 @@ Notes from the build:
     - Backwards is a correction and runs no mechanics.
 - **Diary entries.**
   - Each entry belongs to one day of one group, has an author and text, and
-    may link to a world-map place the group knows.
+    may link to a world-map place the group knows. An optional time of day
+    (`HH:MM`) sorts the entries of a day; those without one come first.
   - The GM chooses per entry: private (GM only) or visible to the group. No
     reveal tool beyond that toggle.
   - Players write their own entries and can append notes to entries of other

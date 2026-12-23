@@ -250,6 +250,10 @@ button.kal-tag--gewaehlt {
   gap: 0.25rem 0.625rem;
   font-size: 0.875rem;
 }
+.kal-zeit {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 .kal-ort {
   font-size: 0.8125rem;
 }
@@ -313,6 +317,15 @@ button.kal-anfuegen {
   width: auto;
   flex: 1 1 12rem;
   min-width: 0;
+}
+.kal-uhrzeit {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+}
+.kal-uhrzeit input {
+  width: auto;
 }
 .kal-privat {
   display: flex;

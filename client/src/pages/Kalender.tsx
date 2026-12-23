@@ -407,6 +407,7 @@ function TagPanel({
   const [orte, setOrte] = useState<OrtKurz[] | null>(null);
   const [text, setText] = useState('');
   const [ortId, setOrtId] = useState('');
+  const [uhrzeit, setUhrzeit] = useState('');
   const [privat, setPrivat] = useState(false);
   const [korrektur, setKorrektur] = useState<{ wurf: string; zweiter: string } | null>(null);
 
@@ -499,11 +500,12 @@ function TagPanel({
           ev.preventDefault();
           if (!text.trim()) return;
           void ausfuehren(() =>
-            apiPost(`${basis}/eintraege`, { tag, text, ortId: ortId ? Number(ortId) : null, ...(istGm ? { privat } : {}) }),
+            apiPost(`${basis}/eintraege`, { tag, text, uhrzeit: uhrzeit || null, ortId: ortId ? Number(ortId) : null, ...(istGm ? { privat } : {}) }),
           ).then((ok) => {
             if (ok) {
               setText('');
               setOrtId('');
+              setUhrzeit('');
               setPrivat(false);
             }
           });
@@ -511,6 +513,7 @@ function TagPanel({
       >
         <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Was ist an diesem Tag geschehen?" rows={3} maxLength={4000} />
         <div className="kal-neu-zeile">
+          <UhrzeitFeld value={uhrzeit} onChange={setUhrzeit} />
           <OrtWahl orte={orte} value={ortId} onChange={setOrtId} />
           {istGm && (
             <label className="kal-privat">
@@ -523,6 +526,16 @@ function TagPanel({
         </div>
       </form>
     </section>
+  );
+}
+
+/** Optional time of day ('' = none). */
+function UhrzeitFeld({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="kal-uhrzeit">
+      Uhrzeit
+      <input type="time" value={value} title="Freiwillig" onChange={(e) => onChange(e.target.value)} />
+    </label>
   );
 }
 
@@ -559,12 +572,13 @@ function EintragKarte({
   ausfuehren: (f: () => Promise<KalenderAntwort>) => Promise<boolean>;
 }) {
   const darfAendern = istGm || e.autorId === userId;
-  const [bearbeiten, setBearbeiten] = useState<{ text: string; ortId: string } | null>(null);
+  const [bearbeiten, setBearbeiten] = useState<{ text: string; ortId: string; uhrzeit: string } | null>(null);
   const [notiz, setNotiz] = useState<string | null>(null);
   const [loeschen, setLoeschen] = useState(false);
   return (
     <li className={`kal-eintrag${e.privat ? ' kal-eintrag--privat' : ''}`}>
       <div className="kal-eintrag-kopf">
+        {e.uhrzeit && <span className="kal-zeit">{e.uhrzeit} Uhr</span>}
         <strong>{e.autorName}</strong>
         {e.privat && <span className="kal-marke">nur Spielleitung</span>}
         {e.ort && (
@@ -574,7 +588,7 @@ function EintragKarte({
         )}
         {darfAendern && !bearbeiten && (
           <span className="kal-eintrag-aktionen">
-            <button type="button" className="kal-linkknopf" onClick={() => setBearbeiten({ text: e.text, ortId: e.ort ? String(e.ort.id) : '' })}>
+            <button type="button" className="kal-linkknopf" onClick={() => setBearbeiten({ text: e.text, ortId: e.ort ? String(e.ort.id) : '', uhrzeit: e.uhrzeit ?? '' })}>
               bearbeiten
             </button>
             <button type="button" className="kal-linkknopf" onClick={() => setLoeschen(true)}>
@@ -589,12 +603,17 @@ function EintragKarte({
           onSubmit={(ev) => {
             ev.preventDefault();
             void ausfuehren(() =>
-              apiPatch(`${basis}/eintraege/${e.id}`, { text: bearbeiten.text, ortId: bearbeiten.ortId ? Number(bearbeiten.ortId) : null }),
+              apiPatch(`${basis}/eintraege/${e.id}`, {
+                text: bearbeiten.text,
+                uhrzeit: bearbeiten.uhrzeit || null,
+                ortId: bearbeiten.ortId ? Number(bearbeiten.ortId) : null,
+              }),
             ).then((ok) => ok && setBearbeiten(null));
           }}
         >
           <textarea value={bearbeiten.text} onChange={(ev) => setBearbeiten({ ...bearbeiten, text: ev.target.value })} rows={3} maxLength={4000} />
           <div className="kal-neu-zeile">
+            <UhrzeitFeld value={bearbeiten.uhrzeit} onChange={(v) => setBearbeiten({ ...bearbeiten, uhrzeit: v })} />
             <OrtWahl orte={orte} value={bearbeiten.ortId} onChange={(v) => setBearbeiten({ ...bearbeiten, ortId: v })} />
             {istGm && e.autorId === userId && (
               <label className="kal-privat">
