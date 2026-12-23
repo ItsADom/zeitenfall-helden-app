@@ -7,6 +7,11 @@ import {
   tagAusWochenZaehler,
   wochenZaehler,
   naechsterWettermacher,
+  reiseBaender,
+  reiseEnde,
+  reiseName,
+  reisetagAm,
+  reisetageGerundet,
   tagNummer,
   wetterBrauchtZweiten,
   wetterReihenfolge,
@@ -140,5 +145,31 @@ describe('Wetter', () => {
     const mitBen = wetterReihenfolge([10, 30, 40], [10, 20, 30, 40]);
     expect(naechsterWettermacher(mitBen, 40)).toBe(10);
     expect(naechsterWettermacher(mitBen, 10)).toBe(20);
+  });
+});
+
+describe('Reisen', () => {
+  const r = (id: number, startTag: number, tage: number) => ({ id, startTag, tage });
+
+  it('counts the departure day as travel day 1', () => {
+    expect(reiseEnde(r(1, 23, 2))).toBe(24);
+    expect([22, 23, 24, 25].map((t) => reisetagAm(r(1, 23, 2), t))).toEqual([null, 1, 2, null]);
+  });
+
+  it('rounds up to whole days, at least one', () => {
+    expect([0.1, 1, 1.6, 2 + 1e-12, 3.01].map(reisetageGerundet)).toEqual([1, 1, 2, 2, 4]);
+  });
+
+  it('stacks overlapping journeys and keeps neighbours apart by colour', () => {
+    const b = reiseBaender([r(3, 5, 2), r(1, 1, 4), r(2, 3, 5), r(4, 20, 1)]);
+    expect(b.map((x) => [x.reise.id, x.bahn, x.farbe])).toEqual([[1, 0, 0], [2, 1, 1], [3, 0, 2], [4, 0, 0]]);
+  });
+
+  it('names a journey only by places it was given', () => {
+    expect(reiseName('A', 'B')).toBe('A → B');
+    expect(reiseName('A', 'A')).toBe('Rundreise ab A');
+    expect(reiseName(null, 'B')).toBe('Reise nach B');
+    expect(reiseName('A', null)).toBe('Reise ab A');
+    expect(reiseName(null, null)).toBe('Reise');
   });
 });

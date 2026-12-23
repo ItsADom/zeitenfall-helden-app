@@ -131,11 +131,12 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
           'Neue Seite „Kalender“ in der Kopfleiste: Jede Gruppe hat ihr eigenes heutiges Datum nach der Zwölfgöttlichen Zeitrechnung (Monate Januar bis Dezember, das Jahr beginnt im Juli, die fünf Namenlosen Tage stehen außerhalb der Woche).',
           'Jeden Tag würfelt reihum ein anderer Charakter der Gruppe das Wetter (W20, je höher desto besser). Bei einer 1 oder 20 folgt ein zweiter Wurf, der daneben vermerkt wird. Der Wurf erscheint im Chat und bleibt am Tag stehen.',
           'Zu jedem Tag lassen sich Einträge schreiben, auf Wunsch mit einer Uhrzeit versehen und mit einem bekannten Ort der Weltkarte verknüpft. Einträge anderer Gruppenmitglieder lassen sich um Anmerkungen ergänzen.',
+          'Reisen erscheinen im Kalender als farbiges Band vom Aufbruch bis zur Ankunft. Sie lassen sich mit „In den Kalender…“ aus dem Reiserechner übernehmen oder direkt im Kalender anlegen. Alle Mitglieder der Gruppe können eine Reise verlängern, vorzeitig enden lassen oder löschen. Das heutige Datum bleibt davon unberührt.',
         ],
         admin: [
           '(Spielleiter) „Neuer Spieltag“ heißt bei festen Gruppen jetzt „Neuer Tag“ und rückt zusätzlich den Kalender einen Tag weiter und ruft den nächsten Wettermacher auf. Auf der Kalenderseite gibt es denselben Knopf.',
           '(Spielleiter) „Datum setzen“ springt auf ein beliebiges Datum. Ein Sprung nach vorn setzt Schicksalspunkte und Training einmal zurück, ein Sprung zurück gilt als Korrektur und ändert nichts weiter.',
-          '(Spielleiter) Je Gruppe einstellbar: Jahreszählung, Beinamen der Monate und die Reihenfolge der Wettermacher. Fehlt jemand, würfelt die Spielleitung stellvertretend; Würfe lassen sich korrigieren. Einträge der Spielleitung können nur für sie sichtbar sein.',
+          '(Spielleiter) Je Gruppe einstellbar: Jahreszählung, Beinamen der Monate und die Reihenfolge der Wettermacher. Fehlt jemand, würfelt die Spielleitung stellvertretend; Würfe lassen sich korrigieren. Einträge und Reisen der Spielleitung können nur für sie sichtbar sein.',
         ],
       },
       {

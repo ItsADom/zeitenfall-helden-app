@@ -1,10 +1,9 @@
 // In-game calendar per group: today's date, the daily weather roll and a
 // diary of entries per day. See docs/concepts/calendar.md; the date
 // arithmetic lives in shared/src/kalender.ts, the API in server/src/kalender/.
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import {
-  BLOECKE_PRO_JAHR,
   GOETTERMONATE,
   MONATE,
   WOCHENTAGE,
@@ -15,14 +14,20 @@ import {
   jahrText,
   kalenderBlock,
   montagFuer,
+  reiseBaender,
+  reiseEnde,
+  reisetagAm,
   wochentag,
   zerlegeTag,
 } from 'shared';
-import type { KalenderAntwort, KalenderAnzeige, KalenderBlock, KalenderEintrag, KalenderMitglied } from 'shared';
+import type { CSSProperties } from 'react';
+import type { KalenderAntwort, KalenderAnzeige, KalenderBlock, KalenderEintrag, KalenderMitglied, KalenderReise } from 'shared';
 import { useAuth } from '../App';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api';
 import { useGeteilt } from '../live/useGeteilt';
+import { DatumWahl } from '../components/DatumWahl';
 import { Dialog } from '../components/Dialog';
+import { ReiseDialog } from '../components/ReiseDialog';
 import { useGeaendert } from '../components/useGeaendert';
 
 interface Gruppe {
@@ -62,7 +67,10 @@ function fehlerText(e: unknown): string {
 export default function Kalender() {
   const { user } = useAuth();
   const istGm = user.isGm;
-  const [gruppeId, setGruppeId] = useState<number | null>(null);
+  // Coming from the travel calculator: the group and day of the new journey.
+  const ziel = useLocation().state as { gruppe?: number; tag?: number } | null;
+  const zielTag = useRef(ziel?.tag ?? null);
+  const [gruppeId, setGruppeId] = useState<number | null>(ziel?.gruppe ?? null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [block, setBlock] = useState<{ jahr: number; index: number } | null>(null);
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
@@ -89,10 +97,12 @@ export default function Kalender() {
   }, [gruppeId]);
   useEffect(() => {
     if (!daten || block) return;
-    const start = daten.heute ?? 0;
+    const gezeigt = zielTag.current ?? daten.heute;
+    zielTag.current = null;
+    const start = gezeigt ?? 0;
     const b = blockVon(start);
     setBlock({ jahr: b.jahr, index: b.index });
-    if (daten.heute !== null) setGewaehlt(daten.heute);
+    if (gezeigt !== null) setGewaehlt(gezeigt);
   }, [daten, block]);
 
   /** Runs a write; its answer is the new state of the calendar. */
@@ -185,6 +195,7 @@ export default function Kalender() {
                 beschaeftigt={beschaeftigt}
                 ausfuehren={ausfuehren}
                 gruppeId={gruppeId!}
+                onAntwort={(a) => g.uebernimm(GANZ, a)}
               />
             )}
           </div>
@@ -308,6 +319,9 @@ function Heute({
   );
 }
 
+/** Bands drawn on top of each other in one day cell. */
+const MAX_BAHNEN = 3;
+
 function MonatsGitter({
   block,
   daten,
@@ -327,6 +341,12 @@ function MonatsGitter({
     return m;
   }, [daten.eintraege]);
   const tage = Array.from({ length: block.laenge }, (_, i) => block.erster + i);
+  // Journeys crossing this block; a lane more than fits is only listed in the day panel.
+  const baender = useMemo(
+    () => reiseBaender(daten.reisen).filter((b) => b.reise.startTag < block.erster + block.laenge && reiseEnde(b.reise) >= block.erster),
+    [daten.reisen, block.erster, block.laenge],
+  );
+  const bahnen = Math.min(MAX_BAHNEN, Math.max(0, ...baender.map((b) => b.bahn + 1)));
   // Months start on their weekday; the Namenlose Tage have none and stand in a plain row.
   const versatz = block.art === 'monat' ? (wochentag(block.erster, daten.anzeige.montagTag) ?? 0) : 0;
   return (
@@ -343,7 +363,10 @@ function MonatsGitter({
         </button>
       </div>
       {block.art === 'namenlos' && <p className="muted kal-hinweis">Die Namenlosen Tage stehen außerhalb der Woche.</p>}
-      <div className={`kal-gitter${block.art === 'namenlos' ? ' kal-gitter--namenlos' : ''}`}>
+      <div
+        className={`kal-gitter${block.art === 'namenlos' ? ' kal-gitter--namenlos' : ''}`}
+        style={{ '--bahnen': bahnen } as CSSProperties}
+      >
         {block.art === 'monat' &&
           WOCHENTAGE_KURZ.map((w) => (
             <div key={w} className="kal-wt" aria-hidden="true">
@@ -355,6 +378,7 @@ function MonatsGitter({
           const w = daten.wetter[t];
           const n = mitEintrag.get(t) ?? 0;
           const d = zerlegeTag(t);
+          const unterwegs = baender.filter((b) => reisetagAm(b.reise, t) !== null);
           const klassen = ['kal-tag'];
           if (t === daten.heute) klassen.push('kal-tag--heute');
           if (t === gewaehlt) klassen.push('kal-tag--gewaehlt');
@@ -364,7 +388,7 @@ function MonatsGitter({
               type="button"
               className={klassen.join(' ')}
               aria-pressed={t === gewaehlt}
-              aria-label={datumText(t, daten.anzeige)}
+              aria-label={[datumText(t, daten.anzeige), ...unterwegs.map((b) => `Reise: ${b.reise.name}`)].join(', ')}
               onClick={() => onWaehle(t)}
             >
               <span className="kal-tag-zahl">{d.tag}</span>
@@ -374,6 +398,15 @@ function MonatsGitter({
                 </span>
               )}
               {n > 0 && <span className="kal-tag-punkt" title={n === 1 ? '1 Eintrag' : `${n} Einträge`} />}
+              {unterwegs
+                .filter((b) => b.bahn < MAX_BAHNEN)
+                .map(({ reise, bahn, farbe }) => {
+                  const band = ['kal-band', `kal-reise-${farbe}`];
+                  if (t === reise.startTag) band.push('kal-band--start');
+                  if (t === reiseEnde(reise)) band.push('kal-band--ende');
+                  if (daten.heute === null || t > daten.heute) band.push('kal-band--kommt');
+                  return <span key={reise.id} className={band.join(' ')} style={{ '--bahn': bahn } as CSSProperties} title={reise.name} />;
+                })}
             </button>
           );
         })}
@@ -391,6 +424,7 @@ function TagPanel({
   beschaeftigt,
   ausfuehren,
   gruppeId,
+  onAntwort,
 }: {
   tag: number;
   daten: KalenderAntwort;
@@ -400,8 +434,12 @@ function TagPanel({
   beschaeftigt: boolean;
   ausfuehren: (f: () => Promise<KalenderAntwort>) => Promise<boolean>;
   gruppeId: number;
+  /** The calendar as a dialog's own save returned it. */
+  onAntwort: (a: KalenderAntwort) => void;
 }) {
   const eintraege = daten.eintraege.filter((e) => e.tag === tag);
+  const reisen = reiseBaender(daten.reisen).filter((b) => reisetagAm(b.reise, tag) !== null);
+  const [reiseDialog, setReiseDialog] = useState<null | 'neu' | KalenderReise>(null);
   const w = daten.wetter[tag];
   const macher = daten.reihenfolge.find((m) => m.id === w?.wettermacherId);
   const [orte, setOrte] = useState<OrtKurz[] | null>(null);
@@ -484,6 +522,42 @@ function TagPanel({
         </form>
       )}
 
+      {reisen.length > 0 && (
+        <ul className="kal-reisen">
+          {reisen.map(({ reise, farbe }) => (
+            <ReiseZeile
+              key={reise.id}
+              reise={reise}
+              farbe={farbe}
+              tag={tag}
+              anzeige={daten.anzeige}
+              basis={basis}
+              beschaeftigt={beschaeftigt}
+              ausfuehren={ausfuehren}
+              onBearbeiten={() => setReiseDialog(reise)}
+            />
+          ))}
+        </ul>
+      )}
+      <button type="button" className="kal-linkknopf kal-reise-neu" onClick={() => setReiseDialog('neu')}>
+        + Reise ab diesem Tag
+      </button>
+      {reiseDialog && (
+        <ReiseDialog
+          gruppen={[daten.gruppe]}
+          gruppeStart={gruppeId}
+          tagStart={tag}
+          reise={reiseDialog === 'neu' ? undefined : reiseDialog}
+          istGm={istGm}
+          userId={userId}
+          onClose={() => setReiseDialog(null)}
+          onGespeichert={(_g, a) => {
+            onAntwort(a);
+            setReiseDialog(null);
+          }}
+        />
+      )}
+
       {eintraege.length === 0 ? (
         <p className="muted">Keine Einträge.</p>
       ) : (
@@ -526,6 +600,79 @@ function TagPanel({
         </div>
       </form>
     </section>
+  );
+}
+
+/** One journey in the day panel: which travel day this is, and the ways to change it. */
+function ReiseZeile({
+  reise,
+  farbe,
+  tag,
+  anzeige,
+  basis,
+  beschaeftigt,
+  ausfuehren,
+  onBearbeiten,
+}: {
+  reise: KalenderReise;
+  farbe: number;
+  tag: number;
+  anzeige: KalenderAnzeige;
+  basis: string;
+  beschaeftigt: boolean;
+  ausfuehren: (f: () => Promise<KalenderAntwort>) => Promise<boolean>;
+  onBearbeiten: () => void;
+}) {
+  const [loeschen, setLoeschen] = useState(false);
+  const pfad = `${basis}/reisen/${reise.id}`;
+  const nr = reisetagAm(reise, tag)!;
+  return (
+    <li className={`kal-reise kal-reise-${farbe}`}>
+      <div className="kal-eintrag-kopf">
+        <strong>🧭 {reise.name}</strong>
+        {reise.privat && <span className="kal-marke">nur Spielleitung</span>}
+        <span className="kal-eintrag-aktionen">
+          {nr < reise.tage && (
+            <button
+              type="button"
+              className="kal-linkknopf"
+              disabled={beschaeftigt}
+              title="Dieser Tag wird der letzte Reisetag"
+              onClick={() => void ausfuehren(() => apiPatch(pfad, { tage: nr }))}
+            >
+              Reise endet hier
+            </button>
+          )}
+          <button type="button" className="kal-linkknopf" onClick={onBearbeiten}>
+            bearbeiten
+          </button>
+          <button type="button" className="kal-linkknopf" onClick={() => setLoeschen(true)}>
+            löschen
+          </button>
+        </span>
+      </div>
+      <p className="kal-reise-stand">
+        Reisetag {nr} von {reise.tage} · {nr === reise.tage ? 'Ankunft an diesem Tag' : `Ankunft ${datumText(reiseEnde(reise), anzeige)}`}
+      </p>
+      {reise.text && <p className="kal-reise-stand muted">{reise.text}</p>}
+      <Dialog
+        open={loeschen}
+        onClose={() => setLoeschen(false)}
+        title="Reise löschen?"
+        footer={
+          <>
+            <button type="button" className="small" onClick={() => setLoeschen(false)}>
+              Abbrechen
+            </button>
+            <button type="button" className="danger" disabled={beschaeftigt} onClick={() => void ausfuehren(() => apiDelete(pfad)).then(() => setLoeschen(false))}>
+              Löschen
+            </button>
+          </>
+        }
+      >
+        <p>„{reise.name}“ verschwindet für die ganze Gruppe aus dem Kalender. Einträge an diesen Tagen bleiben stehen.</p>
+      </Dialog>
+    </li>
   );
 }
 
@@ -707,7 +854,6 @@ function EintragKarte({
 // ---------------------------------------------------------------------------
 // GM dialogs
 
-/** Picks a date: year as the group counts it, a block (month or Namenlose Tage), a day. */
 function DatumDialog({
   daten,
   vorschlag,
@@ -719,17 +865,9 @@ function DatumDialog({
   onClose: () => void;
   onSetzen: (tag: number) => void;
 }) {
-  const a = daten.anzeige;
-  const start = blockVon(vorschlag);
-  const [jahr, setJahr] = useState(String(start.jahr + a.jahrVersatz));
-  const [index, setIndex] = useState(start.index);
-  const [tag, setTag] = useState(vorschlag - start.erster + 1);
-  const geaendert = useGeaendert(true, [jahr, index, tag]);
-  const jahrZahl = Number(jahr);
-  const gueltig = jahr.trim() !== '' && Number.isInteger(jahrZahl);
-  const b = kalenderBlock(gueltig ? jahrZahl - a.jahrVersatz : start.jahr, index);
-  const tagNr = b.erster + Math.min(tag, b.laenge) - 1;
-  const richtung = daten.heute === null ? null : tagNr > daten.heute ? 'vor' : tagNr < daten.heute ? 'zurueck' : 'gleich';
+  const [tagNr, setTagNr] = useState<number | null>(vorschlag);
+  const geaendert = useGeaendert(true, tagNr);
+  const heute = daten.heute;
   return (
     <Dialog
       open
@@ -741,48 +879,24 @@ function DatumDialog({
           <button type="button" className="small" onClick={onClose}>
             Abbrechen
           </button>
-          <button type="button" className="primary" disabled={!gueltig || richtung === 'gleich'} onClick={() => onSetzen(tagNr)}>
+          <button type="button" className="primary" disabled={tagNr === null || tagNr === heute} onClick={() => tagNr !== null && onSetzen(tagNr)}>
             Setzen
           </button>
         </>
       }
     >
-      <div className="kal-datumwahl">
-        <label>
-          Tag
-          <select value={Math.min(tag, b.laenge)} onChange={(e) => setTag(Number(e.target.value))}>
-            {Array.from({ length: b.laenge }, (_, i) => (
-              <option key={i} value={i + 1}>
-                {i + 1}.
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Monat
-          <select value={index} onChange={(e) => setIndex(Number(e.target.value))}>
-            {Array.from({ length: BLOECKE_PRO_JAHR }, (_, i) => (
-              <option key={i} value={i}>
-                {blockName(kalenderBlock(0, i), a)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Jahr{a.jahrName ? ` (${a.jahrName})` : ''}
-          <input type="number" value={jahr} onChange={(e) => setJahr(e.target.value)} />
-        </label>
-      </div>
-      {gueltig && <p className="kal-hinweis">{datumText(tagNr, a)}</p>}
-      <p className="muted kal-hinweis">
-        {richtung === null
-          ? 'Der Kalender beginnt mit diesem Tag.'
-          : richtung === 'vor'
-            ? 'Sprung nach vorn: Schicksalspunkte und Training werden einmal zurückgesetzt, der nächste Wettermacher ist dran.'
-            : richtung === 'zurueck'
-              ? 'Korrektur zurück: nichts wird zurückgesetzt. Der Wettermacher ist wieder der dieses Tages, sofern es einen gab.'
-              : 'Das ist schon heute.'}
-      </p>
+      <DatumWahl anzeige={daten.anzeige} start={vorschlag} onChange={setTagNr} />
+      {tagNr !== null && (
+        <p className="muted kal-hinweis">
+          {heute === null
+            ? 'Der Kalender beginnt mit diesem Tag.'
+            : tagNr > heute
+              ? 'Sprung nach vorn: Schicksalspunkte und Training werden einmal zurückgesetzt, der nächste Wettermacher ist dran.'
+              : tagNr < heute
+                ? 'Korrektur zurück: nichts wird zurückgesetzt. Der Wettermacher ist wieder der dieses Tages, sofern es einen gab.'
+                : 'Das ist schon heute.'}
+        </p>
+      )}
     </Dialog>
   );
 }

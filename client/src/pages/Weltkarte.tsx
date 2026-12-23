@@ -1372,6 +1372,10 @@ export default function Weltkarte() {
               rastAlle={rastAlle}
               setRastAlle={(n) => routeAendern({ rastAlle: n })}
               kmProPx={karte.kmProPx}
+              gruppen={gruppen}
+              gruppeId={istGm ? blick : (ansicht ?? null)}
+              istGm={istGm}
+              userId={user.id}
               onSchliessen={() => setWerkzeug(null)}
             />
           )}

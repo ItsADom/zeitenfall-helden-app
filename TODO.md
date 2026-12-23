@@ -139,10 +139,6 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
     Verwaltung > Benutzer role column is cut off (the table scrolls, so it is
     reachable), and the floating "Bemalen" tool chip slightly overlaps the right
     edge of an open VTT picker.
-- [ready] **Travel route into the calendar** (concept decided; build now or after 1.0 is
-  still open): a calculated route becomes a journey, shown as a band across its
-  days in the month view rather than as a diary entry. See "Journeys" in
-  `docs/concepts/calendar.md`.
 - [sketch] **Look-up lists** (needs GM data; none yet): e.g. which attributes can be raised
   per weapon level / per spell level. Separate from the catalogues — a different
   kind of list.

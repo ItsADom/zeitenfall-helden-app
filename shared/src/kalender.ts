@@ -240,6 +240,57 @@ export function wetterReihenfolge(gespeichert: number[], mitglieder: number[]): 
 }
 
 // ---------------------------------------------------------------------------
+// Journeys: spans of travel days (docs/concepts/calendar.md, "Journeys")
+
+export const MAX_REISETAGE = 3650;
+
+type Spanne = Pick<KalenderReise, 'startTag' | 'tage'>;
+
+/** Arrival day. The departure day is travel day 1. */
+export function reiseEnde(r: Spanne): number {
+  return r.startTag + r.tage - 1;
+}
+
+/** Which travel day of the journey `tag` is (1 = departure), or null if it is not under way. */
+export function reisetagAm(r: Spanne, tag: number): number | null {
+  return tag >= r.startTag && tag <= reiseEnde(r) ? tag - r.startTag + 1 : null;
+}
+
+/** Whole calendar days of a calculated travel time: rounded up, at least one. */
+export function reisetageGerundet(tage: number): number {
+  return Math.max(1, Math.ceil(tage - 1e-9));
+}
+
+/** Suggested name; null = a place the group doesn't know, or no place at all. */
+export function reiseName(von: string | null, nach: string | null): string {
+  if (von && nach) return von === nach ? `Rundreise ab ${von}` : `${von} → ${nach}`;
+  if (nach) return `Reise nach ${nach}`;
+  return von ? `Reise ab ${von}` : 'Reise';
+}
+
+export const REISE_FARBEN = 4;
+
+/**
+ * Where each journey's band goes: `bahn` is the lowest lane free on all its
+ * days, `farbe` the lowest colour no overlapping or directly adjoining journey
+ * has (once all are taken, colours repeat).
+ */
+export function reiseBaender<T extends Spanne & { id: number }>(reisen: readonly T[]): { reise: T; bahn: number; farbe: number }[] {
+  const fertig: { reise: T; bahn: number; farbe: number }[] = [];
+  const kleinste = (belegt: number[]) => {
+    let i = 0;
+    while (belegt.includes(i)) i++;
+    return i;
+  };
+  for (const reise of [...reisen].sort((a, b) => a.startTag - b.startTag || a.id - b.id)) {
+    const beruehrt = fertig.filter((f) => reiseEnde(f.reise) >= reise.startTag - 1);
+    const bahn = kleinste(beruehrt.filter((f) => reiseEnde(f.reise) >= reise.startTag).map((f) => f.bahn));
+    fertig.push({ reise, bahn, farbe: kleinste(beruehrt.map((f) => f.farbe)) % REISE_FARBEN });
+  }
+  return fertig;
+}
+
+// ---------------------------------------------------------------------------
 // Wire types (GET /api/kalender/:gruppeId)
 
 export interface KalenderWetter {
@@ -281,6 +332,20 @@ export interface KalenderEintrag {
   geaendertAm: string;
 }
 
+export interface KalenderReise {
+  id: number;
+  startTag: number;
+  /** Whole travel days, at least 1. */
+  tage: number;
+  name: string;
+  /** Short remark, e.g. distance and means of travel. */
+  text: string;
+  /** GM journey visible only to the GM. Never sent to players. */
+  privat: boolean;
+  autorId: number | null;
+  autorName: string;
+}
+
 export interface KalenderMitglied {
   id: number;
   name: string;
@@ -299,5 +364,7 @@ export interface KalenderAntwort {
   /** Days that carry weather or entries, keyed by day number. */
   wetter: Record<number, KalenderWetter>;
   eintraege: KalenderEintrag[];
+  /** By start day. */
+  reisen: KalenderReise[];
 }
 

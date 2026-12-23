@@ -83,6 +83,26 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_kalender_notizen_eintrag ON kalender_notizen(eintrag_id);
+
+  -- Journeys: spans of travel days, shown as bands in the month view. The
+  -- drawn route is deliberately not stored: its points could give away places
+  -- the group does not know.
+  CREATE TABLE IF NOT EXISTS kalender_reisen (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    start_tag INTEGER NOT NULL,
+    tage INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    text TEXT NOT NULL DEFAULT '',
+    -- GM journey visible only to the GM. Never sent to players.
+    privat INTEGER NOT NULL DEFAULT 0,
+    autor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    autor_name TEXT NOT NULL,
+    geloescht_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_kalender_reisen_gruppe ON kalender_reisen(group_id, start_tag);
 `);
 
 // Added after the first build. NULL (no time given) is right for every older entry.

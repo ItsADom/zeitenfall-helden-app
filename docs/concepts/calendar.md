@@ -3,7 +3,7 @@
 Players see what in-game day it is for their group and keep a diary of what
 happened on which day. Status: *built* (shared/src/kalender.ts,
 server/src/kalender/, client/src/pages/Kalender.tsx). Open: year counts, see
-below. Decided but not built: journeys, see below.
+below. Journeys (travel spans) are built too.
 
 Notes from the build:
 - The weather roll is persistent state, not a pending roll request (those
@@ -87,7 +87,7 @@ Notes from the build:
 - **Links:** world-map places in v1. Wiki and the dice feed are optional
   later; travel routes come as journeys (next section).
 
-## Journeys (decided 2026-12-23, not built)
+## Journeys (decided 2026-12-23, built)
 
 A calculated travel route shows up in the calendar as a **journey**: its own
 object covering a span of days, not a diary entry. Entries on the departure and
@@ -102,7 +102,7 @@ interrupted.
   ones paler; this is derived from today's date, there is no status to keep.
   Entry dots and weather numbers stay as they are.
 - **Overlap is allowed** (split groups, a GM-only journey): bands stack, in
-  different colours.
+  different colours. A day shows at most three; the day panel lists them all.
 - **Day panel.** One line per journey above the entries: „🧭 Alte Brücke →
   Schrein am Quellstein · Reisetag 1 von 2 · Ankunft 24. Oktober", with
   „bearbeiten" and „löschen". Diary entries are not tied to a journey.

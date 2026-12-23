@@ -2,8 +2,11 @@
 // the plain calculation from shared (berechneReise). The page keeps the last
 // route of each map in this browser (routeSpeicher.ts).
 import { useEffect, useState } from 'react';
-import { berechneReise, GELAENDE, REISEMODI, streckeInPx, streckeText } from 'shared';
+import { Link } from 'react-router-dom';
+import { berechneReise, GELAENDE, REISEMODI, reisetageGerundet, streckeInPx, streckeText } from 'shared';
 import type { ReisemodusKey } from 'shared';
+import { ReiseDialog } from '../components/ReiseDialog';
+import type { KartenGruppe } from './api';
 import type { Punkt } from './Karte';
 
 /** A point of the route; `ortId` when it was snapped onto a place. */
@@ -105,6 +108,10 @@ export function Reise({
   rastAlle,
   setRastAlle,
   kmProPx,
+  gruppen,
+  gruppeId,
+  istGm,
+  userId,
   onSchliessen,
 }: {
   etappen: EtappenPlan[];
@@ -112,6 +119,11 @@ export function Reise({
   rastAlle: number;
   setRastAlle: (n: number) => void;
   kmProPx: number | null;
+  gruppen: KartenGruppe[];
+  /** Group on screen (for the GM the one „im Blick"), suggested for the calendar. */
+  gruppeId: number | null;
+  istGm: boolean;
+  userId: number;
   onSchliessen: () => void;
 }) {
   const liste = etappen.length ? etappen : [neueEtappe(null)];
@@ -125,6 +137,25 @@ export function Reise({
     rastAlle,
   );
   const tage = ergebnis.tage;
+
+  const [kalenderDialog, setKalenderDialog] = useState(false);
+  // Belongs to the route it was entered for: gone as soon as that changes.
+  const [eingetragen, setEingetragen] = useState<{ etappen: EtappenPlan[]; gruppe: number; tag: number } | null>(null);
+  const hindernis = unbekannt
+    ? 'Eine Etappe hat noch keine bekannte Strecke.'
+    : !Number.isFinite(tage)
+      ? 'Mit diesem Tempo gibt es kein Ankommen.'
+      : ergebnis.km <= 0
+        ? 'Noch keine Strecke.'
+        : null;
+  // Only a leg that was actually drawn ends at its last point.
+  const schluss = liste[liste.length - 1].punkte;
+  const vorlage = {
+    vonOrt: liste[0].punkte[0]?.ortId ?? null,
+    nachOrt: schluss.length > 1 ? (schluss[schluss.length - 1].ortId ?? null) : null,
+    tage: hindernis ? 1 : reisetageGerundet(tage),
+    text: `${streckeText(ergebnis.km)} · ${[...new Set(liste.map((e) => REISEMODI.find((m) => m.key === e.modus)?.name ?? ''))].join(', ')}`,
+  };
 
   const letzterPunkt = () => {
     for (let i = liste.length - 1; i >= 0; i--) {
@@ -274,6 +305,41 @@ export function Reise({
           </div>
           {unbekannt && <div className="wk-hinweistext">Etappen ohne bekannte Strecke zählen nicht mit.</div>}
         </div>
+        {gruppen.length > 0 && (
+          <div className="wk-reise-knoepfe">
+            <button
+              type="button"
+              className="small"
+              disabled={hindernis !== null}
+              title={hindernis ?? 'Als Reise im Kalender einer Gruppe eintragen'}
+              onClick={() => setKalenderDialog(true)}
+            >
+              📅 In den Kalender…
+            </button>
+            {eingetragen && eingetragen.etappen === etappen && (
+              <span className="wk-hinweistext" role="status">
+                Eingetragen.{' '}
+                <Link to="/kalender" state={{ gruppe: eingetragen.gruppe, tag: eingetragen.tag }}>
+                  Im Kalender zeigen
+                </Link>
+              </span>
+            )}
+          </div>
+        )}
+        {kalenderDialog && (
+          <ReiseDialog
+            gruppen={gruppen}
+            gruppeStart={gruppeId}
+            vorlage={vorlage}
+            istGm={istGm}
+            userId={userId}
+            onClose={() => setKalenderDialog(false)}
+            onGespeichert={(gruppe, _a, tag) => {
+              setEingetragen({ etappen, gruppe, tag });
+              setKalenderDialog(false);
+            }}
+          />
+        )}
       </div>
     </aside>
   );

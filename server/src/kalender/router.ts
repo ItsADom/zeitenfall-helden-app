@@ -6,8 +6,8 @@
 // The GM's private entries never leave the server for a player.
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { TAGE_PRO_JAHR, istUhrzeit, karteSichtbar, wetterBrauchtZweiten } from 'shared';
-import type { ExpressionRollPayload, KalenderAntwort, KalenderEintrag, KalenderNotiz, KalenderWetter } from 'shared';
+import { MAX_REISETAGE, TAGE_PRO_JAHR, istUhrzeit, karteSichtbar, wetterBrauchtZweiten } from 'shared';
+import type { ExpressionRollPayload, KalenderAntwort, KalenderEintrag, KalenderNotiz, KalenderReise, KalenderWetter } from 'shared';
 import { requireAuth, requireGm } from '../auth.js';
 import type { SessionUser } from '../auth.js';
 import { db } from '../db.js';
@@ -22,6 +22,8 @@ kalenderApi.use(requireAuth);
 
 const MAX_EINTRAG = 4000;
 const MAX_NOTIZ = 2000;
+const MAX_REISE_NAME = 120;
+const MAX_REISE_TEXT = 500;
 /** Days stay within ±100000 years: plenty, and far from any integer trouble. */
 const MAX_TAG = 100_000 * TAGE_PRO_JAHR;
 
@@ -129,6 +131,16 @@ interface EintragZeile {
   updated_at: string;
 }
 
+function ladeReisen(g: number, u: SessionUser): KalenderReise[] {
+  const zeilen = db
+    .prepare(
+      `SELECT id, start_tag AS startTag, tage, name, text, privat, autor_user_id AS autorId, autor_name AS autorName FROM kalender_reisen
+        WHERE group_id = ? AND geloescht_at IS NULL ${u.isGm ? '' : 'AND privat = 0'} ORDER BY start_tag, id`,
+    )
+    .all(g) as (Omit<KalenderReise, 'privat'> & { privat: number })[];
+  return zeilen.map((z) => ({ ...z, privat: !!z.privat }));
+}
+
 function ladeAntwort(g: number, u: SessionUser): KalenderAntwort {
   const k = kalenderVon(g);
   const gruppe = db.prepare('SELECT id, name FROM groups WHERE id = ?').get(g) as { id: number; name: string };
@@ -197,6 +209,7 @@ function ladeAntwort(g: number, u: SessionUser): KalenderAntwort {
     wettermacherHeute: k.wettermacher_id,
     wetter,
     eintraege,
+    reisen: ladeReisen(g, u),
   };
 }
 
@@ -478,4 +491,86 @@ kalenderApi.delete('/:gruppeId/notizen/:id', (req, res) => {
   db.prepare("UPDATE kalender_notizen SET geloescht_at = datetime('now') WHERE id = ?").run(n.id);
   meldeKalenderAenderung(g, !!n.privat);
   res.json(ladeAntwort(g, u));
+});
+
+// ---------------------------------------------------------------------------
+// Journeys. A shared plan: every member may change or delete one, unlike an
+// entry, which belongs to its author.
+
+/** The given fields of a journey, checked; null = something is invalid. */
+function reiseFelder(b: Record<string, unknown>): { startTag?: number; tage?: number; name?: string; text?: string } | null {
+  const f: { startTag?: number; tage?: number; name?: string; text?: string } = {};
+  if (b.startTag !== undefined) {
+    const t = tagWert(b.startTag);
+    if (t === null) return null;
+    f.startTag = t;
+  }
+  if (b.tage !== undefined) {
+    if (typeof b.tage !== 'number' || !Number.isInteger(b.tage) || b.tage < 1 || b.tage > MAX_REISETAGE) return null;
+    f.tage = b.tage;
+  }
+  if (b.name !== undefined) {
+    const n = textWert(b.name, MAX_REISE_NAME);
+    if (n === null) return null;
+    f.name = n;
+  }
+  if (b.text !== undefined) {
+    if (typeof b.text !== 'string' || b.text.trim().length > MAX_REISE_TEXT) return null;
+    f.text = b.text.trim();
+  }
+  return f;
+}
+
+/** The journey of `:id` if this user can see it, else null (answer 404). */
+function reiseFuer(req: Request, g: number): { id: number; privat: number; autor_user_id: number | null } | null {
+  const id = idParam(req.params.id);
+  if (id === null) return null;
+  const z = db
+    .prepare('SELECT id, privat, autor_user_id FROM kalender_reisen WHERE id = ? AND group_id = ? AND geloescht_at IS NULL')
+    .get(id, g) as { id: number; privat: number; autor_user_id: number | null } | undefined;
+  return !z || (z.privat && !nutzer(req).isGm) ? null : z;
+}
+
+kalenderApi.post('/:gruppeId/reisen', (req, res) => {
+  const g = gruppeFuer(req);
+  if (g === null) return nichtGefunden(res);
+  const u = nutzer(req);
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const f = reiseFelder(b);
+  if (!f || f.startTag === undefined || f.tage === undefined || f.name === undefined) return ungueltig(res);
+  const privat = u.isGm && b.privat === true ? 1 : 0;
+  db.prepare(
+    'INSERT INTO kalender_reisen (group_id, start_tag, tage, name, text, privat, autor_user_id, autor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(g, f.startTag, f.tage, f.name, f.text ?? '', privat, u.id, u.displayName);
+  meldeKalenderAenderung(g, privat === 1);
+  res.json(ladeAntwort(g, u));
+});
+
+kalenderApi.patch('/:gruppeId/reisen/:id', (req, res) => {
+  const g = gruppeFuer(req);
+  if (g === null) return nichtGefunden(res);
+  const z = reiseFuer(req, g);
+  if (!z) return nichtGefunden(res);
+  const u = nutzer(req);
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const f = reiseFelder(b);
+  if (!f) return ungueltig(res);
+  // Only the GM's own journeys can be private: a player's must never vanish from the group.
+  if (b.privat !== undefined && (typeof b.privat !== 'boolean' || !u.isGm || z.autor_user_id !== u.id)) return ungueltig(res);
+  db.prepare(
+    `UPDATE kalender_reisen SET start_tag = COALESCE(?, start_tag), tage = COALESCE(?, tage), name = COALESCE(?, name),
+       text = COALESCE(?, text), privat = COALESCE(?, privat), updated_at = datetime('now') WHERE id = ?`,
+  ).run(f.startTag ?? null, f.tage ?? null, f.name ?? null, f.text ?? null, b.privat === undefined ? null : b.privat ? 1 : 0, z.id);
+  meldeKalenderAenderung(g, !!z.privat && b.privat !== false);
+  res.json(ladeAntwort(g, u));
+});
+
+kalenderApi.delete('/:gruppeId/reisen/:id', (req, res) => {
+  const g = gruppeFuer(req);
+  if (g === null) return nichtGefunden(res);
+  const z = reiseFuer(req, g);
+  if (!z) return nichtGefunden(res);
+  db.prepare("UPDATE kalender_reisen SET geloescht_at = datetime('now') WHERE id = ?").run(z.id);
+  meldeKalenderAenderung(g, !!z.privat);
+  res.json(ladeAntwort(g, nutzer(req)));
 });

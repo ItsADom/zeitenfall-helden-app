@@ -655,6 +655,11 @@ async function fuelleKalender(sl: Konto, k: Record<string, Konto>, g: number, he
   const heute = await eintrag(k.Ravi, 23, 'Früh am Schreibtisch: Zeile vier der Grabinschrift ist noch immer verwischt. Morgen Aufbruch nach Hohenwacht?', 'Quellmühle');
   await k.Tom.post(`${p}/eintraege/${heute}/notizen`, { text: 'Mit dem Bein? Nur auf dem Karren.' });
   await k.Nele.post(`${p}/eintraege/${heute}/notizen`, { text: 'Grauohr zieht nicht. Schon versucht.' });
+  const reise = (von: Konto, t: number, tage: number, name: string, text: string, privat = false) =>
+    von.post(`${p}/reisen`, { startTag: tag(t), tage, name, text, ...(privat ? { privat } : {}) });
+  await reise(k.Nele, 4, 8, 'Rundreise ab Quellmühle', 'Durch den Fennwald, zu Fuß');
+  await reise(k.Ravi, 24, 3, 'Quellmühle → Wachturm Hohenwacht', 'Mit dem Karren, wegen Borgrims Bein');
+  await reise(sl, 22, 3, 'Schütze → Kapelle', 'Zu Fuß, nur nachts', true);
   await eintrag(sl, 25, 'Markttag in Birkenfurt, der Rat tagt öffentlich.', 'Birkenfurt');
   await eintrag(sl, 30, 'Abgabe der Klinge beim Vogt.', 'Birkenfurt');
   await eintrag(sl, 24, 'Der entkommene Schütze erreicht die Kapelle. Ab heute weiß der Nebel, wer das Amulett trägt.', undefined, true);
