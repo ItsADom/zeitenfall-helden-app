@@ -987,7 +987,8 @@ function EinstellungenDialog({
         )}
 
         <fieldset>
-          <legend>Beinamen der Monate</legend>
+          <legend>Eigene Monatsnamen</legend>
+          <p className="muted kal-hinweis">Ein eigener Name ersetzt den üblichen überall im Kalender. Leere Felder behalten den üblichen.</p>
           <div className="kal-untertitel">
             {MONATE.map((m, i) => (
               <label key={m}>

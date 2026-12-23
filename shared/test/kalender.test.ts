@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   blockVon,
+  blockName,
   datumText,
   kalenderBlock,
   montagFuer,
@@ -101,12 +102,15 @@ describe('Blöcke', () => {
 });
 
 describe('Text', () => {
-  it('formats a date with weekday, year count and subtitle', () => {
+  it('formats a date with weekday, year count and the group\'s own month name', () => {
     const jan1 = tagNummer({ jahr: 1049, art: 'monat', monat: 0, tag: 1 });
     const text = datumText(jan1, { ...anzeige, montagTag: jan1 });
-    expect(text).toBe('Montag, 1. Januar 1049 BF · Firun');
+    expect(text).toBe('Montag, 1. Firun 1049 BF');
+    expect(blockName(blockVon(jan1), anzeige)).toBe('Firun');
+    // No name of its own: the usual one stays.
+    expect(datumText(jan1 + 30, anzeige, false)).toBe('1. Februar 1049 BF');
     expect(datumText(jan1 - 2, anzeige)).toBe('4. Namenloser Tag 1049 BF');
-    expect(datumText(jan1, { ...anzeige, montagTag: jan1, jahrVersatz: 3, jahrName: '' }, false)).toBe('1. Januar 1052 · Firun');
+    expect(datumText(jan1, { ...anzeige, montagTag: jan1, jahrVersatz: 3, jahrName: '' }, false)).toBe('1. Firun 1052');
   });
 });
 

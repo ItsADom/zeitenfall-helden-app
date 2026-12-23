@@ -44,8 +44,8 @@ export const WOCHENTAGE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Frei
 export const WOCHENTAGE_KURZ = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as const;
 
 /**
- * Suggested month subtitles (the gods' months). Only a suggestion for the GM's
- * settings: the subtitles a group actually shows are its own and may differ.
+ * Suggested month names (the gods' months). Only a suggestion for the GM's
+ * settings: the names a group actually shows are its own and may differ.
  */
 export const GOETTERMONATE = [
   'Firun',
@@ -164,7 +164,7 @@ export function blockVon(tagNr: number): KalenderBlock {
   return kalenderBlock(d.jahr, d.monat >= 6 ? d.monat - 6 : d.monat + 7);
 }
 
-/** How a group shows dates: its year count and month subtitles. */
+/** How a group shows dates: its year count and month names. */
 export interface KalenderAnzeige {
   /** Day number of a Montag (global). */
   montagTag: number;
@@ -172,7 +172,7 @@ export interface KalenderAnzeige {
   jahrName: string;
   /** Added to the internal year for display. */
   jahrVersatz: number;
-  /** 12 entries, Januar = 0; empty string = no subtitle. */
+  /** The group's own month names, shown instead of ours: 12 entries, Januar = 0; empty string = keep ours. */
   untertitel: string[];
 }
 
@@ -181,21 +181,21 @@ export function jahrText(jahr: number, a: Pick<KalenderAnzeige, 'jahrName' | 'ja
   return a.jahrName ? `${n} ${a.jahrName}` : String(n);
 }
 
+/** The group's own name for a month (Januar = 0), else the usual one. */
+const monatsName = (monat: number, a?: Pick<KalenderAnzeige, 'untertitel'>): string => a?.untertitel[monat]?.trim() || MONATE[monat];
+
 export function blockName(b: KalenderBlock, a?: Pick<KalenderAnzeige, 'untertitel'>): string {
-  if (b.art === 'namenlos') return 'Namenlose Tage';
-  const u = a?.untertitel[b.monat!]?.trim();
-  return u ? `${MONATE[b.monat!]} · ${u}` : MONATE[b.monat!];
+  return b.art === 'namenlos' ? 'Namenlose Tage' : monatsName(b.monat!, a);
 }
 
-/** E.g. „Mittwoch, 1. Januar 1049 BF · Firun" or „2. Namenloser Tag 1049 BF". */
+/** E.g. „Mittwoch, 1. Firun 1049 BF" or „2. Namenloser Tag 1049 BF". */
 export function datumText(tagNr: number, a: KalenderAnzeige, mitWochentag = true): string {
   const d = zerlegeTag(tagNr);
   const jahr = jahrText(d.jahr, a);
   if (d.art === 'namenlos') return `${d.tag}. Namenloser Tag ${jahr}`;
   const w = wochentag(tagNr, a.montagTag);
   const vorn = mitWochentag && w !== null ? `${WOCHENTAGE[w]}, ` : '';
-  const u = a.untertitel[d.monat]?.trim();
-  return `${vorn}${d.tag}. ${MONATE[d.monat]} ${jahr}${u ? ` · ${u}` : ''}`;
+  return `${vorn}${d.tag}. ${monatsName(d.monat, a)} ${jahr}`;
 }
 
 // ---------------------------------------------------------------------------

@@ -35,9 +35,10 @@ Notes from the build:
     the 5 Namenlose Tage, then Januar to Juni (Rahja). The Namenlose Tage
     therefore sit mid-year, between Dezember and Januar, and the year number
     changes on 1. Juli.
-  - Months are named Januar to Dezember. Each month can carry an optional
-    subtitle, set **per group** (one group may call Januar „Firun", another
-    something else, or nothing).
+  - Months are named Januar to Dezember. A group can have its own name for
+    each month, set **per group** (one may call Januar „Firun", another
+    something else). It is shown **instead of** the usual name, not beside it;
+    months without one keep the usual name.
   - Weekdays are Montag to Sonntag, in an endless 7-day cycle.
   - **The Namenlose Tage are outside the week:** they have no weekday and do
     not advance it. If 30. Dezember is a Dienstag, 1. Januar is a Mittwoch.
@@ -192,7 +193,7 @@ calendar_entry_notes   (id, entry_id, author_user_id, text, created_at)
   entries marked, today highlighted. Clicking a day shows its entries below.
 - GM: „Neuer Tag" and „Datum setzen" on the page; „Neuer Spieltag" on the
   group overview becomes the same action.
-- GM in Verwaltung or on the page: month subtitles and year count per group,
+- GM in Verwaltung or on the page: month names and year count per group,
   weekday anchor once.
 - No „Im Kalender" list in a world-map place's panel (decided 2026-12-22): the
   calendar is for journaling, the map doesn't need to know about its entries.
