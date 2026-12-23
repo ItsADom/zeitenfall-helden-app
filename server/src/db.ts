@@ -1089,6 +1089,8 @@ db.exec(`
   // „Automatisch abziehen" (abzug.ts): off until the player switches it on.
   if (!cols.has('abzug_munition')) db.exec('ALTER TABLE users ADD COLUMN abzug_munition INTEGER NOT NULL DEFAULT 0');
   if (!cols.has('abzug_energie')) db.exec('ALTER TABLE users ADD COLUMN abzug_energie INTEGER NOT NULL DEFAULT 0');
+  // The "What's new" panel this account has already seen (neuigkeiten.ts).
+  if (!cols.has('neuigkeiten_gesehen')) db.exec("ALTER TABLE users ADD COLUMN neuigkeiten_gesehen TEXT NOT NULL DEFAULT ''");
 }
 
 // Migration: Selbst-Anlage von Charakteren mit ausstehender Gruppen-Freigabe.

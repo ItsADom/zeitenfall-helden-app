@@ -20,6 +20,7 @@ export * from './koerperGeometrie.js';
 export * from './tableLayout.js';
 export * from './tabOrder.js';
 export * from './changelogFormat.js';
+export * from './neuigkeiten.js';
 export * from './funFacts.js';
 export * from './accessGate.js';
 export * from './deployStatus.js';

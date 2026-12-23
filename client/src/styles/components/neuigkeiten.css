@@ -1,0 +1,106 @@
+/* „Was ist neu" (components/Neuigkeiten.tsx). After dialog.css, whose panel it widens. */
+.neu-panel {
+  /* As wide as leaves room for a 16:9 picture, the text and the footer. */
+  max-width: min(47.5rem, calc((100vh - 21rem) * 16 / 9));
+  min-width: min(100%, 26rem);
+}
+.neu-panel .dialog-body {
+  padding: 0;
+}
+.neu-bild {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: max(8rem, calc(100vh - 21rem)); /* a very low window: crop rather than hide the text */
+  object-fit: cover;
+  background: var(--surface-head);
+  border-bottom: 1px solid var(--border);
+}
+/* Same height for every slide's text, or the buttons move underfoot. */
+.neu-text {
+  padding: 1rem 1.25rem;
+  min-height: 8.5rem;
+  box-sizing: border-box;
+}
+.neu-text h3 {
+  margin: 0 0 0.4rem;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.375rem;
+  color: var(--accent-dark);
+}
+.neu-text p {
+  margin: 0;
+  line-height: 1.5;
+  max-width: 62ch;
+}
+.neu-marke {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 99px;
+  font: 600 0.75rem 'Segoe UI', system-ui, sans-serif;
+  color: var(--accent);
+  vertical-align: middle;
+}
+.neu-anders {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.9rem 1.5rem;
+}
+.neu-anders b {
+  display: block;
+  margin-bottom: 0.1rem;
+}
+.neu-anders span {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.neu-panel .dialog-foot {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.neu-punkte {
+  display: flex;
+  margin-right: auto;
+}
+.neu-punkt {
+  background: none;
+  border: 0;
+  padding: 0.5rem 0.25rem;
+  cursor: pointer;
+}
+.neu-punkt::before {
+  content: '';
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 99px;
+  background: var(--border-strong);
+}
+.neu-punkt[aria-current='step']::before {
+  background: var(--accent);
+  width: 1.25rem;
+}
+@media (pointer: coarse) {
+  .neu-punkt {
+    padding-block: 1rem;
+  }
+}
+@media (max-width: 700px) {
+  .neu-text {
+    min-height: 13.25rem;
+  }
+  .neu-punkte {
+    width: 100%;
+    justify-content: center;
+    margin: 0;
+  }
+  .neu-panel .dialog-foot .primary {
+    margin-left: auto;
+  }
+}

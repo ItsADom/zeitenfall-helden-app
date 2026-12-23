@@ -35,6 +35,8 @@ export interface ChangelogEntry extends ChangelogBullets {
   date: string; // ISO, z. B. '2026-08-08'
   version?: string; // optional, erst bei echten Releases
   title: string;
+  /** Releases the "What's new" panel of that name together with this entry (server/src/neuigkeiten.ts). */
+  tour?: string;
   /**
    * Nur gesetzt, wenn dieser Eintrag mehrere große, unabhängig entstandene
    * Funktionen bündelt, die zufällig im selben Release landen (z. B. zwei

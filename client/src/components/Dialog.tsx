@@ -25,6 +25,7 @@ export function Dialog({
   footer,
   children,
   wide,
+  className,
   geaendert = false,
 }: {
   open: boolean;
@@ -34,6 +35,8 @@ export function Dialog({
   children: React.ReactNode;
   /** Wider panel (see `.dialog-panel--wide`) for content that doesn't fit the default 420px — a multi-column table, mainly. Omit for every normal dialog. */
   wide?: boolean;
+  /** Extra class on the panel, for a dialog with a layout of its own. */
+  className?: string;
   /** Unsaved input that closing would throw away (useGeaendert). Every dialog with fields sets it. */
   geaendert?: boolean;
 }) {
@@ -73,7 +76,7 @@ export function Dialog({
         if (e.target === e.currentTarget && !frage) schliessen();
       }}
     >
-      <div className={`dialog-panel${wide ? ' dialog-panel--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`dialog-panel${wide ? ' dialog-panel--wide' : ''}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="dialog-head">
           <h4>{title}</h4>
           <button type="button" className="dialog-close" onClick={schliessen} aria-label="Schließen">

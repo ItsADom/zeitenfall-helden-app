@@ -210,7 +210,9 @@ To bring it back:
    and mention under „Körper" that new animal companions start as Vierbeiner.
 3. In `client/src/pages/Einstellungen.tsx` the costs hint applies to „alle eigenen
    Charaktere und Begleiter" again.
-4. The commented-out slide in `whats-new-mockup/index.html`, if 1.1 gets a pop-up.
+4. Take the „Demnächst“ slide out of `server/src/neuigkeiten.ts`, or turn it into a real
+   one (new `TOUR` name, button to the sheet) if 1.1 gets a "What's new" panel. Also remove the line from
+   `COMING_SOON` in `shared/src/changelog.ts`.
 
 Parked changelog draft:
 

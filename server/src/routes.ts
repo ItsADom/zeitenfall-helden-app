@@ -24,6 +24,7 @@ import { weltkarteApi } from './weltkarte/router.js';
 import { kalenderApi } from './kalender/router.js';
 import { COMING_SOON, KNOWN_BUGS, veroeffentlichteEintraege } from 'shared/src/changelog.js';
 import type { ChangelogAntwort } from 'shared';
+import { ladeNeuigkeiten, merkeNeuigkeitenGesehen, neuigkeitBild } from './neuigkeiten.js';
 import { neuerTag } from './kalender/zeit.js';
 import { ladeHaeuser, ladeKategorien, verwalteHaeuser, verwalteKategorien } from './namenslisten.js';
 import { ebenenApi } from './weltkarte/ebenen.js';
@@ -605,6 +606,27 @@ api.get('/changelog', requireAuth, (req, res) => {
       ? { eintraege: eintraege.slice(0, 1), demnaechst: [], bekannteFehler: [] }
       : { eintraege, demnaechst: COMING_SOON, bekannteFehler: KNOWN_BUGS };
   res.json(antwort);
+});
+
+// --- "What's new" panel (neuigkeiten.ts) ---
+
+api.get('/neuigkeiten', requireAuth, (req, res) => {
+  res.json(ladeNeuigkeiten(req.user!));
+});
+
+api.get('/neuigkeiten/bild/:name', requireAuth, (req, res) => {
+  const datei = neuigkeitBild(String(req.params.name), req.user!.isGm);
+  if (!datei) {
+    res.status(404).json({ error: 'Bild nicht gefunden' });
+    return;
+  }
+  res.setHeader('Cache-Control', 'private, no-cache');
+  res.sendFile(datei);
+});
+
+api.post('/me/neuigkeiten-gesehen', requireAuth, (req, res) => {
+  merkeNeuigkeitenGesehen(req.user!.id);
+  res.json({ ok: true });
 });
 
 // --- Kataloge ---
@@ -2783,6 +2805,7 @@ api.post('/admin/users', requireAuth, requireGmOrAdmin, (req, res) => {
     const r = db
       .prepare('INSERT INTO users (username, password_hash, display_name, is_gm, is_admin) VALUES (?, ?, ?, ?, ?)')
       .run(username, hashPassword(password), displayName ?? username, gm ? 1 : 0, admin ? 1 : 0);
+    merkeNeuigkeitenGesehen(Number(r.lastInsertRowid));
     res.json({ id: r.lastInsertRowid });
   } catch {
     res.status(400).json({ error: 'Benutzername bereits vergeben' });

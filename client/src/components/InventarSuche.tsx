@@ -20,6 +20,12 @@ export interface SuchZiel {
   groupId: number | null;
 }
 
+/** The sheet opened last, kept across visits. */
+export const useLetzterBogen = () => usePersistedState<number | null>('inventarsuche:bogen', null);
+
+/** Opens the search from elsewhere; null while there is nothing to search. */
+export const sucheVonAussen: { oeffnen: (() => void) | null } = { oeffnen: null };
+
 /**
  * The sheet or group page that is open decides; on every other page the chat
  * room that is selected and, with none selected yet, the sheet opened last.
@@ -29,7 +35,7 @@ function useSuchZiel(): SuchZiel | null {
   const { pathname } = useLocation();
   const { groupId: raum, charId: raumChar, myGroups } = useDicePanel();
   const overview = useOverview();
-  const [letzter, setLetzter] = usePersistedState<number | null>('inventarsuche:bogen', null);
+  const [letzter, setLetzter] = useLetzterBogen();
   const zugaenglich = (id: number | null) =>
     overview?.characters.some((c) => c.id === id || c.companions?.some((b) => b.id === id)) || overview?.orphanCompanions?.some((b) => b.id === id);
   const seitenBogen = Number(matchPath('/charakter/:id/*', pathname)?.params.id);
@@ -73,6 +79,13 @@ export function InventarSuche() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  });
+
+  useEffect(() => {
+    sucheVonAussen.oeffnen = ziel ? oeffnen : null;
+    return () => {
+      sucheVonAussen.oeffnen = null;
+    };
   });
 
   if (!ziel && !suche) return null;

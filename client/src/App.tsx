@@ -19,6 +19,7 @@ import { OverviewProvider } from './components/overview';
 import { RequestsProvider, PendingBadge } from './components/requests';
 import { DicePanelProvider, useDicePanel } from './components/dice/DicePanelProvider';
 import { WartungProvider } from './components/wartung';
+import { NeuigkeitenProvider } from './components/Neuigkeiten';
 import { NeustartOverlay } from './components/NeustartOverlay';
 import { Fehlergrenze, Fehlerseite } from './components/Fehlergrenze';
 import { useScrollMerker } from './components/scrollMerker';
@@ -227,6 +228,7 @@ export default function App() {
           Ansage direkt weiterreichen kann. */}
       <WartungProvider>
       <DicePanelProvider>
+      <NeuigkeitenProvider>
       {/* Chaos-Hue-Animation (styles/*) hängt an dieser Hülle, NICHT an body:
           filter macht sein Element zum containing block für position:fixed-
           Nachkommen, und der Würfel-Dock/die Overlays unten sind bewusst
@@ -349,6 +351,7 @@ export default function App() {
       {/* Ganz zuletzt und außerhalb von <main>: der Wartebildschirm muss alles
           überdecken, den Würfel-Dock eingeschlossen. */}
       <NeustartOverlay />
+      </NeuigkeitenProvider>
       </DicePanelProvider>
       </WartungProvider>
       </WikiNewsProvider>

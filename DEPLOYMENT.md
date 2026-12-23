@@ -1093,6 +1093,8 @@ Die Abweichungen von der Produktion:
 
 - **`NODE_ENV=development`** lässt den Umschalter „Ansehen als" an — auf der
   Testinstanz gewollt.
+- **`HELDEN_NEUIGKEITEN_ENTWURF=1`** (optional) zeigt den „Was ist neu"-Dialog schon vor dem
+  Release. Auf dem Produktivserver nicht setzen: dort gibt ihn die Versionsnummer frei.
 - **Kein `DISCORD_CHANGELOG_WEBHOOK`, dazu `DISCORD_CHANGELOG_DRYRUN=1`.** Sonst könnte
   die dev-Instanz Changelog-Einträge aus `develop` vorab in den Kanal posten.
 - **Eigene Konten.** Die Datenbanken sind getrennt; `ADMIN_USER`/`ADMIN_PASSWORD`

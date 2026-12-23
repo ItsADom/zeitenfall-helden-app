@@ -18,5 +18,6 @@ Object.assign(process.env, {
   PORT: process.env.PORT ?? '3055',
   DISCORD_CHANGELOG_WEBHOOK: '',
   HELDEN_DEPLOY_DIR: '',
+  HELDEN_NEUIGKEITEN_ENTWURF: '1', // the "What's new" panel, also before its release
 });
 await import('./index.js');

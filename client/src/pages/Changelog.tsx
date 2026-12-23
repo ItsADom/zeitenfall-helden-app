@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { changelogGroups, useChangelog } from '../changelog';
+import { useNeuigkeiten } from '../components/Neuigkeiten';
 import EasterEggTracker from '../components/EasterEggTracker';
 
 const fmtDate = (iso: string) => {
@@ -11,6 +12,7 @@ const fmtDate = (iso: string) => {
 
 export default function ChangelogPage() {
   const { daten, fehler } = useChangelog();
+  const neuigkeiten = useNeuigkeiten();
   // The Discord posts link to #v<version>, which exists only once loaded.
   useEffect(() => {
     if (daten && window.location.hash) document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView();
@@ -24,6 +26,13 @@ export default function ChangelogPage() {
       <p className="muted" style={{ marginTop: -4, marginBottom: 20 }}>
         Was sich in der Heldenverwaltung getan hat — kurz zusammengefasst.
       </p>
+      {neuigkeiten && (
+        <p>
+          <button type="button" className="small" onClick={neuigkeiten}>
+            „Was ist neu“ noch einmal ansehen
+          </button>
+        </p>
+      )}
 
       <div className="panel outlook">
         <section className="outlook-section coming-soon">

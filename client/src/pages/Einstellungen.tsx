@@ -70,6 +70,10 @@ export default function EinstellungenPage() {
   const fromTab = params.get('from') || undefined;
   const [chars, setChars] = useState<CharLite[]>([]);
   const [selId, setSelId] = useState<number | null>(null);
+  // Links from elsewhere (/einstellungen#abzug): the browser only follows a # by itself on its own page.
+  useEffect(() => {
+    if (window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, []);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');

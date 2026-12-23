@@ -637,12 +637,12 @@ async function fuelleKalender(sl: Konto, k: Record<string, Konto>, g: number, he
     await sl.put(`${p}/wetter/${tag(3 + i)}`, { wurf, ...(wurf === 1 || wurf === 20 ? { zweiter: 14 - i } : {}) });
     await sl.post(`${p}/neuer-tag`, {}); // the last day stays unrolled: „heute" is still to be rolled
   }
-  const eintrag = async (von: Konto, t: number, text: string, ort?: string, privat = false): Promise<number> => {
+  const eintrag = async (von: Konto, t: number, text: string, ort?: string, privat = false, uhrzeit?: string): Promise<number> => {
     const vorher = (db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM kalender_eintraege').get() as { n: number }).n;
-    await von.post(`${p}/eintraege`, { tag: tag(t), text, ...(ort ? { ortId: orte.get(ort) } : {}), ...(privat ? { privat } : {}) });
+    await von.post(`${p}/eintraege`, { tag: tag(t), text, ...(ort ? { ortId: orte.get(ort) } : {}), ...(privat ? { privat } : {}), ...(uhrzeit ? { uhrzeit } : {}) });
     return vorher + 1;
   };
-  await eintrag(k.Nele, 4, 'Aufbruch in den Fennwald. Fünf Holzfäller fehlen seit Tagen.', 'Birkenfurt');
+  await eintrag(k.Nele, 4, 'Aufbruch in den Fennwald. Fünf Holzfäller fehlen seit Tagen.', 'Birkenfurt', false, '06:30');
   const spur = await eintrag(k.Nele, 7, 'Spuren am Bachlauf: Karrenräder und bloße Füße.');
   await k.Ravi.post(`${p}/eintraege/${spur}/notizen`, { text: 'Bloße Füße, im Oktober? Wer schlafwandelt, friert nicht.' });
   await eintrag(k.Tom, 9, 'Holzfäller gefunden. Einer redet nicht mehr, die anderen dafür umso mehr.');
