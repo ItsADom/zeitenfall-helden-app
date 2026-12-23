@@ -173,12 +173,7 @@ describe('sharpened weapons', () => {
     expect(gesehen).toEqual([[3, 3, 1], [3, 3, 0], [undefined, 0, 0]]);
   });
 
-  it('refuses blunt and ranged weapons, and can be ended by hand', async () => {
-    const talent = Number(db.prepare("INSERT INTO talents_catalog (name, gruppe, kategorie) VALUES ('Hämmer/Keulen', 'Hiebwaffen', 'kampf')").run().lastInsertRowid);
-    await s.api('POST', `/characters/${held}/items/ops`, spieler, [
-      { op: 'add', item: { uid: 'keule', name: 'Keule', waffenArt: 'nah', haltbarkeitMax: 60, haltbarkeitAktuell: 60, waffenStats: [{ feld: 'talentId', wert: String(talent) }] } },
-    ]);
-    expect((await s.api('PUT', pfad('keule'), spieler, { an: true })).status).toBe(400);
+  it('refuses ranged weapons, and can be ended by hand', async () => {
     expect((await s.api('PUT', pfad('bogen'), spieler, { an: true })).status).toBe(400);
     await s.api('PUT', pfad('axt'), spieler, { an: true });
     expect((await s.api('PUT', pfad('axt'), spieler, { an: false })).status).toBe(200);

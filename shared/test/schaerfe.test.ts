@@ -7,16 +7,10 @@ describe('sharpened weapons', () => {
     expect([1, 10, 11, 0, -3].map(schaerfeBonus)).toEqual([1, 1, 2, 0, 0]);
     expect([100, 41, 40, 1, 0].map((haltbarkeitAktuell) => schaerfeSchlaege({ haltbarkeitAktuell }))).toEqual([5, 3, 2, 1, 0]);
   });
-  it('only for melee weapons with a durability that are not blunt', () => {
-    const t = (name: string, gruppe: string) => ({ name, gruppe });
-    expect(schaerfbar(schwert, undefined)).toBe(true);
-    expect(schaerfbar(schwert, t('Äxte', 'Hiebwaffen'))).toBe(true);
-    expect(schaerfbar(schwert, t('Hämmer/Keulen', 'Hiebwaffen'))).toBe(false);
-    expect(schaerfbar(schwert, t('Zweihand-Hämmer', 'Zweihandwaffen'))).toBe(false);
-    expect(schaerfbar(schwert, t('Stäbe', 'Stangenwaffen'))).toBe(false);
-    expect(schaerfbar(schwert, t('Kettenstäbe', 'Kettenwaffen'))).toBe(false);
-    expect(schaerfbar({ ...schwert, waffenArt: 'fern' }, undefined)).toBe(false);
-    expect(schaerfbar({ ...schwert, haltbarkeitMax: 0 }, undefined)).toBe(false);
+  it('only for melee weapons with a durability', () => {
+    expect(schaerfbar(schwert)).toBe(true);
+    expect(schaerfbar({ ...schwert, waffenArt: 'fern' })).toBe(false);
+    expect(schaerfbar({ ...schwert, haltbarkeitMax: 0 })).toBe(false);
   });
   it('does not give a hidden durability away, is never saved by a client and not copied', () => {
     const scharf = { ...schwert, schaerfe: 3 };

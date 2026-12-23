@@ -124,7 +124,6 @@ export default function WaffenNeuTab() {
     allItems: data.items,
     isGm: !!user.isGm,
     talentName: (id: string) => kampfTalente.find((t) => t.id === Number(id))?.name ?? '',
-    talent: (id: string) => kampfTalente.find((t) => t.id === Number(id)),
     onAnzahl: setAnzahl,
     onEdit: (uid: string) => setItemDlg({ uid, schritt: 'eigenschaften' }),
   };
@@ -410,7 +409,6 @@ interface KartenProps {
   allItems: Item[];
   isGm: boolean;
   talentName: (id: string) => string;
-  talent: (id: string) => { name: string; gruppe: string } | undefined;
   /** Die fertigen Proben im Kartenkopf. */
   proben: (item: Item) => React.ReactNode;
   onAnzahl: (uid: string, anzahl: number) => void;
@@ -451,7 +449,7 @@ function SchaerfeKnopf({ item }: { item: Item }) {
 }
 
 /** Eine einzelne Waffe, für sich oder innerhalb eines aufgeklappten Stapels. */
-function WaffenCard({ item, open, onToggle, art, allItems, isGm, talentName, talent, proben, onAnzahl, onEdit }: KartenProps & {
+function WaffenCard({ item, open, onToggle, art, allItems, isGm, talentName, proben, onAnzahl, onEdit }: KartenProps & {
   item: Item;
   open: boolean;
   onToggle: () => void;
@@ -498,7 +496,7 @@ function WaffenCard({ item, open, onToggle, art, allItems, isGm, talentName, tal
         open={open}
         onToggle={onToggle}
       >
-        {(item.schaerfe !== 0 || schaerfbar(item, talent(waffenStatWert(item, 'talentId')))) && <SchaerfeKnopf item={item} />}
+        {(item.schaerfe !== 0 || schaerfbar(item)) && <SchaerfeKnopf item={item} />}
         {proben(item)}
       </CardHead>
       {open && (

@@ -2,7 +2,7 @@
 // until the hits are used up. char_items.schaerfe holds the hits left. Only this
 // file writes it, never an item op: how many hits there are follows from the
 // durability, which can be hidden from the player.
-import { schaerfbar, schaerfeSchlaege, waffenStatWert } from 'shared';
+import { schaerfbar, schaerfeSchlaege } from 'shared';
 import type { Item } from 'shared';
 import { db } from './db.js';
 import { meldeCharakter } from './live/themen.js';
@@ -10,10 +10,7 @@ import { meldeCharakter } from './live/themen.js';
 /** An error text, or null when done. */
 export function setzeSchaerfe(item: Item, an: boolean): string | null {
   if (an) {
-    const talent = db.prepare('SELECT name, gruppe FROM talents_catalog WHERE id = ?').get(Number(waffenStatWert(item, 'talentId')) || 0) as
-      | { name: string; gruppe: string }
-      | undefined;
-    if (!schaerfbar(item, talent)) return 'Diese Waffe lässt sich nicht schärfen';
+    if (!schaerfbar(item)) return 'Diese Waffe lässt sich nicht schärfen';
     if (schaerfeSchlaege(item) === 0) return 'Die Haltbarkeit der Waffe ist aufgebraucht';
   }
   db.prepare('UPDATE char_items SET schaerfe = ? WHERE id = ?').run(an ? schaerfeSchlaege(item) : 0, item.id);

@@ -360,16 +360,10 @@ export function haltbarkeitPct(item: Pick<Item, 'haltbarkeitMax' | 'haltbarkeitA
 // --- Sharpened weapons (Geschärft) ---
 
 export const SCHAERFE_UNBEKANNT = -1;
-const STUMPFE_TALENTE = ['Hämmer/Keulen', 'Zweihand-Hämmer', 'Stäbe'];
-const STUMPFE_GRUPPE = 'Kettenwaffen';
 
-/** Melee weapons with a durability, unless their talent is one for blunt weapons. */
-export function schaerfbar(
-  item: Pick<Item, 'waffenArt' | 'haltbarkeitMax' | 'haltbarkeitVerborgen'>,
-  talent: { name: string; gruppe: string } | undefined,
-): boolean {
-  if (item.waffenArt !== 'nah' || (item.haltbarkeitMax <= 0 && !item.haltbarkeitVerborgen)) return false;
-  return !talent || (talent.gruppe !== STUMPFE_GRUPPE && !STUMPFE_TALENTE.includes(talent.name));
+/** Every melee weapon with a durability; whether it has an edge is up to the table. */
+export function schaerfbar(item: Pick<Item, 'waffenArt' | 'haltbarkeitMax' | 'haltbarkeitVerborgen'>): boolean {
+  return item.waffenArt === 'nah' && (item.haltbarkeitMax > 0 || item.haltbarkeitVerborgen);
 }
 
 /** How many hits a fresh edge lasts. */

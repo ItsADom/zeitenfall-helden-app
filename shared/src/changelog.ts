@@ -285,7 +285,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         title: 'Geschärfte Waffen',
         added: [
           'Nahkampfwaffen mit Haltbarkeit lassen sich im Reiter „Waffen“ mit „Schärfen“ schärfen: 10 % mehr Schaden (aufgerundet) für so viele Schläge, wie die aktuelle Haltbarkeit geteilt durch 20 ergibt (ebenfalls aufgerundet). Jeder Schadenswurf verbraucht einen Schlag, die verbleibenden stehen an der Waffe.',
-          'Stumpfe Waffen (Hämmer und Keulen, Stäbe, Kettenwaffen) lassen sich nicht schärfen.',
         ],
       },
       {
