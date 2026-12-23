@@ -9,6 +9,14 @@ export type CompanionRollsBy = 'gm' | 'player';
 export const MAX_COMPANIONS = 20;
 
 /**
+ * Postponed to 1.1: false hides „+ Begleiter", the only way to a companion in
+ * the app, and everything else about companions shows only once one exists. The
+ * server still creates them (tests, showcase seed). What else to undo for 1.1:
+ * docs/concepts/companions.md, "Postponed to 1.1".
+ */
+export const BEGLEITER_ANLEGEN: boolean = false;
+
+/**
  * Starting templates. A template only pre-fills a fresh sheet; afterwards it is
  * ordinary data. Only `art` is kept, and can be switched on the sheet: animal or
  * humanoid decides which personal fields it has (steckbrief.ts). `kategorien` become suggestions for the Kategorie field of abilities

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { COMPANION_TEMPLATES, MAX_COMPANIONS } from '@shared/companions';
+import { BEGLEITER_ANLEGEN, COMPANION_TEMPLATES, MAX_COMPANIONS } from '@shared/companions';
 import type { CompanionOf, CompanionRollsBy, CompanionSummary } from '@shared/companions';
 import { apiDelete, apiGet, apiPost, apiPut } from '../api';
 import { Dialog } from './Dialog';
@@ -14,13 +14,14 @@ import { useGeaendert } from './useGeaendert';
 export function SidebarCompanions({
   ownerId,
   companions,
-  canCreate,
+  canCreate: darfAnlegen,
 }: {
   ownerId: number;
   companions: CompanionSummary[];
   canCreate: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const canCreate = BEGLEITER_ANLEGEN && darfAnlegen;
   if (companions.length === 0 && !canCreate) return null;
   return (
     <div className="side-block side-companions">

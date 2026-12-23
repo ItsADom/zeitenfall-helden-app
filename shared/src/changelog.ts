@@ -179,6 +179,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         ],
         admin: [
           '(Spielleiter) Die Gruppenübersicht und die Seitenleiste am Virtuellen Tisch folgen Änderungen an den Bögen jetzt sofort statt in festen Abständen.',
+          '(Spielleiter) Jede Karte der Gruppenübersicht zeigt, wie viele Trainings- und Lesesitzungen heute eingetragen sind.',
         ],
       },
       {
@@ -235,29 +236,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         ],
       },
       {
-        title: 'Begleiter',
-        added: [
-          'Charaktere können Begleiter haben: Tiere, Vertraute oder Gefolgsleute wie ein Knappe. Jeder Begleiter hat einen vollständigen eigenen Bogen mit Eigenschaften, Energien, Talenten, Fähigkeiten, Gegenständen und Wunden, aber kein Geld und keine Schicksalspunkte.',
-          'Ein Begleiter ist entweder „Tier“ oder „Humanoid“; umgestellt wird das im Heldenbrief unter „Bearbeiten“. Tiere haben einen eigenen Steckbrief, etwa mit Tierart, Zucht und Fell oder Gefieder. Bereits ausgefüllte Angaben bleiben beim Umstellen erhalten.',
-          'Der Block „Begleiterspezifisch“ im Heldenbrief nennt den Bindungsgrad, bei Tieren außerdem Reitbarkeit, Zugkraft und Fütterung, bei Humanoiden Aufgabe und Lohn oder Unterhalt. Leere Angaben werden dort nur beim Bearbeiten gezeigt.',
-          'Angelegt werden Begleiter über „+ Begleiter“ in der Seitenleiste des eigenen Charakters. Eine Vorlage (Tier, Vertrauter, Gefolgsperson) füllt den neuen Bogen vor, etwa mit Kategorien wie „Ausbildung“ für die Fähigkeiten. Unarten eines Tiers stehen als Nachteile im Reiter „Vorteile & Nachteile“.',
-          'Begleiter erscheinen unter ihrem Charakter (Seitenleiste und Charakterübersicht) und zählen nicht als eigene Gruppenmitglieder.',
-          'Gegenstände lassen sich über „Verschieben nach…“ an Begleiter der Gruppe geben und von dort weitergeben, auch wenn der Charakter in keiner Gruppe ist.',
-          'Am Virtuellen Tisch hat jeder Begleiter eine eigene Marke und einen eigenen Platz in der Initiative. Die Marken der eigenen Begleiter lassen sich wie die des eigenen Charakters verschieben.',
-          'Für Begleiter würfelt in der Regel die Spielleitung direkt von deren Bogen; im Feed steht der Wurf dann unter ihrem Namen. Auf dem Bogen des Begleiters ist angegeben, wer würfelt. Würfelt die Spielleitung, gibt es für den Spieler dort keine Würfel-Knöpfe.',
-        ],
-        admin: [
-          '(Spielleiter) Auf dem Bogen eines Begleiters wird unter „Würfe“ festgelegt, ob die Spielleitung oder der Spieler würfelt, etwa für einen Knappen, den der Spieler selbst führt. Würfelt der Spieler, erscheint der Wurf unter dem Namen des Begleiters.',
-          '(Spielleiter) Gruppenübersicht und Gruppenleiste am Tisch zeigen Begleiter direkt unter ihrem Charakter. „Begleiter aufstellen“ stellt alle Begleiter eines Charakters auf einmal auf den Tisch. „Neuer Spieltag“ setzt auch das Training der Begleiter zurück.',
-          '(Spielleiter) In der Gruppenübersicht lassen sich die Begleiter eines Charakters einklappen. Jede Karte zeigt außerdem, wie viele Trainings- und Lesesitzungen heute eingetragen sind.',
-          '(Spielleiter) Ein Begleiter lässt sich auf seinem Bogen über „Besitzer ändern“ einem anderen Charakter übergeben. Wird ein Charakter gelöscht, gehen seine Begleiter an die Spielleitung und erscheinen in der Charakterübersicht unter „Begleiter ohne Besitzer“.',
-        ],
-      },
-      {
         title: 'Körper',
         added: [
           'Neuer Reiter „Körper“: eine Körperansicht von vorne und hinten, auf der Wunden, Narben, Brandmale, Tätowierungen, Muttermale und magische Male an der Stelle eingetragen werden, an der sie sitzen. Zuerst wird die Art gewählt, dann setzt ein Klick auf die Figur einen Punkt, und Ziehen zeichnet einen Strich, etwa für eine lange Narbe. Mit „Verschieben“ lassen sich Markierungen versetzen, und jeder Eintrag hat Bezeichnung, Herkunft und Notiz.',
-          'Zur Wahl stehen die Körperformen schlank, kräftig, klein & stämmig und Vierbeiner (mit Ansicht von links und rechts). Neu angelegte Tierbegleiter beginnen als Vierbeiner; bei bestehenden lässt sich die Körperform im Reiter umstellen. Beim Wechsel bleiben die Markierungen am selben Körperteil.',
+          'Zur Wahl stehen die Körperformen schlank, kräftig, klein & stämmig und Vierbeiner (mit Ansicht von links und rechts). Die Körperform lässt sich im Reiter umstellen. Beim Wechsel bleiben die Markierungen am selben Körperteil.',
           'Unter dem Körper stehen zwei Listen: Wunden sowie Narben & Male. Wer einen Bogen ansehen darf, sieht auch dessen Körper. Jede Form eines Gestaltwandlers hat ihren eigenen Körper.',
         ],
         changed: [

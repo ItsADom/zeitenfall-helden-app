@@ -44,8 +44,10 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
      then `npm run showcase -w server`), taken by `bilder.mjs` next to the draft.
      The group's own missing pictures are optional,
      see `server/data/showcase/PICTURES.md`.
-- [ready] **Companion sheets (Begleiter: animals, familiars, squires)**: concept
-  in `docs/concepts/companions.md`; phases 1–3 (sheet, rolls, VTT) are built.
+- [onHold] **Companion sheets (Begleiter: animals, familiars, squires)**: postponed
+  to 1.1. Concept in `docs/concepts/companions.md`; phases 1–3 (sheet, rolls, VTT)
+  are built, only „+ Begleiter" is hidden. How to bring it back: "Postponed to
+  1.1" there.
   Remaining:
    - Listing companions in the Verwaltung (they show on the owner's sheet, the
      character overview and the GM group overview / VTT roster).

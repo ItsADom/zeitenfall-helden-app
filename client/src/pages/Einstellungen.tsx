@@ -687,7 +687,7 @@ function AbzugPanel() {
       {fehler && <p className="error">{fehler}</p>}
       <p className="muted">
         Im Chat steht unter dem Wurf, wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung.
-        „Zurücklegen“ macht es rückgängig. Gilt für alle eigenen Charaktere und Begleiter, sofort wirksam.
+        „Zurücklegen“ macht es rückgängig. Gilt für alle eigenen Charaktere, sofort wirksam.
       </p>
     </div>
   );
