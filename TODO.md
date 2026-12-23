@@ -18,13 +18,6 @@ concept worked out (and sign-off) before building. Do not assume a sketch to be 
 
 ## User feedback
 
-- [sketch] **Send-to-table follow-ups** (the feature itself is shipped, as a copy
-  into the active scene's board assets): open the VTT's "Pixel pro Feld"
-  alignment dialog right after sending (floor plans usually need it), and the
-  reverse direction (table image into a house gallery). Not tested with a real
-  non-GM account (the `perm_images` gate is the same `canEditBoardImages` as the
-  table's own upload).
-
 Inbox for raw feedback as it comes in. Drop new points here; they get refined and
 sorted into the priority sections above in a later pass. (Empty = all caught up.)
 
@@ -61,13 +54,6 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   draft are done. Remaining:
    - Open for later: worn-item bonuses and equipment presets across forms (items
      are shared; bonuses apply to the active form for now).
-- [ready] **Weapon tab rework**: Nahkampf-/Fernkampfwaffen live in a bespoke
-  card-based tab (`client/src/tabs/WaffenNeu.tsx`, key `WaffenNeu`, shown as
-  „Waffen" — one collapsible card per weapon, computed AT/PA/BL or FK probe
-  shown next to the name in the collapsed head, full field grid on expand;
-  follows the Ausrüstung item-chip pattern). Remaining:
-   - Weapon statuses: *Geschärft* is built (`server/src/schaerfe.ts`), *Stumpf* is
-     dropped. Any other status stays free text (`Besonderes`/Notiz).
 - [onHold] **20+ perk picker** — on hold until the GM has reviewed the content.
   - **Content:** fully rewritten in `docs/concepts/perk-content.md`: 8 attribute
     trees (10/5/3/1/1, incl. a first 34+ and 60 draft each), 5 bridges
@@ -155,7 +141,3 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
   rollback onto older code still shows portraits. Once a release has gone by
   without needing one, delete the table and the fallback branches in
   `assets/portraits.ts`. Not before: it is the only copy an older build can see.
-- **In-game calendar: year counts** — groups count years differently (BF,
-  „nach dem Reich"); the conversion is not known yet. The calendar already
-  has a per-group year name and offset (settings dialog); once the numbers
-  are known, decide whether that is enough. See `docs/concepts/calendar.md`.
