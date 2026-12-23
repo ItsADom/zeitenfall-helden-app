@@ -3,7 +3,7 @@
 Players see what in-game day it is for their group and keep a diary of what
 happened on which day. Status: *built* (shared/src/kalender.ts,
 server/src/kalender/, client/src/pages/Kalender.tsx). Open: year counts, see
-below.
+below. Decided but not built: journeys, see below.
 
 Notes from the build:
 - The weather roll is persistent state, not a pending roll request (those
@@ -84,8 +84,60 @@ Notes from the build:
     had one (so undoing an accidental „Neuer Tag" skips nobody), otherwise
     leaves it alone.
   - The GM can set or correct the stored roll by hand.
-- **Links:** world-map places in v1. Wiki, routes and the dice feed are
-  optional later.
+- **Links:** world-map places in v1. Wiki and the dice feed are optional
+  later; travel routes come as journeys (next section).
+
+## Journeys (decided 2026-12-23, not built)
+
+A calculated travel route shows up in the calendar as a **journey**: its own
+object covering a span of days, not a diary entry. Entries on the departure and
+arrival day would mix with the journaling and go wrong as soon as a trip is
+interrupted.
+
+- **Span.** Start day plus a whole number of days. The departure day is travel
+  day 1, so the arrival day is `start + days - 1`: 2 days from the 23rd arrive
+  on the 24th. The Namenlose Tage count like any other day.
+- **Month view.** A thin coloured band along the bottom of each travel day,
+  continuing across week rows and months. Days up to today are solid, later
+  ones paler; this is derived from today's date, there is no status to keep.
+  Entry dots and weather numbers stay as they are.
+- **Overlap is allowed** (split groups, a GM-only journey): bands stack, in
+  different colours.
+- **Day panel.** One line per journey above the entries: „🧭 Alte Brücke →
+  Schrein am Quellstein · Reisetag 1 von 2 · Ankunft 24. Oktober", with
+  „bearbeiten" and „löschen". Diary entries are not tied to a journey.
+- **Changes.** Editing covers name, start day and number of days (a delay means
+  raising the number). „Reise endet hier" on a travel day cuts the span off
+  after that day. „Neuer Tag" and „Datum setzen" never change a journey, and a
+  journey never moves the group's date.
+- **Rights.** Every member of the group (and the GM) may create, change and
+  delete a journey: it is a shared plan, and whoever entered it may be missing
+  that evening. This differs from diary entries on purpose. The GM can mark
+  their own journeys „Nur für mich" (an army on the march); those are filtered
+  on the server and never sent to players.
+- **Two ways in, one dialog** (group, start day defaulting to today, name,
+  number of days, for the GM „Nur für mich"):
+  - „In den Kalender…" in the travel calculator prefills it. Days are the
+    calculated total including rest days, rounded up, at least 1. Distance and
+    travel modes go along as a short editable text. The button is disabled
+    while a leg's distance is unknown or the trip never arrives. The group
+    defaults to the one on screen (for the GM the „Gruppe im Blick"); with none
+    in view the GM has to pick one.
+  - In the calendar itself, with empty fields, for trips nobody drew on the map.
+  - A group without a date yet has no „today": the start day must be picked.
+- **No spoilers from the map.** Place names in the prefilled name come from what
+  the *chosen group* knows (`GET /api/kalender/:gruppeId/orte`, matched by the
+  waypoints' `ortId`), never from the GM's own list; unknown places stay
+  unnamed. The drawn route is not stored with the journey, because its points
+  could give away hidden places.
+- **No time of day:** a band covers whole days.
+- **Left out:** marking rest days and naming the current leg per day. Both
+  become wrong once somebody changes the number of days.
+
+Model: one new table `kalender_reisen` (id, group_id, start_tag, tage, name,
+text, privat, autor_user_id, autor_name, geloescht_at, created_at, updated_at),
+sent with `GET /api/kalender/:gruppeId`. Writes ping `kalender:<gruppeId>` like
+entries do, GM sockets only for a private one.
 
 ## Open
 
