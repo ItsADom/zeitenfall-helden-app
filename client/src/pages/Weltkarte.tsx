@@ -33,8 +33,10 @@ import { KartenWahl } from '../weltkarte/KartenWahl';
 import type { Entwurf, KarteHandle, Linie, Punkt } from '../weltkarte/Karte';
 import type { EditorDaten, FormAenderung } from '../weltkarte/formEditor';
 import { Karte } from '../weltkarte/Karte';
-import type { EtappenPlan } from '../weltkarte/Reise';
-import { ETAPPEN_FARBEN, neueEtappe, Reise } from '../weltkarte/Reise';
+import type { EtappenPlan, Wegpunkt } from '../weltkarte/Reise';
+import { ETAPPEN_FARBEN, neueEtappe, Reise, wegpunktAus } from '../weltkarte/Reise';
+import type { Route } from '../weltkarte/routeSpeicher';
+import { ladeRoute, merkeRoute } from '../weltkarte/routeSpeicher';
 import { useLive } from '../weltkarte/useLive';
 import { EbenenLeiste } from '../weltkarte/EbenenLeiste';
 import type { Zeichenmodus } from '../weltkarte/EbenenLeiste';
@@ -136,8 +138,8 @@ export default function Weltkarte() {
   const [suche, setSuche] = useState('');
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
   const [werkzeug, setWerkzeugRoh] = useState<Werkzeug>(null);
-  const [etappen, setEtappen] = useState<EtappenPlan[]>([]);
-  const [rastAlle, setRastAlle] = useState(0);
+  // The route together with the map its points belong to (see `route` below).
+  const [routeStand, setRouteStand] = useState<{ karteId: number; route: Route } | null>(null);
   const [messpunkte, setMesspunkte] = useState<Punkt[]>([]);
   const [zoom, setZoom] = useState(0);
   const [neuerOrt, setNeuerOrt] = useState<Punkt | null>(null);
@@ -278,6 +280,19 @@ export default function Weltkarte() {
   const ansichtRef = useRef(ansicht);
   ansichtRef.current = ansicht;
   const karteId = karte?.id ?? null;
+  // The last route of each map is kept in this browser. Read during render and
+  // saved only by the reader's own change, so one map's route can never end up
+  // under another map's id.
+  const gespeicherteRoute = useMemo(() => ladeRoute(user.id, karteId), [user.id, karteId]);
+  const route = routeStand && routeStand.karteId === karteId ? routeStand.route : gespeicherteRoute;
+  const { etappen, rastAlle } = route;
+  const routeAendern = (teil: Partial<Route>) => {
+    if (karteId === null) return;
+    const neu = { ...route, ...teil };
+    setRouteStand({ karteId, route: neu });
+    merkeRoute(user.id, karteId, neu);
+  };
+  const setEtappen = (e: EtappenPlan[]) => routeAendern({ etappen: e });
   const nachladen = useCallback(() => {
     if (karteId === null || ansicht === undefined) return;
     const key = `${karteId}:${ansicht}`;
@@ -331,7 +346,7 @@ export default function Weltkarte() {
     setGewaehlteForm(null);
     setEinzelForm(null);
     setFormMenue(null);
-    setEtappen([]);
+    setRouteStand(null); // the other map brings its own last route
     setMesspunkte([]);
     setFehler('');
     if (karteId !== null) kartenNeu().catch(() => undefined);
@@ -592,10 +607,10 @@ export default function Weltkarte() {
     karteRef.current?.fliegeZu(o, links, rechts);
   };
 
-  const wegpunkt = (p: Punkt) => {
+  const wegpunkt = (p: Wegpunkt) => {
     const liste = etappen.length ? etappen : [neueEtappe(null)];
     const letzte = liste[liste.length - 1];
-    setEtappen([...liste.slice(0, -1), { ...letzte, punkte: [...letzte.punkte, { x: p.x, y: p.y }] }]);
+    setEtappen([...liste.slice(0, -1), { ...letzte, punkte: [...letzte.punkte, wegpunktAus(p)] }]);
   };
   const messpunkt = (p: Punkt) => {
     if (messpunkte.length === 0) setMesspunkte([{ x: p.x, y: p.y }]);
@@ -657,7 +672,7 @@ export default function Weltkarte() {
       return;
     }
     if (!werkzeug) waehle(id);
-    else if (werkzeug === 'route' && o) wegpunkt(o);
+    else if (werkzeug === 'route' && o) wegpunkt({ x: o.x, y: o.y, ortId: o.id });
     else if (werkzeug === 'massstab' && o) messpunkt(o);
   };
 
@@ -1355,7 +1370,7 @@ export default function Weltkarte() {
               etappen={etappen}
               setEtappen={setEtappen}
               rastAlle={rastAlle}
-              setRastAlle={setRastAlle}
+              setRastAlle={(n) => routeAendern({ rastAlle: n })}
               kmProPx={karte.kmProPx}
               onSchliessen={() => setWerkzeug(null)}
             />
@@ -1411,7 +1426,7 @@ export default function Weltkarte() {
                   : null
               }
               onRouteAbHier={() => {
-                setEtappen([neueEtappe(gewaehlterOrt)]);
+                setEtappen([neueEtappe({ x: gewaehlterOrt.x, y: gewaehlterOrt.y, ortId: gewaehlterOrt.id })]);
                 setWerkzeug('route');
               }}
               istGm={istGm}

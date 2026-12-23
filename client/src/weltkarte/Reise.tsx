@@ -1,13 +1,18 @@
 // Travel calculator: a route of legs drawn on the map (or typed by hand) and
-// the plain calculation from shared (berechneReise). Nothing here is stored;
-// a route lives as long as the page.
+// the plain calculation from shared (berechneReise). The page keeps the last
+// route of each map in this browser (routeSpeicher.ts).
 import { useEffect, useState } from 'react';
 import { berechneReise, GELAENDE, REISEMODI, streckeInPx, streckeText } from 'shared';
 import type { ReisemodusKey } from 'shared';
 import type { Punkt } from './Karte';
 
+/** A point of the route; `ortId` when it was snapped onto a place. */
+export interface Wegpunkt extends Punkt {
+  ortId?: number;
+}
+
 export interface EtappenPlan {
-  punkte: Punkt[];
+  punkte: Wegpunkt[];
   modus: ReisemodusKey;
   kmh: number;
   stundenProTag: number;
@@ -19,9 +24,14 @@ export interface EtappenPlan {
 /** Leg colours cycle through this many CSS classes (.wk-etappe-N). */
 export const ETAPPEN_FARBEN = 4;
 
-export function neueEtappe(start: Punkt | null, modus: ReisemodusKey = 'fuss'): EtappenPlan {
+/** Just the fields of a waypoint, without whatever else the object carries. */
+export function wegpunktAus(p: Wegpunkt): Wegpunkt {
+  return p.ortId === undefined ? { x: p.x, y: p.y } : { x: p.x, y: p.y, ortId: p.ortId };
+}
+
+export function neueEtappe(start: Wegpunkt | null, modus: ReisemodusKey = 'fuss'): EtappenPlan {
   const m = REISEMODI.find((x) => x.key === modus) ?? REISEMODI[0];
-  return { punkte: start ? [{ x: start.x, y: start.y }] : [], modus: m.key, kmh: m.kmh, stundenProTag: m.stundenProTag, gelaende: 1, kmHand: null };
+  return { punkte: start ? [wegpunktAus(start)] : [], modus: m.key, kmh: m.kmh, stundenProTag: m.stundenProTag, gelaende: 1, kmHand: null };
 }
 
 /** km of a leg, or null when it can't be measured (no scale and nothing typed). */
