@@ -214,7 +214,7 @@ const HELDEN: Held[] = [
       { art: 'narbe', ansicht: 'hinten', teil: 'bein-r', u: 0.4, v: 0.35, u2: 0.55, v2: 0.5, titel: 'Bärenfalle', herkunft: 'Winter 1041' },
     ],
     items: () => {
-      const pfeile = makeItem({ name: 'Jagdpfeile', kategorie: 'Munition', anzahl: 23, gewicht: 0.05, munitionSchaden: '+1' });
+      const pfeile = makeItem({ name: 'Jagdpfeile', kategorie: 'Munition', anzahl: 23, gewicht: 0.05, munitionSchaden: '+1', munitionRd: '+1' });
       const koecher = makeItem({ name: 'Köcher', kategorie: 'Ausrüstung', location: 'getragen', zone: 'Rücken', gewicht: 0.6, istBehaelter: true, containerArt: 'quick', kapazitaet: 40, kapazitaetArt: 'stueck' });
       return [
         waffe('fern', 'Eibenbogen „Flüstern"', { talentId: String(talent('Jagdbögen')), schaden: '1W6+5', entfernung: '10/25/50', atMod: '1', munitionUid: pfeile.uid, besonderes: 'Ein Geschenk der Großmutter' }, { location: 'getragen', zone: 'Hand links', gewicht: 1.1 }),

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { munitionsZusatzText } from '@shared/items';
 import type { DieConfirmation, PendingConfirmation, TripleEvent } from '@shared/dice';
 import { detectTripleEvent, diceSidesForExpression } from '@shared/dice';
 import { formulaToText, type FormulaNode } from '@shared/formula';
@@ -364,6 +365,11 @@ function RollView({ entry, grouped }: { entry: RollFeedEntry; grouped?: boolean 
         {!isProbe && roll.schaerfe !== undefined && (
           <span className="feed-roll-rd muted" title="Geschärfte Waffe: 10 % mehr Schaden, bereits eingerechnet">
             Geschärft +{roll.schaerfe}
+          </span>
+        )}
+        {!isProbe && roll.munition && (
+          <span className="feed-roll-rd muted" title="Zusatz durch die Munition, bereits eingerechnet">
+            {munitionsZusatzText(roll.munition)}
           </span>
         )}
         {!isProbe && roll.rd && (

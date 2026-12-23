@@ -274,6 +274,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       {
         title: 'Munition zählt mit',
         added: [
+          'Munition kann neben Schaden und Probe jetzt auch die Rüstungsdurchdringung (RD) erhöhen. Der „RD-Zusatz“ steht im Dialog der Munition und wird auf die RD der Fernkampfwaffe aufgeschlagen, die sie verwendet.',
+          'Auf der Waffenkarte und beim Schadenswurf im Chat steht, was die Munition zu Schaden und RD beiträgt. Im Chat sehen das nur die würfelnde Person und die Spielleitung.',
           'Auf Wunsch verbraucht jede Fernkampf-Probe automatisch ein Stück der an der Waffe gewählten Munition, ob getroffen oder nicht. Eingeschaltet wird das in den Einstellungen unter „Automatisch abziehen“, je Konto; ohne Einschalten bleibt alles wie bisher.',
           'Unter dem Wurf im Chat steht, wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung. „Zurücklegen“ gibt das Stück zurück, falls der Schuss doch nicht stattfand. Auch ohne Munition bleibt der Wurf möglich.',
         ],

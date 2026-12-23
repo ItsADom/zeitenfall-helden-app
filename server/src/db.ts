@@ -1391,6 +1391,7 @@ db.exec(`
   const cols = new Set((db.prepare('PRAGMA table_info(char_items)').all() as { name: string }[]).map((c) => c.name));
   if (!cols.has('munition_schaden')) db.exec("ALTER TABLE char_items ADD COLUMN munition_schaden TEXT NOT NULL DEFAULT ''");
   if (!cols.has('munition_proben_bonus')) db.exec('ALTER TABLE char_items ADD COLUMN munition_proben_bonus REAL NOT NULL DEFAULT 0');
+  if (!cols.has('munition_rd')) db.exec("ALTER TABLE char_items ADD COLUMN munition_rd TEXT NOT NULL DEFAULT ''");
 }
 
 // Migration (shared inventories):

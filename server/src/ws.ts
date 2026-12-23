@@ -38,6 +38,8 @@ import {
   NX_PRAEFIX_HINWEIS,
   mapNames,
   effektiverSchaden,
+  effektiveRd,
+  munitionsZusatz,
   schaerfeBonus,
   handRs,
   kombiniereFormeln,
@@ -51,7 +53,6 @@ import {
   resolveProbeRoll,
   tokenCells,
   TOKEN_ICON_BY_KEY,
-  waffenStatWert,
   type AttrRowCode,
   type DiceExpression,
 } from 'shared';
@@ -1067,7 +1068,8 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Kein gültiger Schadenswert bei dieser Waffe hinterlegt' });
         return;
       }
-      const rd = waffenStatWert(item, 'rd');
+      const rd = effektiveRd(item, items);
+      const munition = munitionsZusatz(item, items);
       const schaerfe = verbraucheSchaerfe(char.id, item) ? schaerfeBonus(result.adjustedSum) : undefined;
       const roll: ExpressionRollPayload = {
         mode: 'expr',
@@ -1082,6 +1084,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         flagged: result.flagged,
         ...(rd ? { rd } : {}),
         ...(schaerfe !== undefined ? { schaerfe } : {}),
+        ...(munition ? { munition } : {}),
       };
       insertFeedRoll(meta.groupId, char.author, gmUserId, visibility, roll);
       send(ws, { type: 'ack', reqId: msg.reqId });

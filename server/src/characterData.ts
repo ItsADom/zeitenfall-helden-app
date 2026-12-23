@@ -1022,7 +1022,7 @@ function loadItemTexts(ownerType: ItemOwnerType, ownerId: number): Map<number, (
 export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): Item[] {
   const rows = db
     .prepare(
-      'SELECT id, uid, name, anzahl, gewicht, kategorie, haus, raum, mitgebracht_von, location, zone, beidseitig, container_uid, ist_behaelter, container_art, kapazitaet, kapazitaet_art, gewichtsreduktion, rs, haltbarkeit_max, haltbarkeit_aktuell, schaerfe, ladung_max, ladung_aktuell, ladung_portion, notiz, rs_verborgen, haltbarkeit_verborgen, waffen_art, munition_schaden, munition_proben_bonus, waffen_gruppe FROM char_items WHERE owner_type = ? AND owner_id = ? ORDER BY pos, id',
+      'SELECT id, uid, name, anzahl, gewicht, kategorie, haus, raum, mitgebracht_von, location, zone, beidseitig, container_uid, ist_behaelter, container_art, kapazitaet, kapazitaet_art, gewichtsreduktion, rs, haltbarkeit_max, haltbarkeit_aktuell, schaerfe, ladung_max, ladung_aktuell, ladung_portion, notiz, rs_verborgen, haltbarkeit_verborgen, waffen_art, munition_schaden, munition_proben_bonus, munition_rd, waffen_gruppe FROM char_items WHERE owner_type = ? AND owner_id = ? ORDER BY pos, id',
     )
     .all(ownerType, ownerId) as {
     id: number;
@@ -1056,6 +1056,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     waffen_art: string;
     munition_schaden: string;
     munition_proben_bonus: number;
+    munition_rd: string;
     waffen_gruppe: string;
   }[];
   // Zweite Abfrage + Gruppierung in JS statt JOIN, gleiche Form wie loadPouches
@@ -1132,6 +1133,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     haltbarkeitVerborgen: !!r.haltbarkeit_verborgen,
     munitionSchaden: r.munition_schaden,
     munitionProbenBonus: r.munition_proben_bonus,
+    munitionRd: r.munition_rd,
     waffenGruppe: r.waffen_gruppe,
   }));
 }
@@ -1199,16 +1201,17 @@ function normalizedItemRow(o: Record<string, unknown>) {
     waffenArt,
     munitionSchaden: String(o.munitionSchaden ?? '').slice(0, MAX_ITEM_TEXT),
     munitionProbenBonus: Number(o.munitionProbenBonus) || 0,
+    munitionRd: String(o.munitionRd ?? '').slice(0, MAX_ITEM_TEXT),
     waffenGruppe: String(o.waffenGruppe ?? '').slice(0, MAX_ITEM_TEXT),
   };
 }
 
-const ITEM_UPDATE_SQL = `UPDATE char_items SET name=?, anzahl=?, gewicht=?, kategorie=?, haus=?, raum=?, location=?, zone=?, beidseitig=?, container_uid=?, ist_behaelter=?, container_art=?, kapazitaet=?, kapazitaet_art=?, gewichtsreduktion=?, rs=?, haltbarkeit_max=?, haltbarkeit_aktuell=?, ladung_max=?, ladung_aktuell=?, ladung_portion=?, notiz=?, rs_verborgen=?, haltbarkeit_verborgen=?, waffen_art=?, munition_schaden=?, munition_proben_bonus=?, waffen_gruppe=? WHERE id=?`;
+const ITEM_UPDATE_SQL = `UPDATE char_items SET name=?, anzahl=?, gewicht=?, kategorie=?, haus=?, raum=?, location=?, zone=?, beidseitig=?, container_uid=?, ist_behaelter=?, container_art=?, kapazitaet=?, kapazitaet_art=?, gewichtsreduktion=?, rs=?, haltbarkeit_max=?, haltbarkeit_aktuell=?, ladung_max=?, ladung_aktuell=?, ladung_portion=?, notiz=?, rs_verborgen=?, haltbarkeit_verborgen=?, waffen_art=?, munition_schaden=?, munition_proben_bonus=?, munition_rd=?, waffen_gruppe=? WHERE id=?`;
 const itemUpdateParams = (n: ReturnType<typeof normalizedItemRow>, id: number) => [
   n.name, n.anzahl, n.gewicht, n.kategorie, n.haus, n.raum, n.location, n.zone, n.beidseitig, n.containerUid, n.istBehaelter,
   n.containerArt, n.kapazitaet, n.kapazitaetArt, n.gewichtsreduktion, n.rs, n.haltbarkeitMax, n.haltbarkeitAktuell,
   n.ladungMax, n.ladungAktuell, n.ladungPortion,
-  n.notiz, n.rsVerborgen, n.haltbarkeitVerborgen, n.waffenArt, n.munitionSchaden, n.munitionProbenBonus, n.waffenGruppe, id,
+  n.notiz, n.rsVerborgen, n.haltbarkeitVerborgen, n.waffenArt, n.munitionSchaden, n.munitionProbenBonus, n.munitionRd, n.waffenGruppe, id,
 ];
 
 const MAX_ITEM_OPS = 500;
@@ -1299,8 +1302,8 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
 
   const tx = db.transaction(() => {
     const insItem = db.prepare(
-      `INSERT INTO char_items (owner_type, owner_id, pos, uid, name, anzahl, gewicht, kategorie, haus, raum, location, zone, beidseitig, container_uid, ist_behaelter, container_art, kapazitaet, kapazitaet_art, gewichtsreduktion, rs, haltbarkeit_max, haltbarkeit_aktuell, ladung_max, ladung_aktuell, ladung_portion, notiz, rs_verborgen, haltbarkeit_verborgen, waffen_art, munition_schaden, munition_proben_bonus, waffen_gruppe)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO char_items (owner_type, owner_id, pos, uid, name, anzahl, gewicht, kategorie, haus, raum, location, zone, beidseitig, container_uid, ist_behaelter, container_art, kapazitaet, kapazitaet_art, gewichtsreduktion, rs, haltbarkeit_max, haltbarkeit_aktuell, ladung_max, ladung_aktuell, ladung_portion, notiz, rs_verborgen, haltbarkeit_verborgen, waffen_art, munition_schaden, munition_proben_bonus, munition_rd, waffen_gruppe)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const updItem = db.prepare(ITEM_UPDATE_SQL);
     const delItem = db.prepare('DELETE FROM char_items WHERE id=?');
@@ -1362,7 +1365,7 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
         haltbarkeitMax: n.haltbarkeitMax, haltbarkeitAktuell: n.haltbarkeitAktuell,
         ladungMax: n.ladungMax, ladungAktuell: n.ladungAktuell, ladungPortion: n.ladungPortion, notiz: n.notiz,
         rsVerborgen: !!n.rsVerborgen, haltbarkeitVerborgen: !!n.haltbarkeitVerborgen, waffenArt: n.waffenArt,
-        munitionSchaden: n.munitionSchaden, munitionProbenBonus: n.munitionProbenBonus, waffenGruppe: n.waffenGruppe,
+        munitionSchaden: n.munitionSchaden, munitionProbenBonus: n.munitionProbenBonus, munitionRd: n.munitionRd, waffenGruppe: n.waffenGruppe,
       });
     };
 
@@ -1409,7 +1412,7 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
             n.containerUid, n.istBehaelter, n.containerArt, n.kapazitaet, n.kapazitaetArt, n.gewichtsreduktion,
             n.rs, n.haltbarkeitMax, n.haltbarkeitAktuell, n.ladungMax, n.ladungAktuell, n.ladungPortion,
             n.notiz, n.rsVerborgen, n.haltbarkeitVerborgen, n.waffenArt,
-            n.munitionSchaden, n.munitionProbenBonus, n.waffenGruppe,
+            n.munitionSchaden, n.munitionProbenBonus, n.munitionRd, n.waffenGruppe,
           ).lastInsertRowid,
         );
         const working: WorkingItem = {
@@ -1423,7 +1426,7 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
           haltbarkeitMax: n.haltbarkeitMax, haltbarkeitAktuell: n.haltbarkeitAktuell,
           ladungMax: n.ladungMax, ladungAktuell: n.ladungAktuell, ladungPortion: n.ladungPortion, notiz: n.notiz,
           rsVerborgen: !!n.rsVerborgen, haltbarkeitVerborgen: !!n.haltbarkeitVerborgen, waffenArt: n.waffenArt,
-          munitionSchaden: n.munitionSchaden, munitionProbenBonus: n.munitionProbenBonus, waffenGruppe: n.waffenGruppe,
+          munitionSchaden: n.munitionSchaden, munitionProbenBonus: n.munitionProbenBonus, munitionRd: n.munitionRd, waffenGruppe: n.waffenGruppe,
           bonusse: [], waffenStats: [], texte: [],
         };
         byUid.set(uid, working);

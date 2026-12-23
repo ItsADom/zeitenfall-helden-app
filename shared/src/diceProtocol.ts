@@ -3,6 +3,7 @@
 
 import type { DieConfirmation, DiceExpression, PendingConfirmation } from './dice.js';
 import type { RepGroup } from './formula.js';
+import type { MunitionsZusatz } from './items.js';
 import type { AttrRowCode, BaseValueKey } from './types.js';
 import type { BoardClientMessage, BoardServerMessage } from './boardProtocol.js';
 
@@ -197,6 +198,8 @@ export interface ExpressionRollPayload {
   rd?: string;
   /** Sharpened weapon: the damage this added, already part of `adjustedSum`. */
   schaerfe?: number;
+  /** What the ammunition added, already part of expression and `rd`. Like `verbrauch` only for the roller and the GM. */
+  munition?: MunitionsZusatz;
 }
 
 export type RollPayload = ProbeRollPayload | ExpressionRollPayload;

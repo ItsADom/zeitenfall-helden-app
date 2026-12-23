@@ -3,7 +3,7 @@ import { computeBaseValues, weaponProbe, weaponProbes } from '@shared/rules';
 import { attrsMitBoni, baseInputsMitBoni, itemNotizGesamt, talentMitBoni } from '@shared/items';
 import type { Item, WaffenStatFeld } from '@shared/items';
 import {
-  effektiverSchaden, groupWeaponItems, handRs, kombiniereFormeln, mitPatch, munitionFuer, munitionProbenBonusFuer,
+  effektiverSchaden, effektiveRd, groupWeaponItems, handRs, kombiniereFormeln, mitPatch, munitionFuer, munitionProbenBonusFuer, munitionsZusatz, munitionsZusatzText,
   SCHAERFE_UNBEKANNT, schaerfbar, waffenStatWert, waffenStatZahl, waffenStatZeile,
 } from '@shared/items';
 import type { ProbeSource } from '@shared/diceProtocol';
@@ -459,6 +459,7 @@ function WaffenCard({ item, open, onToggle, art, allItems, isGm, talentName, pro
   // Proben eingerechnet, die daneben stehen.
   const exp = art === 'nah' ? waffenStatWert(item, 'expLevel') : '';
   const munition = art === 'fern' ? munitionFuer(item, allItems) : undefined;
+  const zusatz = art === 'fern' ? munitionsZusatz(item, allItems) : undefined;
 
   // Was in einem Feld steht: ein verdeckter Wert ist für die SL der echte mit
   // 🔒, für alle anderen „???" (der Server schickt ihnen den Wert gar nicht,
@@ -488,9 +489,9 @@ function WaffenCard({ item, open, onToggle, art, allItems, isGm, talentName, pro
     <div className={`wpn-card${open ? ' open' : ''}`}>
       <CardHead
         name={item.name}
-        sub={exp ? `EXP/LVL ${exp}` : ''}
+        sub={exp ? `EXP/LVL ${exp}` : zusatz ? munitionsZusatzText(zusatz) : ''}
         schaden={effektiverSchaden(item, allItems)}
-        rd={waffenStatWert(item, 'rd')}
+        rd={effektiveRd(item, allItems)}
         damageRoll={damageRollFor(item, allItems)}
         notiz={itemNotizGesamt(item)}
         open={open}

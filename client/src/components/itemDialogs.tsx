@@ -665,6 +665,7 @@ export function AddItemDialog({
   const [gewichtsreduktion, setGewichtsreduktion] = useState(0);
   const [munitionSchaden, setMunitionSchaden] = useState('');
   const [munitionProbenBonus, setMunitionProbenBonus] = useState(0);
+  const [munitionRd, setMunitionRd] = useState('');
   const [moveTargetKey, setMoveTargetKey] = useState('');
   // Bearbeiten landet auf „Grunddaten" (Art steht schon fest, kein Grund, den
   // Assistenten wieder bei Schritt 1 zu öffnen) — Anlegen startet bei „Art".
@@ -761,6 +762,7 @@ export function AddItemDialog({
       setWaffenStats(item.waffenStats);
       setMunitionSchaden(item.munitionSchaden);
       setMunitionProbenBonus(item.munitionProbenBonus);
+      setMunitionRd(item.munitionRd);
     } else {
       setMode(initialMode);
       setName('');
@@ -788,6 +790,7 @@ export function AddItemDialog({
       changeWaffenArt(initialWaffenArt ?? '');
       setMunitionSchaden('');
       setMunitionProbenBonus(0);
+      setMunitionRd('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, item?.uid, initialMode, initialWaffenArt, initialHaus, initialRaum]);
@@ -795,7 +798,7 @@ export function AddItemDialog({
     open,
     [
       mode, name, kategorie, haus, raum, anzahl, gewicht, rs, rsVerborgen, haltbarkeitMax, haltbarkeitAktuell, haltbarkeitVerborgen,
-      ladungMax, ladungAktuell, ladungPortion, quickslots, notiz, texte, bonusse, waffenArt, waffenStats, waffenGruppe, munitionSchaden, munitionProbenBonus,
+      ladungMax, ladungAktuell, ladungPortion, quickslots, notiz, texte, bonusse, waffenArt, waffenStats, waffenGruppe, munitionSchaden, munitionProbenBonus, munitionRd,
       kapazitaet, kapazitaetArt, gewichtsreduktion,
     ],
     [item?.uid, initialMode, initialWaffenArt, initialHaus, initialRaum],
@@ -886,6 +889,7 @@ export function AddItemDialog({
     if (mode === 'allgemein' && istMunitionKategorie(kategorie)) {
       patch.munitionSchaden = munitionSchaden;
       patch.munitionProbenBonus = munitionProbenBonus;
+      patch.munitionRd = munitionRd;
     }
     return patch;
   };
@@ -1166,6 +1170,10 @@ export function AddItemDialog({
                   <label className="dlg-field">
                     Schaden-Zusatz
                     <input value={munitionSchaden} onChange={(e) => setMunitionSchaden(e.target.value)} placeholder="z. B. +1W2 oder +2" />
+                  </label>
+                  <label className="dlg-field" title="Rüstungsdurchdringung, die zur RD der Waffe dazukommt">
+                    RD-Zusatz
+                    <input value={munitionRd} onChange={(e) => setMunitionRd(e.target.value)} placeholder="z. B. +2" />
                   </label>
                   <label className="dlg-field">
                     Proben-Bonus

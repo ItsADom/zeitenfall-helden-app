@@ -180,3 +180,24 @@ describe('sharpened weapons', () => {
     expect(await stand('axt')).toBe(0);
   });
 });
+
+describe('damage from ammunition', () => {
+  it('adds damage and RD, and tells only the roller and the GM where they come from', async () => {
+    await s.api('POST', `/characters/${held}/items/ops`, spieler, [
+      { op: 'add', item: { uid: 'spitz', name: 'Panzerbrecher', kategorie: 'Munition', anzahl: 5, munitionSchaden: '2', munitionRd: '+3' } },
+      { op: 'add', item: { uid: 'langbogen', name: 'Langbogen', waffenArt: 'fern', waffenStats: [{ feld: 'schaden', wert: '1W6+5' }, { feld: 'rd', wert: '4' }, { feld: 'munitionUid', wert: 'spitz' }] } },
+    ]);
+    const { id } = db.prepare("SELECT id FROM char_items WHERE uid = 'langbogen'").get() as { id: number };
+    const [p, m, g] = [await raum(spieler), await raum(mitspieler), await raum(gm)];
+    expect(await p.sende({ type: 'roll.weaponDamage', charId: held, itemId: id, visibility: 'public' })).toBe('ok');
+    await expect.poll(() => m.wurf()?.id === p.wurf()?.id && g.wurf()?.id === p.wurf()?.id).toBe(true);
+    const roll = (e: FeedEntry | undefined) => (e?.kind === 'roll' && e.roll.mode === 'expr' ? e.roll : undefined);
+    const munition = { name: 'Panzerbrecher', schaden: '+2', rd: '+3' };
+    expect(roll(p.wurf())).toMatchObject({ rd: '7', munition });
+    expect(roll(p.wurf())!.rawSum).toBe(roll(p.wurf())!.dice[0] + 7);
+    expect(roll(g.wurf())).toMatchObject({ munition });
+    expect(roll(m.wurf())).toMatchObject({ rd: '7' });
+    expect(roll(m.wurf())!.munition).toBeUndefined();
+    expect((await s.api('GET', `/groups/${gruppe}/feed`, mitspieler)).text).not.toContain('Panzerbrecher');
+  });
+});

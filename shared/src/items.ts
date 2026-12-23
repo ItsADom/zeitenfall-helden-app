@@ -328,6 +328,8 @@ export interface Item {
   // auf deren FK-Probe (siehe munitionProbenBonusFuer).
   munitionSchaden: string;
   munitionProbenBonus: number;
+  /** Added to the weapon's RD; free text like the RD itself (see effektiveRd). */
+  munitionRd: string;
   // Manual weapon stacking (TODO.md "Cosmetic grouping for non-unique weapon
   // stacks", revised from an earlier automatic equality-matching approach):
   // '' means standalone; any weapons (same waffenArt) sharing the same
@@ -388,7 +390,7 @@ export function makeItem(over: Partial<Item>): Item {
     zone: '', beidseitig: false, containerUid: '', istBehaelter: false, containerArt: 'storage', kapazitaet: 0,
     kapazitaetArt: 'gewicht', gewichtsreduktion: 0, rs: 0, haltbarkeitMax: 0, haltbarkeitAktuell: 0, schaerfe: 0, ladungMax: 0, ladungAktuell: 0, ladungPortion: 1, notiz: '', texte: [],
     bonusse: [], rsVerborgen: false, haltbarkeitVerborgen: false, waffenArt: '', waffenStats: [],
-    munitionSchaden: '', munitionProbenBonus: 0, waffenGruppe: '', ...over,
+    munitionSchaden: '', munitionProbenBonus: 0, munitionRd: '', waffenGruppe: '', ...over,
   };
 }
 
@@ -588,7 +590,7 @@ const ITEM_PATCH_KEYS = [
   'name', 'anzahl', 'gewicht', 'kategorie', 'haus', 'raum', 'location', 'zone', 'beidseitig', 'containerUid',
   'istBehaelter', 'containerArt', 'kapazitaet', 'kapazitaetArt', 'gewichtsreduktion',
   'rs', 'haltbarkeitMax', 'haltbarkeitAktuell', 'ladungMax', 'ladungAktuell', 'ladungPortion', 'notiz', 'rsVerborgen', 'haltbarkeitVerborgen', 'waffenArt',
-  'munitionSchaden', 'munitionProbenBonus', 'waffenGruppe',
+  'munitionSchaden', 'munitionProbenBonus', 'munitionRd', 'waffenGruppe',
 ] as const satisfies readonly (keyof Item)[];
 
 const BONUS_PATCH_KEYS = ['kind', 'code', 'feld', 'wert', 'verborgen'] as const satisfies readonly (keyof ItemBonus)[];
@@ -1275,6 +1277,40 @@ export function kombiniereFormeln(basis: string, zusatz: string): string {
 export function effektiverSchaden(item: Pick<Item, 'waffenStats'>, allItems: readonly Item[]): string {
   return kombiniereFormeln(waffenStatWert(item, 'schaden'), munitionFuer(item, allItems)?.munitionSchaden ?? '');
 }
+
+const ZAHL = /^[+-]?\d+(?:[.,]\d+)?$/;
+const alsZahl = (t: string) => Number(t.replace(',', '.'));
+
+/** RD of the weapon with the chosen ammunition: added up when both are plain numbers, otherwise written behind each other. */
+export function effektiveRd(item: Pick<Item, 'waffenStats'>, allItems: readonly Item[]): string {
+  const basis = waffenStatWert(item, 'rd').trim();
+  const zusatz = munitionFuer(item, allItems)?.munitionRd.trim() ?? '';
+  if (!zusatz) return basis;
+  if (ZAHL.test(zusatz) && (basis === '' || ZAHL.test(basis))) {
+    return String(Math.round((alsZahl(basis || '0') + alsZahl(zusatz)) * 100) / 100).replace('.', ',');
+  }
+  return kombiniereFormeln(basis, zusatz);
+}
+
+/** What the chosen ammunition adds to a damage roll. */
+export interface MunitionsZusatz {
+  name: string;
+  schaden: string;
+  rd: string;
+}
+
+/** undefined without ammunition, or with one that adds neither damage nor RD. */
+export function munitionsZusatz(item: Pick<Item, 'waffenStats'>, allItems: readonly Item[]): MunitionsZusatz | undefined {
+  const m = munitionFuer(item, allItems);
+  const mitVorzeichen = (t: string) => (t && !/^[+-]/.test(t) ? `+${t}` : t);
+  const schaden = mitVorzeichen(m?.munitionSchaden.trim() ?? '');
+  const rd = mitVorzeichen(m?.munitionRd.trim() ?? '');
+  return m && (schaden || rd) ? { name: m.name || 'Munition', schaden, rd } : undefined;
+}
+
+/** „Jagdpfeile: Schaden +1, RD +2" */
+export const munitionsZusatzText = (z: MunitionsZusatz): string =>
+  `${z.name}: ${[z.schaden && `Schaden ${z.schaden}`, z.rd && `RD ${z.rd}`].filter(Boolean).join(', ')}`;
 
 // Proben-Bonus der gewählten Munition (0 ohne Auswahl) — wirkt wie ein
 // zusätzlicher atMod auf die FK-Probe (siehe diceSource.ts/WaffenNeu.tsx).
