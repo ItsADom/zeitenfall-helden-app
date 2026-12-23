@@ -33,6 +33,8 @@ import {
   specialMitBoni,
   spezialBonusKey,
 } from '@shared/items';
+import { BEGLEITER_ART_LABELS, BEGLEITER_ARTEN, fremdeFelder, steckbriefGruppen, steckbriefTitel } from '@shared/steckbrief';
+import type { BioFeld } from '@shared/steckbrief';
 import { useReadOnly } from '../components/displayMode';
 import ProbeRollButton from '../components/dice/ProbeRollButton';
 import { NumInput, TextInput } from '../components/inputs';
@@ -40,64 +42,10 @@ import { BonusWert } from '../components/BonusWert';
 import { GeldPanel } from '../components/GeldPanel';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
 import { Portrait } from '../components/Portrait';
-import { Tierwerte } from '../components/Tierwerte';
+import { Begleiterspezifisch, useBegleiterArt, useGefuellt } from '../components/Begleiterspezifisch';
 import { overfilled, poolClass } from '../components/energie';
 import { useChar } from '../pages/Character';
 import type { RaceCatalogRow } from '../pages/Character';
-
-type BioField = [key: string, label: string];
-
-// Die Personendaten in benannte Gruppen gefasst, damit die Felder nicht als
-// lose Titel-mit-Text herumstehen. `singles` = kurze Einzelfelder in einem
-// kompakten Raster; `pairs` = zusammengehörige Felder, die IMMER als Einheit
-// beieinander bleiben (jedes Paar ein eigenes kleines Raster, das nie über
-// einen Zeilenumbruch getrennt wird — das zweite Feld darf breiter sein).
-interface BioGroup {
-  title: string;
-  singles?: BioField[];
-  pairs?: [BioField, BioField][];
-  // Paare aus zwei gleichrangigen Feldern (statt Basis + Modifikation): gleiche
-  // Spaltenbreite. Sonst quetscht das schmale 1fr die Gottheit ein, während das
-  // breite 1.5fr für die (oft leeren) Göttergeschenke danebensteht.
-  evenPairs?: boolean;
-}
-
-const BIO_GROUPS: BioGroup[] = [
-  {
-    title: 'Eckdaten',
-    singles: [
-      ['alterGeburtstag', 'Alter/Geburtstag'],
-      ['geschlecht', 'Geschlecht'],
-      ['groesse', 'Größe'],
-      ['gewicht', 'Gewicht'],
-      ['familienstand', 'Familienstand'],
-      ['anrede', 'Anrede'],
-    ],
-  },
-  {
-    title: 'Aussehen',
-    singles: [
-      ['augenfarbe', 'Augenfarbe'],
-      ['haarfarbe', 'Haarfarbe'],
-      ['hautfarbe', 'Hautfarbe'],
-    ],
-  },
-  {
-    title: 'Herkunft',
-    pairs: [
-      [['rasse', 'Rasse'], ['rasseMod', 'Modifikationen (Rasse)']],
-      [['kultur', 'Kultur'], ['kulturMod', 'Modifikationen (Kultur)']],
-    ],
-  },
-  {
-    title: 'Beruf & Glaube',
-    evenPairs: true,
-    pairs: [
-      [['profession', 'Profession'], ['zweitprofession', 'Zweitprofession']],
-      [['gottheit', 'Gottheit'], ['goettergeschenke', 'Göttergeschenke']],
-    ],
-  },
-];
 
 const META_FIELDS: [string, string][] = [
   ['karma', 'Karma'],
@@ -219,6 +167,20 @@ export default function HeldenbriefTab() {
     psycheMax: psycheMax(attributesEff, meta.psycheBase ?? 0, (meta.psycheBonus ?? 0) + stats.psyche),
   };
   const setBio = (key: string, v: string) => update('bio', { ...bio, [key]: v });
+  const bioZelle = ([key, label]: BioFeld) => (
+    <div className="bio-cell" key={key}>
+      <label>{label}</label>
+      {key === 'rasse' ? (
+        <RaceSelect raceId={bio.rasseId} races={catalogs.races} onChange={setRace} />
+      ) : (
+        <TextInput value={bio[key] ?? ''} onChange={(v) => setBio(key, v)} />
+      )}
+    </div>
+  );
+  const art = useBegleiterArt();
+  // Filled fields the other kind of companion has: kept in sight until emptied.
+  const weitere = useGefuellt(fremdeFelder(art));
+  const gruppen = weitere.length ? [...steckbriefGruppen(art), { title: 'Weitere Angaben', singles: weitere }] : steckbriefGruppen(art);
   const setMeta = (key: string, v: number) => update('meta', { ...meta, [key]: v });
 
   // Stufe wird aus den Abenteuerpunkten abgeleitet
@@ -248,37 +210,37 @@ export default function HeldenbriefTab() {
   return (
     <>
       <div className="panel">
-        <h3>Person</h3>
+        <h3>{steckbriefTitel(art)}</h3>
         <div className="person-layout">
           <Portrait key={sheetId} id={charId} sheetId={sheetId} initialHasImage={data.portrait} />
           <div className="person-fields">
-            {BIO_GROUPS.map((g) => (
+            {art && !readOnly && (
+              <div className="bio-singles">
+                <div className="bio-cell">
+                  <label htmlFor="begleiter-art">Art des Begleiters</label>
+                  <select id="begleiter-art" value={art} onChange={(e) => setBio('begleiterArt', e.target.value)}>
+                    {BEGLEITER_ARTEN.map((a) => (
+                      <option key={a} value={a}>
+                        {BEGLEITER_ART_LABELS[a]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+            {gruppen.map((g) => (
               <section className="bio-group" key={g.title}>
                 <h4 className="bio-group-title">{g.title}</h4>
                 {g.singles && (
                   <div className="bio-singles">
-                    {g.singles.map(([key, label]) => (
-                      <div className="bio-cell" key={key}>
-                        <label>{label}</label>
-                        <TextInput value={bio[key] ?? ''} onChange={(v) => setBio(key, v)} />
-                      </div>
-                    ))}
+                    {g.singles.map(bioZelle)}
                   </div>
                 )}
                 {g.pairs && (
                   <div className={`bio-pairs${g.evenPairs ? ' even' : ''}`}>
                     {g.pairs.map((pair) => (
                       <div className="bio-pair" key={pair[0][0]}>
-                        {pair.map(([key, label]) => (
-                          <div className="bio-cell" key={key}>
-                            <label>{label}</label>
-                            {key === 'rasse' ? (
-                              <RaceSelect raceId={bio.rasseId} races={catalogs.races} onChange={setRace} />
-                            ) : (
-                              <TextInput value={bio[key] ?? ''} onChange={(v) => setBio(key, v)} />
-                            )}
-                          </div>
-                        ))}
+                        {pair.map(bioZelle)}
                       </div>
                     ))}
                   </div>
@@ -289,7 +251,7 @@ export default function HeldenbriefTab() {
         </div>
       </div>
 
-      {isCompanion && <Tierwerte />}
+      {art && <Begleiterspezifisch art={art} />}
 
       <div className="grid2">
         <div className="panel">

@@ -106,6 +106,7 @@ export function createCompanion(ownerId: number, rawName: unknown, templateKey: 
     instantiateStandardSections(id);
     const insList = db.prepare("INSERT INTO char_ability_lists (character_id, kind, pos, name) VALUES (?, 'kategorie', ?, ?)");
     template.kategorien.forEach((k, i) => insList.run(id, i, k));
+    db.prepare('UPDATE char_bio SET begleiterArt = ? WHERE character_id = ?').run(template.art, id);
     if (template.koerperform) db.prepare('INSERT INTO char_koerperform (character_id, form) VALUES (?, ?)').run(id, template.koerperform);
     return id;
   });

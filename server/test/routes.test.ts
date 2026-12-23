@@ -173,6 +173,27 @@ describe('moving items to and from companions', () => {
     rabe = (await s.api('POST', `/characters/${einzelgaenger}/companions`, allein, { name: 'Rabe', template: 'tier' })).body.id;
   });
 
+  it('knows whether it is an animal, and shows the group only the personal fields', async () => {
+    const bio = async () => (await s.api('GET', `/characters/${wolf}`, besitzer)).body.data.bio;
+    expect((await bio()).begleiterArt).toBe('tier');
+    const speichere = async (neu: Record<string, string>) =>
+      expect((await s.api('PUT', `/characters/${wolf}/section/bio`, besitzer, { ...(await bio()), ...neu })).status).toBe(200);
+    const sicht = async () => (await s.api('GET', `/characters/${wolf}`, mitspieler)).body.summary;
+
+    await speichere({ tierart: 'Wolf', kultur: 'Rudel', haarfarbe: 'grau', sidebarNotiz: 'GEHEIM', unterhalt: 'KNOCHEN' });
+    const zeige = (art: string) => ({
+      titel: art,
+      felder: expect.arrayContaining([{ label: 'Tierart', wert: 'Wolf' }, { label: 'Kultur', wert: 'Rudel' }]),
+    });
+    expect((await sicht()).steckbrief).toEqual(zeige('Steckbrief'));
+    expect(JSON.stringify(await sicht())).not.toMatch(/GEHEIM|KNOCHEN/);
+
+    await speichere({ begleiterArt: 'humanoid' });
+    expect((await sicht()).steckbrief).toEqual(zeige('Person'));
+    await speichere({ begleiterArt: 'drache' });
+    expect((await bio()).begleiterArt).toBe('');
+  });
+
   /** Gives `von` a new item and moves it; the status, and where the item is afterwards. */
   const ziehe = async (wer: ReturnType<typeof createUser>, von: number, ziel: { toOwnerType: string; toOwnerId: number }) => {
     const uid = `zug${++n}`;

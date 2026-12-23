@@ -94,7 +94,7 @@ import type {
   Vorteil,
   VorteilArt,
 } from 'shared';
-import { cleanNaturalArmor, domainOwnerId, sectionDomain } from 'shared';
+import { BEGLEITER_ARTEN, begleiterArt, cleanNaturalArmor, domainOwnerId, sectionDomain, steckbriefTitel, steckbriefZusammenfassung } from 'shared';
 import {
   KOERPER_PATCH_KEYS,
   MAX_KOERPER_EINTRAEGE,
@@ -3456,6 +3456,7 @@ export function saveSection(sheetId: number, section: string, data: unknown): vo
           const v = body[c];
           return v == null || v === '' ? null : Math.trunc(num(v));
         }
+        if (c === 'begleiterArt') return BEGLEITER_ARTEN.find((a) => a === body[c]) ?? '';
         if (c === 'bindungsgrad') return /^\d+$/.test(str(body[c]).trim()) ? String(Math.min(100, Number(body[c]))) : '';
         return section === 'meta' ? num(body[c]) : str(body[c]);
       });
@@ -3874,7 +3875,11 @@ export function buildSummary(identityId: number) {
   // Sichtbar geschaltete generische Sektionen (Probe-Spalten rechnet der Client)
   const dynSections = loadDynSections(charId).filter((s) => s.visible);
 
-  return { bio, sections, dynSections, attributes, visibility, portrait: hasPortrait(charId) };
+  // Only what the page shows: the bio row also holds the private sidebar notes.
+  const istBegleiter = !!db.prepare('SELECT 1 FROM character_companions WHERE companion_id = ?').get(identityId);
+  const art = istBegleiter ? begleiterArt(bio.begleiterArt, loadKoerperform(charId)) : null;
+  const steckbrief = { titel: steckbriefTitel(art), felder: steckbriefZusammenfassung(bio, art) };
+  return { steckbrief, sections, dynSections, attributes, visibility, portrait: hasPortrait(charId) };
 }
 
 // Spielleiter-Übersicht einer Gruppe: je Charakter die wichtigsten Kennwerte für

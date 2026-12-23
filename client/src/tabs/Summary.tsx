@@ -16,29 +16,12 @@ interface Info {
   groupName: string;
 }
 interface Summary {
-  bio: Record<string, string>;
+  steckbrief: { titel: string; felder: { label: string; wert: string }[] };
   sections: Record<string, unknown>;
   dynSections: DynSection[];
   attributes: Attributes;
   portrait?: boolean;
 }
-
-const BIO_LABELS: [string, string][] = [
-  ['alterGeburtstag', 'Alter/Geburtstag'],
-  ['geschlecht', 'Geschlecht'],
-  ['groesse', 'Größe'],
-  ['gewicht', 'Gewicht'],
-  ['augenfarbe', 'Augenfarbe'],
-  ['haarfarbe', 'Haarfarbe'],
-  ['hautfarbe', 'Hautfarbe'],
-  ['familienstand', 'Familienstand'],
-  ['anrede', 'Anrede'],
-  ['rasse', 'Rasse'],
-  ['kultur', 'Kultur'],
-  ['profession', 'Profession'],
-  ['zweitprofession', 'Zweitprofession'],
-  ['gottheit', 'Gottheit'],
-];
 
 // Schreibgeschützte Darstellung einer generischen Sektion
 function DynSectionView({ section, attributes }: { section: DynSection; attributes: Attributes }) {
@@ -103,7 +86,7 @@ export default function SummaryView({ info, summary }: { info: Info; summary: Su
         (freigegebene Bereiche)
       </p>
       <div className="panel">
-        <h3>Person</h3>
+        <h3>{summary.steckbrief.titel}</h3>
         <div className="person-layout">
           {summary.portrait && (
             <div className="portrait">
@@ -111,10 +94,10 @@ export default function SummaryView({ info, summary }: { info: Info; summary: Su
             </div>
           )}
           <div className="grid3 person-fields">
-            {BIO_LABELS.filter(([k]) => summary.bio[k]).map(([k, label]) => (
-              <div className="field" key={k}>
+            {summary.steckbrief.felder.map(({ label, wert }) => (
+              <div className="field" key={label}>
                 <label>{label}</label>
-                <span>{summary.bio[k]}</span>
+                <span>{wert}</span>
               </div>
             ))}
           </div>

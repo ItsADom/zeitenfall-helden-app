@@ -2171,10 +2171,14 @@ db.exec('DROP TABLE IF EXISTS group_members');
   if (!cols.has('derived_from')) db.exec("ALTER TABLE char_abilities ADD COLUMN derived_from TEXT NOT NULL DEFAULT ''");
 }
 
-// Migration: details of an animal companion (Tierwerte.tsx). Text, '' = not filled in.
+// Migration: details of a companion (shared/src/steckbrief.ts). Text, '' = not filled in;
+// begleiterArt '' = never chosen, read through begleiterArt().
 {
   const cols = new Set((db.prepare('PRAGMA table_info(char_bio)').all() as { name: string }[]).map((c) => c.name));
-  for (const c of ['reitbarkeit', 'zugkraft', 'bindungsgrad', 'futter', 'futterHaeufigkeit', 'futterMenge']) {
+  for (const c of [
+    'reitbarkeit', 'zugkraft', 'bindungsgrad', 'futter', 'futterHaeufigkeit', 'futterMenge',
+    'begleiterArt', 'merkmale', 'tierart', 'zucht', 'tierHerkunft', 'aufgabe', 'unterhalt',
+  ]) {
     if (!cols.has(c)) db.exec(`ALTER TABLE char_bio ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
   }
 }

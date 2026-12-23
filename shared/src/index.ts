@@ -48,4 +48,5 @@ export * from './weltkarteKarten.js';
 export * from './weltkarteEbenen.js';
 export * from './weltkarteBearbeiten.js';
 export * from './companions.js';
+export * from './steckbrief.js';
 export * from './kalender.js';

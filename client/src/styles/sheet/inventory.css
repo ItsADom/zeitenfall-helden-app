@@ -25,17 +25,17 @@
 .last-meter.over .last-fill {
   background: var(--crit-line);
 }
-.tier-bindung {
+.begleiter-bindung {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   min-height: 2rem;
 }
-.tier-bindung input {
+.begleiter-bindung input {
   flex: none;
   width: 3.5rem;
 }
-.tier-bindung .last-bar {
+.begleiter-bindung .last-bar {
   min-width: 4rem;
 }
 .last-num {

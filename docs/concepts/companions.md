@@ -58,22 +58,27 @@ character_companions(
   items (`owner_type`/`owner_id`), tokens, wounds and portraits are all keyed on
   a character id. A separate pet table would need its own path through each.
 
-### Starting templates, not kinds
+### Starting templates, and one distinction
 
-No fixed `kind` column. On creation the player picks a starting template
+Decided 2026-12-23: a companion is either *Tier* or *Humanoid*
+(`char_bio.begleiterArt`, switchable on the sheet). That is the only kind there
+is, and it only decides which personal fields the Heldenbrief shows
+(`shared/src/steckbrief.ts`); filled fields of the other kind stay visible.
+
+On creation the player picks a starting template
 (e.g. *Tier*, *Vertrauter*, *Gefolgsmann*) that only **pre-fills** the sheet:
 Kategorie suggestions for abilities (*Ausbildung*, *Fertigkeit*,
 *Kampffertigkeit*; Kategorie is free text since the abilities rework).
 Unarten are ordinary Nachteile on the built-in Vorteile & Nachteile tab (the
 template's separate *Unarten* table was folded in on 2026-12-17). After creation it is ordinary data;
-nothing in the app branches on the template (`COMPANION_TEMPLATES` in
+apart from the kind above, nothing in the app branches on the template (`COMPANION_TEMPLATES` in
 `shared/src/companions.ts`).
 
 ### Tierbrief fields → existing parts
 
 | Tierbrief | Where it lives |
 |---|---|
-| Name, Art/Zucht | Name; Art in bio/race like any character |
+| Name, Art/Zucht | Name; Tierart and Zucht/Rasse in the animal's Steckbrief |
 | Ausbildung (e.g. „Kommunikation III") | Passive abilities in an ability list; the level is just part of the name. No catalogue, no level field |
 | Unarten | Nachteile on the Vorteile & Nachteile tab |
 | Vor-/Nachteile | The existing `vorteile`/`nachteile` sections (they get structured bonuses for free once that TODO is built) |

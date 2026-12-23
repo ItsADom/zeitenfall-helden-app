@@ -237,7 +237,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         title: 'Begleiter',
         added: [
           'Charaktere können Begleiter haben: Tiere, Vertraute oder Gefolgsleute wie ein Knappe. Jeder Begleiter hat einen vollständigen eigenen Bogen mit Eigenschaften, Energien, Talenten, Fähigkeiten, Gegenständen und Wunden, aber kein Geld und keine Schicksalspunkte.',
-          'Für Reit-, Zug- und andere Tiere gibt es im Heldenbrief des Begleiters den Block „Tier“ mit Reitbarkeit, Zugkraft, Bindungsgrad und Fütterung. Leere Angaben werden nur beim Bearbeiten gezeigt.',
+          'Ein Begleiter ist entweder „Tier“ oder „Humanoid“; umgestellt wird das im Heldenbrief unter „Bearbeiten“. Tiere haben einen eigenen Steckbrief, etwa mit Tierart, Zucht und Fell oder Gefieder. Bereits ausgefüllte Angaben bleiben beim Umstellen erhalten.',
+          'Der Block „Begleiterspezifisch“ im Heldenbrief nennt den Bindungsgrad, bei Tieren außerdem Reitbarkeit, Zugkraft und Fütterung, bei Humanoiden Aufgabe und Lohn oder Unterhalt. Leere Angaben werden dort nur beim Bearbeiten gezeigt.',
           'Angelegt werden Begleiter über „+ Begleiter“ in der Seitenleiste des eigenen Charakters. Eine Vorlage (Tier, Vertrauter, Gefolgsperson) füllt den neuen Bogen vor, etwa mit Kategorien wie „Ausbildung“ für die Fähigkeiten. Unarten eines Tiers stehen als Nachteile im Reiter „Vorteile & Nachteile“.',
           'Begleiter erscheinen unter ihrem Charakter (Seitenleiste und Charakterübersicht) und zählen nicht als eigene Gruppenmitglieder.',
           'Gegenstände lassen sich über „Verschieben nach…“ an Begleiter der Gruppe geben und von dort weitergeben, auch wenn der Charakter in keiner Gruppe ist.',

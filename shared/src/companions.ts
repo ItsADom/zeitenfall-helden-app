@@ -1,6 +1,8 @@
 // Companions (Begleiter): animals, familiars, squires that belong to another
 // character. See docs/concepts/companions.md.
 
+import type { BegleiterArt } from './steckbrief.js';
+
 /** Who rolls for a companion. Only the GM changes it. */
 export type CompanionRollsBy = 'gm' | 'player';
 
@@ -8,8 +10,8 @@ export const MAX_COMPANIONS = 20;
 
 /**
  * Starting templates. A template only pre-fills a fresh sheet; afterwards it is
- * ordinary data and nothing in the app branches on it, so there is no stored
- * "kind". `kategorien` become suggestions for the Kategorie field of abilities
+ * ordinary data. Only `art` is kept, and can be switched on the sheet: animal or
+ * humanoid decides which personal fields it has (steckbrief.ts). `kategorien` become suggestions for the Kategorie field of abilities
  * (training like „Kommunikation III" is a passive ability). An animal's
  * Unarten (bad habits) are ordinary Nachteile on the Vorteile & Nachteile tab.
  */
@@ -18,6 +20,7 @@ export interface CompanionTemplate {
   label: string;
   hint: string;
   kategorien: string[];
+  art: BegleiterArt;
   /** Body type the Körper tab starts with (koerper.ts); omitted = the humanoid default. */
   koerperform?: 'vierbeiner';
 }
@@ -28,6 +31,7 @@ export const COMPANION_TEMPLATES: readonly CompanionTemplate[] = [
     label: 'Tier',
     hint: 'Reittier, Hund, Falke … mit Ausbildung, Fertigkeiten und Unarten',
     kategorien: ['Ausbildung', 'Fertigkeit', 'Kampffertigkeit'],
+    art: 'tier',
     koerperform: 'vierbeiner',
   },
   {
@@ -35,12 +39,14 @@ export const COMPANION_TEMPLATES: readonly CompanionTemplate[] = [
     label: 'Vertrauter',
     hint: 'Magisch gebundenes Wesen mit eigenen Fähigkeiten',
     kategorien: ['Ausbildung', 'Fertigkeit', 'Vertrautenmagie'],
+    art: 'tier',
   },
   {
     key: 'gefolge',
     label: 'Gefolgsperson',
     hint: 'Knappe, Diener, Söldner: ein Bogen wie für einen Charakter',
     kategorien: [],
+    art: 'humanoid',
   },
 ];
 
