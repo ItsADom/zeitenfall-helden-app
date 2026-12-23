@@ -224,7 +224,7 @@ places with types; GM reveal per group (with label) and `fuer_alle`; entries
 with categories and per-group visibility; group places/entries as a shared
 notebook; filters and search; server-side filtering; live updates; GM "view
 as group"; **travel calculator** (scale calibration, route with legs,
-presets, rest days; routes are not saved).
+presets, rest days; each user's last route per map is kept in the browser only).
 
 **Phase 2**: sub-maps and place plans, see below.
 
