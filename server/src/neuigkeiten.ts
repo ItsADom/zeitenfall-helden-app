@@ -56,7 +56,7 @@ const FOLIEN: Folie[] = [
   {
     bild: 'abzug',
     titel: 'Pfeile und Energie zählen von selbst mit',
-    text: 'Auf Wunsch verbraucht ein Schuss die Munition und ein Zauber oder eine Fähigkeit die Energie gleich beim Würfeln. Beides ist zunächst aus und wird in den Einstellungen eingeschaltet. „Zurücklegen“ unter dem Wurf macht den Abzug rückgängig.',
+    text: 'Auf Wunsch verbraucht ein Schuss die Munition und ein Zauber oder eine Fähigkeit die Energie gleich beim Würfeln. Beides ist zunächst aus und wird in den Einstellungen eingeschaltet. Ein Knopf unter dem Wurf macht den Abzug rückgängig.',
     knopf: { text: 'Zur Einstellung', ziel: 'abzug' },
   },
   {

@@ -156,7 +156,7 @@ function KostenZeile({ entryId, kosten }: { entryId: number; kosten: EnergieKost
       ))}
       {!kosten.zurueck && kosten.posten.some((p) => p.genommen > 0) && (
         <button className="small" title={KOSTEN.zurueckHint} onClick={() => legeZurueck(entryId)}>
-          {VERBRAUCH.zurueck}
+          {KOSTEN.erstatten}
         </button>
       )}
     </div>

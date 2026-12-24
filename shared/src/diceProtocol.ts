@@ -477,7 +477,7 @@ export type ClientToServerMessage =
   // Einen offenen Bestätigungswurf erledigen: werfen, oder mit skip:true
   // verwerfen (nicht jeder W20-Wurf kennt Patzer). Nur der Werfer selbst.
   | { type: 'roll.confirm'; reqId: string; entryId: number; dieIndex: number; skip?: boolean }
-  // „Zurücklegen": gives back the ammunition or energy this roll used up. The roller or the GM.
+  // „Zurücklegen" / „Erstatten": gives back the ammunition or energy this roll used up. The roller or the GM.
   | { type: 'roll.zuruecklegen'; reqId: string; entryId: number }
   // What was really put into a spell or ability, before a failure halves it. The roller or the GM.
   | { type: 'roll.kosten'; reqId: string; entryId: number; index: number; betrag: number }

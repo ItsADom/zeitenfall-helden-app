@@ -26,6 +26,14 @@ const leisteZu = async (p) => {
   const k = p.getByText('«', { exact: true });
   if (await k.count()) await k.first().click();
 };
+// Gives back what earlier rolls used up, or the stamina is gone after a few retakes.
+const allesZurueck = async (p) => {
+  const knopf = p.locator('.dice-dock .feed-verbrauch button', { hasText: /^(Erstatten|Zurücklegen)$/ });
+  for (let i = await knopf.count(); i > 0; i--) {
+    await knopf.first().click();
+    await warte(250);
+  }
+};
 // Rolls until the newest entry is a plain success that shows what it used up.
 const wuerfle = (tab, name) => async (p) => {
   await reiter(tab)(p);
@@ -42,6 +50,8 @@ const nurAbzuege = (p) => p.evaluate(() => {
   const alle = [...document.querySelectorAll('.dice-dock .feed-entry')];
   const gut = alle.filter((e) => e.querySelector('.feed-verbrauch') && e.innerText.includes('Erfolg')).slice(-2);
   for (const e of alle) if (!gut.includes(e)) e.style.display = 'none';
+  // The date lines of those days as well, all but the last.
+  for (const e of [...document.querySelectorAll('.dice-dock .feed-tag')].slice(0, -1)) e.style.display = 'none';
 });
 const box = (p, wahl) => p.locator(wahl).last().boundingBox();
 const imDialog = (breite) => async (p) => {
@@ -56,7 +66,7 @@ const BILDER = {
   koerper: ['tom', '/charakter/2', [1200, 900], reiter('Körper'), async (p) => { const t = await box(p, '.tabs'); return [0, t.y + t.height + 6, 930]; }],
   geheim: ['ravi', '/charakter/3', [1100, 700], amulett, imDialog(800)],
   suche: ['ravi', '/karte', [1100, 700], async (p) => { await p.keyboard.press('Control+k'); await p.locator('.inv-suche-feld').fill('trank'); }, imDialog(640)],
-  abzug: ['nele', '/charakter/1', [1100, 700], async (p) => { await reiter('Waffen')(p); await p.getByText('Eibenbogen').first().click(); await wuerfle('Waffen', /^Fernkampf .*würfeln/)(p); await wuerfle('Fähigkeiten', /Meisterschuss würfeln/)(p); await nurAbzuege(p); }, async (p) => { const r = await box(p, '.dice-dock'); return [r.x, r.y, r.width]; },
+  abzug: ['nele', '/charakter/1', [1100, 700], async (p) => { await allesZurueck(p); await reiter('Waffen')(p); await p.getByText('Eibenbogen').first().click(); await wuerfle('Waffen', /^Fernkampf .*würfeln/)(p); await wuerfle('Fähigkeiten', /Meisterschuss würfeln/)(p); await nurAbzuege(p); }, async (p) => { const r = await box(p, '.dice-dock'); return [r.x, r.y, r.width]; },
     { 'dice:collapsed': false, 'dice:w': 560, 'dice:h': 315 }],
   'sl-karte': ['spielleiter', '/karte', [1200, 760], leisteZu, [180, 60, 1000]],
   'sl-geheim': ['spielleiter', '/charakter/3', [1100, 900], amulett, imDialog(800)],

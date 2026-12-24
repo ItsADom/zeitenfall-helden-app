@@ -84,7 +84,8 @@ export const KOSTEN = {
       : p.betrag < p.voll
         ? `${p.voll} ${p.name} eingesetzt, ${p.betrag} abgezogen, noch ${p.rest}`
         : `${p.betrag} ${p.name}, noch ${p.rest}`,
-  zurueck: (p: { name: string; rest: number }): string => `${p.name}: zurückgelegt, noch ${p.rest}`,
+  zurueck: (p: { name: string; rest: number }): string => `${p.name}: erstattet, noch ${p.rest}`,
+  erstatten: 'Erstatten',
   zurueckHint: 'Der Zauber oder die Fähigkeit fand nicht statt: die abgezogene Energie kommt zurück',
   betrag: (name: string): string => `Tatsächlich eingesetzt (${name})`,
   betragHint: 'Hier lässt sich der volle Einsatz eintragen, falls mehr oder weniger eingesetzt wurde. Nach einem Fehlschlag wird davon nur die Hälfte abgezogen',
