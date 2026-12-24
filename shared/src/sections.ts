@@ -240,5 +240,3 @@ export const listSectionById = (id: string): ListSectionDef | undefined => LIST_
 
 // Inventar-Kategorien wie im Blatt
 export const INVENTAR_KATEGORIEN = ['Allgemein', 'Tränke/Proviant', 'Handwerk'] as const;
-// Vorlieben-Spalten
-export const VORLIEBEN_KINDS = ['mag', 'magNicht'] as const;

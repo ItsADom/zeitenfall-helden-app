@@ -7,11 +7,8 @@
 // Effekten. Rein lokal: kein Server-Aufruf, keine Chat-Zeile, keine geteilte
 // Ansage; nur bei der Person, die die Sequenz getippt hat.
 //
-// Die Bilder liegen NICHT im Repo (Copyright/Lizenz — ein bekanntes Meme-GIF
-// ist nicht etwas, das hier eingebettet werden darf, egal wie oft es online
-// geteilt wurde). Der Server-Owner legt sie von Hand in server/data/easter-eggs
-// ab (siehe der Kommentar dort in server/src/index.ts) — fehlt eine Datei,
-// zeigt der Browser einfach ein kaputtes Bild-Icon, nichts bricht dabei.
+// The images live in client/public/easter-eggs and ship with the client build;
+// a missing file just shows a broken image icon.
 import { useEffect, useRef, useState } from 'react';
 import { reportEasterEggFound } from '../easterEggs';
 
@@ -24,7 +21,7 @@ const KONAMI_SEQUENCE = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowL
 const SICHERHEITS_ABSCHALTUNG_MS = 10 * 60 * 1000;
 
 const DVD_KATZE_SRC = '/easter-eggs/konami-cat.gif';
-const EXPLOSION_SRCS = ['/easter-eggs/konami-explosion-1.gif', '/easter-eggs/konami-explosion-2.gif', '/easter-eggs/konami-explosion-3.gif'];
+const EXPLOSION_SRCS = ['/easter-eggs/konami-explosion-1.gif', '/easter-eggs/konami-explosion-2.gif'];
 const DVD_KATZE_GROESSE = 160;
 const EXPLOSION_GROESSE = 200;
 const EXPLOSION_ANZEIGE_MS = 900;
@@ -222,10 +219,8 @@ function ExplosionSchicht() {
           aria-hidden
           className="konami-explosion"
           style={{ width: EXPLOSION_GROESSE, height: EXPLOSION_GROESSE, transform: `translate(${b.x}px, ${b.y}px)` }}
-          // EXPLOSION_SRCS listet alle drei fest, unabhängig davon, ob der
-          // Server-Owner schon alle drei Dateien abgelegt hat — eine fehlende
-          // sofort wieder entfernen, statt sie als kaputtes Icon stehen zu
-          // lassen, bis ihr eigener Timeout abläuft.
+          // If a listed file is missing from the served folder, drop it right
+          // away instead of leaving a broken icon until its own timeout.
           onError={() => setBooms((cur) => cur.filter((e) => e.id !== b.id))}
         />
       ))}

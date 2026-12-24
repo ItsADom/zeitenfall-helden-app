@@ -54,7 +54,7 @@ export function NeustartOverlay() {
           <>
             <h2>Ausrollen fehlgeschlagen</h2>
             <pre className="wartung-fehler">{ansicht.fehler}</pre>
-            <p>Der bisherige Stand läuft unverändert weiter — es ist nichts kaputtgegangen.</p>
+            <p>Der bisherige Stand läuft weiter.</p>
             <button type="button" className="primary" onClick={schliessen}>
               Schließen
             </button>

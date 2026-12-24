@@ -29,6 +29,10 @@ export interface BoardSettings {
   permTokens: BoardPerm;
   permImages: BoardPerm;
   permMove: BoardPerm;
+  /** "Ortspläne": players may load place plans as scenes and save into their group's plans (world map phase 2). */
+  permPlans: BoardPerm;
+  /** The place plan (world map) this scene is linked to; null = none. */
+  planMapId: number | null;
   round: number;
   turnIndex: number;
   rev: number;
@@ -303,7 +307,7 @@ export type BoardClientMessage =
   | {
       type: 'board.settings.update';
       reqId: string;
-      patch: Partial<Pick<BoardSettings, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'cols' | 'rows'>>;
+      patch: Partial<Pick<BoardSettings, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'permPlans' | 'cols' | 'rows'>>;
     }
   // Painting a stroke/brush/rectangle — client accumulates cells locally
   // (same "one message on release" shape as a token drag, see above) and

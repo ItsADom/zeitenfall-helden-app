@@ -7,6 +7,7 @@ import { WIKI_LIMITS } from '@shared/wikiTypen';
 import type { WikiKategorie, WikiSeiteVoll } from '@shared/wikiTypen';
 import { ApiError } from '../api';
 import { observeAutosize } from '../components/autosize';
+import { fuerDialog } from '../components/Dialog';
 import { usePersistedState } from '../components/persist';
 import { useWikiBarHeight } from '../components/stickyChrome';
 import { useAuth } from '../App';
@@ -64,7 +65,7 @@ export default function WikiEditor() {
   const feldRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Survives a crashed tab; cleared the moment a real save succeeds.
-  const [entwurf, setEntwurf] = usePersistedState<string | null>(`wiki:entwurf:${slug}`, null);
+  const [, setEntwurf] = usePersistedState<string | null>(`wiki:entwurf:${slug}`, null);
 
   useEffect(() => {
     // ladeQuelle, not ladeSeite: the editor needs the source WITH the [[gm:n]]
@@ -221,7 +222,7 @@ export default function WikiEditor() {
         e.preventDefault();
         void speichern();
       }
-      if (e.key === 'Escape' && !schmutzig && seite) navigate(`/wiki/${seite.slug}`);
+      if (e.key === 'Escape' && !schmutzig && seite && !fuerDialog(e)) navigate(`/wiki/${seite.slug}`);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

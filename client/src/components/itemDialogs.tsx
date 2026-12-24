@@ -1,13 +1,18 @@
-import { useEffect, useId, useState } from 'react';
-import type { ElementBonusFeld, Item, ItemBonus, ItemBonusKind, ItemOwnerType, KapazitaetArt, TalentBonusFeld, WaffenArt, WaffenStat, WaffenStatFeld } from '@shared/items';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import type { ElementBonusFeld, Item, ItemBonus, ItemBonusKind, ItemOwnerType, ItemText, KapazitaetArt, TalentBonusFeld, WaffenArt, WaffenStat, WaffenStatFeld } from '@shared/items';
 import { istMunitionKategorie, makeUid, MUNITION_KATEGORIE, patchWaffenStat, waffenFelderFuerArt, waffenStatsFuerArt } from '@shared/items';
 import { ATTR_CODES, ATTR_LABELS, BASE_VALUE_KEYS, BASE_VALUE_LABELS, RESOURCE_KEYS, RESOURCE_LABELS } from '@shared/types';
+import { patchAbgleichen } from '@shared/abgleich';
 import { apiGet } from '../api';
+import { useGeteilt } from '../live/useGeteilt';
 import type { SpecialEnergyCatalogRow, TalentCatalogRow } from './charSheet';
 import { AlwaysEditable } from './displayMode';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
-import { NumInput, TextInput } from './inputs';
+import { useGeaendert } from './useGeaendert';
+import { HausRaumFelder } from './HausRaumFelder';
+import { NumInput, SuggestInput, TextInput } from './inputs';
+import { ItemTexteAnzeige, ItemTexteEditor } from './ItemTexte';
 
 // --- Shared inventories: cross-owner move target picker ---
 //
@@ -22,21 +27,37 @@ export interface MoveTarget {
   toOwnerId: number;
 }
 
-export function useMoveTargets(groupId: number | null, exclude: { type: ItemOwnerType; id: number } | null): MoveTarget[] {
-  const [roster, setRoster] = useState<{ groupName: string; characters: { id: number; name: string }[] }>({
-    groupName: '',
-    characters: [],
-  });
+/** A group's character as a move target, with its companions. */
+export interface ZielCharakter {
+  id: number;
+  name: string;
+  companions?: { id: number; name: string }[];
+}
 
-  useEffect(() => {
-    if (groupId == null) {
-      setRoster({ groupName: '', characters: [] });
-      return;
-    }
-    apiGet<{ group: { name: string }; characters: { id: number; name: string }[] }>(`/api/groups/${groupId}`)
-      .then((d) => setRoster({ groupName: d.group.name, characters: d.characters }))
-      .catch(() => setRoster({ groupName: '', characters: [] }));
-  }, [groupId]);
+/** Every character, each followed by its companions („Grauohr (Jorunde)"). */
+export const charakterZiele = (characters: ZielCharakter[]): MoveTarget[] =>
+  characters.flatMap((c) =>
+    [{ id: c.id, label: c.name }, ...(c.companions ?? []).map((b) => ({ id: b.id, label: `${b.name} (${c.name})` }))].map(({ id, label }) => ({
+      key: `char:${id}`,
+      label,
+      toOwnerType: 'character' as const,
+      toOwnerId: id,
+    })),
+  );
+
+/** `familie`: the character's own companions, or the companion's owner. They are offered even without a group. */
+export function useMoveTargets(
+  groupId: number | null,
+  exclude: { type: ItemOwnerType; id: number } | null,
+  familie: ZielCharakter[] = [],
+): MoveTarget[] {
+  const url = groupId == null ? null : `/api/groups/${groupId}`;
+  const { daten } = useGeteilt<{ group: { name: string }; characters: ZielCharakter[] }>({
+    schluessel: url,
+    themen: groupId == null ? [] : [`gruppe:${groupId}`],
+    laden: () => apiGet(url!),
+  });
+  const roster = { groupName: daten?.group.name ?? '', characters: daten?.characters ?? [] };
 
   const excluded = (type: ItemOwnerType, id: number) => exclude != null && exclude.type === type && exclude.id === id;
   const targets: MoveTarget[] = [];
@@ -48,9 +69,9 @@ export function useMoveTargets(groupId: number | null, exclude: { type: ItemOwne
       toOwnerId: groupId,
     });
   }
-  for (const c of roster.characters) {
-    if (excluded('character', c.id)) continue;
-    targets.push({ key: `char:${c.id}`, label: c.name, toOwnerType: 'character', toOwnerId: c.id });
+  for (const z of [...charakterZiele(roster.characters), ...charakterZiele(familie)]) {
+    if (excluded('character', z.toOwnerId) || targets.some((t) => t.key === z.key)) continue;
+    targets.push(z);
   }
   if (!excluded('gm', 0)) {
     targets.push({ key: 'gm', label: 'Spielleiter-Vorrat', toOwnerType: 'gm', toOwnerId: 0 });
@@ -95,13 +116,16 @@ function parseBonusOptionValue(value: string): { kind: ItemBonusKind; code: stri
   return { kind: value.slice(0, i) as ItemBonusKind, code: value.slice(i + 1) };
 }
 
-function BonusRowsEditor({
+export function BonusRowsEditor({
   bonusse,
   onChange,
   talents,
   specialEnergies,
   elements,
   isGm,
+  label = 'Boni beim Tragen',
+  labelTitle = 'Wirkt nur, solange der Gegenstand getragen wird (Ausrüstung, Körperzone).',
+  allowHidden = true,
 }: {
   bonusse: ItemBonus[];
   onChange: (next: ItemBonus[]) => void;
@@ -115,7 +139,13 @@ function BonusRowsEditor({
    * verborgen anlegen/aufdecken — Spieler sehen weder Umschalter noch verdeckte
    * Zeilen (die kommen serverseitig nie in `bonusse` an, siehe ohneVerborgeneItems). */
   isGm: boolean;
+  /** Group heading; items say „Boni beim Tragen", Vorteile just „Boni". */
+  label?: string;
+  labelTitle?: string;
+  /** false: no hidden rows at all (Vorteile & Nachteile, set by the player). */
+  allowHidden?: boolean;
 }) {
+  const verbergbar = isGm && allowHidden;
   // Spezialenergien ohne Formel haben kein Bonus-Feld, das ein Item-Bonus
   // treffen könnte (siehe SpecialResource) — würden hier gelistet, liefe der
   // Bonus ins Leere. Aus der Auswahl fernhalten, statt eine tote Option
@@ -133,13 +163,13 @@ function BonusRowsEditor({
 
   return (
     <div className="dlg-fade-group">
-      <div className="dlg-group-label" title="Wirkt nur, solange der Gegenstand getragen wird (Ausrüstung, Körperzone).">
-        Boni beim Tragen
+      <div className="dlg-group-label" title={labelTitle}>
+        {label}
       </div>
       <div className="cat-editor">
         {bonusse.map((b, i) => (
           <div className="cat-row bonus-row" key={b.uid}>
-            {isGm && b.verborgen && (
+            {verbergbar && b.verborgen && (
               <ConfirmDeleteButton
                 title="Bonus aufdecken — einseitig, keine Rückgängig-Funktion"
                 className="small"
@@ -253,7 +283,7 @@ function BonusRowsEditor({
           type="button"
           className="small"
           disabled={bonusse.length >= MAX_BONUSSE_PRO_ITEM}
-          onClick={() => onChange([...bonusse, { uid: makeUid(), kind: 'attr', code: 'MU', feld: '', wert: 0, verborgen: isGm }])}
+          onClick={() => onChange([...bonusse, { uid: makeUid(), kind: 'attr', code: 'MU', feld: '', wert: 0, verborgen: verbergbar }])}
         >
           + Bonus
         </button>
@@ -313,30 +343,31 @@ function WeaponStatRow({
   );
 }
 
-function WeaponTalentRow({
+function WeaponAuswahlRow({
   stat,
-  talents,
+  label,
+  optionen,
   isGm,
   onChange,
   onReveal,
 }: {
   stat: WaffenStat;
-  talents: TalentCatalogRow[];
+  label: string;
+  optionen: { wert: string; name: string }[];
   isGm: boolean;
   onChange: (wert: string) => void;
   onReveal: () => void;
 }) {
-  const kampfTalente = talents.filter((t) => t.kategorie === 'kampf');
   return (
     <label className="dlg-field">
-      Kampftalent
+      {label}
       {!isGm && stat.verborgen ? (
         <span className="dlg-locked" title="Von der Spielleitung noch nicht aufgedeckt">???</span>
       ) : (
-        <select value={Number(stat.wert) || 0} onChange={(e) => onChange(e.target.value)}>
-          <option value={0}>—</option>
-          {kampfTalente.map((t) => (
-            <option key={t.id} value={t.id}>{t.name}</option>
+        <select value={optionen.some((x) => x.wert === stat.wert) ? stat.wert : ''} onChange={(e) => onChange(e.target.value)}>
+          <option value="">—</option>
+          {optionen.map((x) => (
+            <option key={x.wert} value={x.wert}>{x.name}</option>
           ))}
         </select>
       )}
@@ -360,12 +391,15 @@ function WeaponSection({
   onStatsChange,
   talents,
   isGm,
+  munition,
 }: {
   waffenArt: 'nah' | 'fern';
   stats: WaffenStat[];
   onStatsChange: (next: WaffenStat[]) => void;
   talents: TalentCatalogRow[];
   isGm: boolean;
+  /** The owner's ammunition; without it (pools) the field is left out. */
+  munition?: Item[];
 }) {
   // Upsert (patchWaffenStat), nicht reines Map — eine Waffe von vor
   // Einführung eines Felds hat dafür noch keine Zeile (siehe dessen
@@ -377,18 +411,17 @@ function WeaponSection({
 
   return (
     <>
-      {/* munitionUid bewusst ausgelassen: eine Munitionswahl über ein rohes
-          Text-/uid-Feld wäre unbrauchbar — die Auswahl lebt stattdessen in der
-          Fernkampf-Karte selbst (WaffenNeu.tsx), wo bereits die Liste der
-          Munitions-Items des Charakters vorliegt. Dieser Dialog bräuchte dafür
-          eine eigene allItems-Prop durch alle Aufrufer hindurch, für ein
-          einzelnes Feld nicht gerechtfertigt. */}
-      {waffenFelderFuerArt(waffenArt).filter((feld) => feld !== 'munitionUid').map((feld) =>
-        feld === 'talentId' ? (
-          <WeaponTalentRow
+      {waffenFelderFuerArt(waffenArt).filter((feld) => feld !== 'munitionUid' || munition).map((feld) =>
+        feld === 'talentId' || feld === 'munitionUid' ? (
+          <WeaponAuswahlRow
             key={feld}
             stat={statFor(feld)}
-            talents={talents}
+            label={feld === 'talentId' ? 'Kampftalent' : 'Munition'}
+            optionen={
+              feld === 'talentId'
+                ? talents.filter((t) => t.kategorie === 'kampf').map((t) => ({ wert: String(t.id), name: t.name }))
+                : (munition ?? []).map((it) => ({ wert: it.uid, name: it.name || '(ohne Name)' }))
+            }
             isGm={isGm}
             onChange={(v) => patchStat(feld, v)}
             onReveal={() => revealStat(feld)}
@@ -534,6 +567,9 @@ export function AddItemDialog({
   initialHaus,
   initialRaum,
   initialMode = 'allgemein',
+  initialWaffenArt,
+  startSchritt,
+  besitzerItems,
   item,
   talents,
   specialEnergies,
@@ -561,6 +597,13 @@ export function AddItemDialog({
   initialHaus?: string;
   initialRaum?: string;
   initialMode?: 'allgemein' | 'ausruestung' | 'waffe';
+  /** New weapon of a known kind („+ Waffe" on the Waffen tab): skips the step „Art". */
+  initialWaffenArt?: WaffenArt;
+  /** Step an existing item opens on (default „Grunddaten"). */
+  startSchritt?: WizardStepId;
+  /** The owner's items: a ranged weapon picks its ammunition from them, and
+   * weapon groups are suggested. Left out for pools, where neither applies. */
+  besitzerItems?: Item[];
   /** Gesetzt → Bearbeiten-Modus für ein bestehendes Item statt Anlegen. */
   item?: Item;
   talents: TalentCatalogRow[];
@@ -578,23 +621,22 @@ export function AddItemDialog({
   /** Bearbeiten-Modus (`item` gesetzt) — nur die tatsächlich geänderten Felder. */
   onSave?: (patch: Partial<Item>) => void;
   /** Bearbeiten-Modus: Duplizieren-Knopf im Fuß, falls gesetzt. */
-  onDuplicate?: () => void;
+  /** `patch` here and below: the dialog's unsaved changes, to be applied first. */
+  onDuplicate?: (patch: Partial<Item>) => void;
   /** Bearbeiten-Modus: Löschen-Knopf im Fuß, falls gesetzt. */
   onDelete?: () => void;
   /** Bearbeiten-Modus: „Ladung verwenden"-Knopf im Fuß (TODO.md "Potion
    * charges") — nur sinnvoll (und daher nur gerendert), wenn das Item
    * überhaupt Ladung führt, siehe der `item.ladungMax > 0`-Guard unten. */
-  onUseLadung?: () => void;
+  onUseLadung?: (patch: Partial<Item>) => void;
   /** Shared inventories: „Verschieben
    * nach…"-Ziele. Nur im Bearbeiten-Modus sinnvoll (ein noch nicht
    * gespeichertes Item hat keine uid zum Verschieben) — leer/undefined blendet
    * den Picker aus, ganz ohne den Konzept-Unterbau zu berühren. */
   moveTargets?: MoveTarget[];
-  onMove?: (target: MoveTarget) => void;
+  onMove?: (target: MoveTarget, patch: Partial<Item>) => void;
 }) {
   const kategorieListId = useId();
-  const hausListId = useId();
-  const raumListId = useId();
   const [mode, setMode] = useState(initialMode);
   const [name, setName] = useState('');
   const [kategorie, setKategorie] = useState('');
@@ -612,11 +654,18 @@ export function AddItemDialog({
   const [ladungPortion, setLadungPortion] = useState(1);
   const [quickslots, setQuickslots] = useState(0);
   const [notiz, setNotiz] = useState('');
+  const [texte, setTexte] = useState<ItemText[]>([]);
   const [bonusse, setBonusse] = useState<ItemBonus[]>([]);
   const [waffenArt, setWaffenArt] = useState<WaffenArt>('');
   const [waffenStats, setWaffenStats] = useState<WaffenStat[]>([]);
+  const [waffenGruppe, setWaffenGruppe] = useState('');
+  // Storage containers only (see isStorageContainer).
+  const [kapazitaet, setKapazitaet] = useState(0);
+  const [kapazitaetArt, setKapazitaetArt] = useState<KapazitaetArt>('gewicht');
+  const [gewichtsreduktion, setGewichtsreduktion] = useState(0);
   const [munitionSchaden, setMunitionSchaden] = useState('');
   const [munitionProbenBonus, setMunitionProbenBonus] = useState(0);
+  const [munitionRd, setMunitionRd] = useState('');
   const [moveTargetKey, setMoveTargetKey] = useState('');
   // Bearbeiten landet auf „Grunddaten" (Art steht schon fest, kein Grund, den
   // Assistenten wieder bei Schritt 1 zu öffnen) — Anlegen startet bei „Art".
@@ -676,10 +725,19 @@ export function AddItemDialog({
   // Muster. `item?.uid` als Abhängigkeit: ein Wechsel des Bearbeiten-Ziels
   // (anderes Item, Dialog bleibt offen) seedet neu, ohne dass open selbst
   // wechseln müsste.
-  useEffect(() => {
+  // The item as it was when the dialog opened: only what the dialog changed is
+  // saved, so an update arriving meanwhile (a reveal, a spent charge) survives.
+  const anfang = useRef<Item | undefined>(undefined);
+  // Layout effect: no first frame with the previous item's values (see AbilityEditDialog).
+  useLayoutEffect(() => {
     if (!open) return;
+    anfang.current = item;
     setMoveTargetKey('');
-    setStep(item ? 'grunddaten' : 'art');
+    setStep(item ? startSchritt ?? 'grunddaten' : initialWaffenArt ? 'grunddaten' : 'art');
+    setWaffenGruppe(item?.waffenGruppe ?? '');
+    setKapazitaet(item?.kapazitaet ?? 0);
+    setKapazitaetArt(item?.kapazitaetArt ?? 'gewicht');
+    setGewichtsreduktion(item?.gewichtsreduktion ?? 0);
     if (item) {
       setMode(item.waffenArt ? 'waffe' : item.kategorie === AUSRUESTUNG_KATEGORIE ? 'ausruestung' : 'allgemein');
       setName(item.name);
@@ -698,11 +756,13 @@ export function AddItemDialog({
       setLadungPortion(item.ladungPortion);
       setQuickslots(item.istBehaelter && item.containerArt === 'quick' ? item.kapazitaet : 0);
       setNotiz(item.notiz);
+      setTexte(item.texte);
       setBonusse(item.bonusse);
       setWaffenArt(item.waffenArt);
       setWaffenStats(item.waffenStats);
       setMunitionSchaden(item.munitionSchaden);
       setMunitionProbenBonus(item.munitionProbenBonus);
+      setMunitionRd(item.munitionRd);
     } else {
       setMode(initialMode);
       setName('');
@@ -725,20 +785,30 @@ export function AddItemDialog({
       setLadungPortion(1);
       setQuickslots(0);
       setNotiz('');
+      setTexte([]);
       setBonusse([]);
-      setWaffenArt('');
-      setWaffenStats([]);
+      changeWaffenArt(initialWaffenArt ?? '');
       setMunitionSchaden('');
       setMunitionProbenBonus(0);
+      setMunitionRd('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, item?.uid, initialMode, initialHaus, initialRaum]);
+  }, [open, item?.uid, initialMode, initialWaffenArt, initialHaus, initialRaum]);
+  const geaendert = useGeaendert(
+    open,
+    [
+      mode, name, kategorie, haus, raum, anzahl, gewicht, rs, rsVerborgen, haltbarkeitMax, haltbarkeitAktuell, haltbarkeitVerborgen,
+      ladungMax, ladungAktuell, ladungPortion, quickslots, notiz, texte, bonusse, waffenArt, waffenStats, waffenGruppe, munitionSchaden, munitionProbenBonus, munitionRd,
+      kapazitaet, kapazitaetArt, gewichtsreduktion,
+    ],
+    [item?.uid, initialMode, initialWaffenArt, initialHaus, initialRaum],
+  );
 
   const close = () => onClose();
 
   // Ein Item, das schon ein Stauraum-Behälter ist (containerArt === 'storage',
-  // z. B. ein per AddContainerDialog angelegter Rucksack), fasst dieser Dialog
-  // beim Bearbeiten NICHT an seiner Behälter-Konfiguration an — das Quickslots-
+  // z. B. ein per AddContainerDialog angelegter Rucksack), bekommt eigene
+  // Felder für Kapazität & Co. und behält seine Behälterart — das Quickslots-
   // Feld unten ist nur die kompakte Schreibweise für „Ausrüstung mit
   // Schnellzugriffs-Fächern" (Gürtel, Bandelier), keine allgemeine Behälter-
   // Bearbeitung. Ohne diese Sperre würde commit() unten containerArt/
@@ -746,13 +816,16 @@ export function AddItemDialog({
   // einen Stauraum-Rucksack in einen Schnellzugriffs-Behälter verwandeln.
   const isStorageContainer = !!item?.istBehaelter && item.containerArt === 'storage';
 
-  const commit = () => {
-    if (!name.trim()) return;
+  // A weapon keeps the category it was filed under; only a new one, or an item
+  // turned into a weapon, gets „Waffe".
+  const waffenKategorie = item?.waffenArt ? kategorie : WAFFE_KATEGORIE;
+
+  const entwurf = (): Partial<Item> => {
     const ausr = mode === 'ausruestung';
     const waffe = mode === 'waffe';
     const patch: Partial<Item> = {
       name: name.trim(),
-      kategorie: ausr ? AUSRUESTUNG_KATEGORIE : waffe ? WAFFE_KATEGORIE : kategorie,
+      kategorie: ausr ? AUSRUESTUNG_KATEGORIE : waffe ? waffenKategorie : kategorie,
       anzahl,
       gewicht,
       notiz,
@@ -763,6 +836,11 @@ export function AddItemDialog({
       ladungAktuell,
       ladungPortion,
     };
+    // Texts are GM-only: a player's dialog must not send the list it was opened
+    // with, which may predate a reveal. Emptied rows are dropped, but not ones
+    // that arrived empty: in the dev "Ansehen als" view a GM holds the player's
+    // stripped teaser, and dropping that would delete the real text.
+    if (isGm) patch.texte = texte.filter((t) => t.text.trim() || item?.texte.some((o) => o.uid === t.uid && !o.text));
     // Houses: nur einbeziehen, wenn die Felder auch
     // sichtbar waren (houses gesetzt) — Charakter-/SL-Vorrat sollen ein
     // Bearbeiten sonst nie stillschweigend auf '' zurücksetzen.
@@ -796,6 +874,13 @@ export function AddItemDialog({
         patch.kapazitaet = quickslots;
       }
     }
+    if (waffe && besitzerItems) patch.waffenGruppe = waffenGruppe.trim();
+    if (isStorageContainer) {
+      patch.kapazitaet = kapazitaet;
+      patch.kapazitaetArt = kapazitaetArt;
+      // Kept with „Stück": it applies again once the unit is back to kg.
+      patch.gewichtsreduktion = gewichtsreduktion;
+    }
     // Munitions-Zusatzfelder (Ammunition, TODO.md): nur einbeziehen, wenn ihr
     // Abschnitt auch sichtbar war (Allgemein-Modus + Kategorie "Munition") —
     // derselbe Grund wie bei rs/haltbarkeit oben, sonst würde ein Umtippen der
@@ -804,9 +889,24 @@ export function AddItemDialog({
     if (mode === 'allgemein' && istMunitionKategorie(kategorie)) {
       patch.munitionSchaden = munitionSchaden;
       patch.munitionProbenBonus = munitionProbenBonus;
+      patch.munitionRd = munitionRd;
     }
-    if (item) onSave?.(patch);
-    else onAdd?.(patch);
+    return patch;
+  };
+  // What „Speichern" stores. The other footer actions take it along, so nothing
+  // typed is lost when one of them closes the dialog.
+  const aenderungen = (it: Item): Partial<Item> => {
+    const patch = entwurf();
+    if (!patch.name) delete patch.name; // emptied: „Speichern" refuses that, the others keep the old name
+    return patchAbgleichen(anfang.current ?? it, patch, it);
+  };
+  // Untouched means untouched: the draft of a weapon someone filed under another
+  // category would otherwise put it back under „Waffe".
+  const mitgenommen = (it: Item): Partial<Item> => (geaendert ? aenderungen(it) : {});
+  const commit = () => {
+    if (!name.trim()) return;
+    if (item) onSave?.(aenderungen(item));
+    else onAdd?.(entwurf());
     close();
   };
 
@@ -816,6 +916,7 @@ export function AddItemDialog({
       onClose={close}
       title={item ? 'Gegenstand bearbeiten' : 'Gegenstand anlegen'}
       wide
+      geaendert={geaendert}
       footer={
         <>
           {item && (onDuplicate || onDelete || onUseLadung || (onMove && moveTargets && moveTargets.length > 0)) && (
@@ -842,7 +943,7 @@ export function AddItemDialog({
                     onClick={() => {
                       const target = moveTargets.find((t) => t.key === moveTargetKey);
                       if (!target) return;
-                      onMove(target);
+                      onMove(target, mitgenommen(item));
                       close();
                     }}
                   >
@@ -850,13 +951,13 @@ export function AddItemDialog({
                   </button>
                 </>
               )}
-              {onUseLadung && item.ladungMax > 0 && item.ladungAktuell > 0 && (
+              {onUseLadung && ladungMax > 0 && ladungAktuell > 0 && (
                 <button
                   type="button"
                   className="small"
-                  title={`Verbraucht ${item.ladungPortion} Ladung(en). Bei mehreren Exemplaren (Anzahl > 1) wird eines mit dem verminderten Stand abgespalten, der Rest des Stapels bleibt unangetastet.`}
+                  title={`Verbraucht ${ladungPortion} Ladung(en). Bei mehreren Exemplaren (Anzahl > 1) wird eines mit dem verminderten Stand abgespalten, der Rest des Stapels bleibt unangetastet.`}
                   onClick={() => {
-                    onUseLadung();
+                    onUseLadung(mitgenommen(item));
                     close();
                   }}
                 >
@@ -869,7 +970,7 @@ export function AddItemDialog({
                   className="small"
                   title="Duplizieren — legt eine exakte Kopie daneben an"
                   onClick={() => {
-                    onDuplicate();
+                    onDuplicate(mitgenommen(item));
                     close();
                   }}
                 >
@@ -903,9 +1004,22 @@ export function AddItemDialog({
                   ← Zurück
                 </button>
               )}
-              <button type="button" className="primary" disabled={step === 'grunddaten' && !name.trim()} onClick={advance}>
-                {stepIdx < steps.length - 1 ? 'Weiter →' : 'Gegenstand anlegen'}
-              </button>
+              {stepIdx < steps.length - 1 && (
+                <button
+                  type="button"
+                  className={name.trim() ? 'small' : 'primary'}
+                  disabled={step === 'grunddaten' && !name.trim()}
+                  onClick={advance}
+                >
+                  Weiter →
+                </button>
+              )}
+              {/* A name is all an item needs: the remaining steps are optional. */}
+              {name.trim() && (
+                <button type="button" className="primary" onClick={commit}>
+                  Gegenstand anlegen
+                </button>
+              )}
             </>
           )}
         </>
@@ -986,6 +1100,27 @@ export function AddItemDialog({
               </label>
             </div>
 
+            {isStorageContainer && (
+              <div className="dlg-row2">
+                <label className="dlg-field" title="Fassungsvermögen (0 = ohne Angabe)">
+                  Kapazität
+                  <div className="dlg-row2">
+                    <NumInput value={kapazitaet} min={0} onChange={setKapazitaet} />
+                    <select aria-label="Einheit" value={kapazitaetArt} onChange={(e) => setKapazitaetArt(e.target.value as KapazitaetArt)}>
+                      <option value="gewicht">kg</option>
+                      <option value="stueck">Stück</option>
+                    </select>
+                  </div>
+                </label>
+                {kapazitaetArt !== 'stueck' && (
+                  <label className="dlg-field" title="Gewichtsreduktion des Inhalts. 100 % = zählt gar nicht (Beutel des Fassungsvermögens).">
+                    Gewichtsreduktion (%)
+                    <NumInput value={gewichtsreduktion} min={0} max={100} onChange={setGewichtsreduktion} />
+                  </label>
+                )}
+              </div>
+            )}
+
             {mode === 'allgemein' ? (
               <label className="dlg-field">
                 Kategorie
@@ -1010,44 +1145,12 @@ export function AddItemDialog({
               <div className="dlg-field">
                 Kategorie
                 <div className="dlg-locked">
-                  <span className="dlg-badge">{mode === 'waffe' ? WAFFE_KATEGORIE : AUSRUESTUNG_KATEGORIE}</span> fest vorgegeben
+                  <span className="dlg-badge">{mode === 'waffe' ? waffenKategorie || 'ohne Kategorie' : AUSRUESTUNG_KATEGORIE}</span> fest vorgegeben
                 </div>
               </div>
             )}
 
-            {houses && (
-              <div className="dlg-row2">
-                <label className="dlg-field">
-                  Haus
-                  <input
-                    value={haus}
-                    onChange={(e) => setHaus(e.target.value)}
-                    placeholder="— ohne Haus —"
-                    list={hausListId}
-                  />
-                  <datalist id={hausListId}>
-                    {houses.map((h) => (
-                      <option key={h} value={h} />
-                    ))}
-                  </datalist>
-                </label>
-                <label className="dlg-field">
-                  Raum
-                  <input
-                    value={raum}
-                    onChange={(e) => setRaum(e.target.value)}
-                    disabled={!haus}
-                    placeholder={haus ? '— ohne Raum —' : '— erst ein Haus wählen —'}
-                    list={raumListId}
-                  />
-                  <datalist id={raumListId}>
-                    {(roomsByHaus?.[haus] ?? []).map((r) => (
-                      <option key={r} value={r} />
-                    ))}
-                  </datalist>
-                </label>
-              </div>
-            )}
+            {houses && <HausRaumFelder houses={houses} roomsByHaus={roomsByHaus} haus={haus} raum={raum} onChange={(h, r) => (setHaus(h), setRaum(r))} />}
 
             <label className="dlg-checkbox-row">
               <input type="checkbox" checked={hatLadungen} onChange={(e) => setLadungTracked(e.target.checked)} />
@@ -1067,6 +1170,10 @@ export function AddItemDialog({
                   <label className="dlg-field">
                     Schaden-Zusatz
                     <input value={munitionSchaden} onChange={(e) => setMunitionSchaden(e.target.value)} placeholder="z. B. +1W2 oder +2" />
+                  </label>
+                  <label className="dlg-field" title="Rüstungsdurchdringung, die zur RD der Waffe dazukommt">
+                    RD-Zusatz
+                    <input value={munitionRd} onChange={(e) => setMunitionRd(e.target.value)} placeholder="z. B. +2" />
                   </label>
                   <label className="dlg-field">
                     Proben-Bonus
@@ -1138,7 +1245,30 @@ export function AddItemDialog({
                   }}
                   onReveal={() => setHaltbarkeitVerborgen(false)}
                 />
-                <WeaponSection waffenArt={waffenArt} stats={waffenStats} onStatsChange={setWaffenStats} talents={talents} isGm={isGm} />
+                <WeaponSection
+                  waffenArt={waffenArt}
+                  stats={waffenStats}
+                  onStatsChange={setWaffenStats}
+                  talents={talents}
+                  isGm={isGm}
+                  munition={besitzerItems?.filter((it) => istMunitionKategorie(it.kategorie))}
+                />
+                {besitzerItems && (
+                  <label
+                    className="dlg-field"
+                    title="Waffen mit demselben Text stapeln sich im Waffen-Reiter zu einer Karte, unabhängig von ihren übrigen Werten. Leer lassen für eine eigene Karte."
+                  >
+                    Gruppe
+                    <SuggestInput
+                      value={waffenGruppe}
+                      onChange={setWaffenGruppe}
+                      placeholder="— eigene Karte —"
+                      options={[
+                        ...new Set(besitzerItems.filter((it) => it.waffenArt === waffenArt).map((it) => it.waffenGruppe.trim()).filter(Boolean)),
+                      ].sort()}
+                    />
+                  </label>
+                )}
               </div>
             )}
 
@@ -1166,6 +1296,12 @@ export function AddItemDialog({
               Notiz
               <TextInput value={notiz} onChange={setNotiz} />
             </label>
+            {isGm ? (
+              <ItemTexteEditor texte={texte} onChange={setTexte} />
+            ) : (
+              // From the live item, not dialog state: a reveal shows up while open.
+              item && <ItemTexteAnzeige texte={item.texte} />
+            )}
 
             <BonusRowsEditor bonusse={bonusse} onChange={setBonusse} talents={talents} specialEnergies={specialEnergies} elements={elements} isGm={isGm} />
           </>
@@ -1197,8 +1333,6 @@ export function AddContainerDialog({
   initialRaum?: string;
   onAdd: (fields: Partial<Item>) => void;
 }) {
-  const hausListId = useId();
-  const raumListId = useId();
   const [name, setName] = useState('');
   const [haus, setHaus] = useState('');
   const [raum, setRaum] = useState('');
@@ -1211,12 +1345,13 @@ export function AddContainerDialog({
   // Beim Öffnen aus dem aktiven Raum-Filter seeden — dasselbe Muster wie
   // AddItemDialogs Seed-Effekt (siehe dort), nur ohne `item`-Zweig, da dieser
   // Dialog reine Anlage bleibt.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     setHaus(initialHaus ?? '');
     setRaum(initialRaum ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialHaus, initialRaum]);
+  const geaendert = useGeaendert(open, [name, haus, raum, gewicht, kapazitaet, kapazitaetArt, gewichtsreduktion, notiz], [initialHaus, initialRaum]);
 
   const reset = () => {
     setName('');
@@ -1263,6 +1398,7 @@ export function AddContainerDialog({
       open={open}
       onClose={close}
       title="Behälter anlegen"
+      geaendert={geaendert}
       footer={
         <>
           <button type="button" className="small" onClick={close}>
@@ -1274,80 +1410,51 @@ export function AddContainerDialog({
         </>
       }
     >
-      <label className="dlg-field">
-        Name
-        <input
-          value={name}
-          autoFocus
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && commit()}
-        />
-      </label>
+      {/* Also outside the sheet's edit mode, like AddItemDialog. */}
+      <AlwaysEditable>
+        <label className="dlg-field">
+          Name
+          <input
+            value={name}
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && commit()}
+          />
+        </label>
 
-      {houses && (
+        {houses && <HausRaumFelder houses={houses} roomsByHaus={roomsByHaus} haus={haus} raum={raum} onChange={(h, r) => (setHaus(h), setRaum(r))} />}
+
         <div className="dlg-row2">
           <label className="dlg-field">
-            Haus
-            <input
-              value={haus}
-              onChange={(e) => setHaus(e.target.value)}
-              placeholder="— ohne Haus —"
-              list={hausListId}
-            />
-            <datalist id={hausListId}>
-              {houses.map((h) => (
-                <option key={h} value={h} />
-              ))}
-            </datalist>
+            Eigengewicht (kg)
+            <NumInput value={gewicht} min={0} onChange={setGewicht} />
           </label>
           <label className="dlg-field">
-            Raum
-            <input
-              value={raum}
-              onChange={(e) => setRaum(e.target.value)}
-              disabled={!haus}
-              placeholder={haus ? '— ohne Raum —' : '— erst ein Haus wählen —'}
-              list={raumListId}
-            />
-            <datalist id={raumListId}>
-              {(roomsByHaus?.[haus] ?? []).map((r) => (
-                <option key={r} value={r} />
-              ))}
-            </datalist>
+            Kapazität
+            <NumInput value={kapazitaet} min={0} onChange={setKapazitaet} />
           </label>
         </div>
-      )}
 
-      <div className="dlg-row2">
         <label className="dlg-field">
-          Eigengewicht (kg)
-          <NumInput value={gewicht} min={0} onChange={setGewicht} />
+          Einheit
+          <select value={kapazitaetArt} onChange={(e) => setKapazitaetArt(e.target.value as KapazitaetArt)}>
+            <option value="gewicht">kg</option>
+            <option value="stueck">Stück</option>
+          </select>
         </label>
+
+        {kapazitaetArt !== 'stueck' && (
+          <label className="dlg-field">
+            Gewichtsreduktion (%)
+            <NumInput value={gewichtsreduktion} min={0} max={100} onChange={setGewichtsreduktion} />
+          </label>
+        )}
+
         <label className="dlg-field">
-          Kapazität
-          <NumInput value={kapazitaet} min={0} onChange={setKapazitaet} />
+          Notiz
+          <TextInput value={notiz} onChange={setNotiz} />
         </label>
-      </div>
-
-      <label className="dlg-field">
-        Einheit
-        <select value={kapazitaetArt} onChange={(e) => setKapazitaetArt(e.target.value as KapazitaetArt)}>
-          <option value="gewicht">kg</option>
-          <option value="stueck">Stück</option>
-        </select>
-      </label>
-
-      {kapazitaetArt !== 'stueck' && (
-        <label className="dlg-field">
-          Gewichtsreduktion (%)
-          <NumInput value={gewichtsreduktion} min={0} max={100} onChange={setGewichtsreduktion} />
-        </label>
-      )}
-
-      <label className="dlg-field">
-        Notiz
-        <TextInput value={notiz} onChange={setNotiz} />
-      </label>
+      </AlwaysEditable>
     </Dialog>
   );
 }

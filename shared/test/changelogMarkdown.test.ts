@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHANGELOG, discordMarkdown } from '../src/changelog.js';
+import { CHANGELOG } from '../src/changelog.js';
+import { discordMarkdown } from '../src/changelogFormat.js';
 
 describe('discordMarkdown', () => {
   it('escapes asterisks so chat formulas stay literal', () => {

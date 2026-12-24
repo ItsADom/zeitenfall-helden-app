@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
 import { apiGet } from '../api';
 import { useCollapsed } from './collapse';
 import { useDicePanel } from './dice/DicePanelProvider';
 import RequestProbePicker from './dice/RequestProbePicker';
 import { GmNoteField, VITAL_LABELS, vitalClass } from './gmRoster';
 import { usePersistedState } from './persist';
+import { gmNotizTeil } from '../live/teile';
+import { useGeteilt } from '../live/useGeteilt';
 
 // Die Spielleiter-Seitenleiste des virtuellen Tisches: dieselben Daten wie
 // GroupOverview.tsx, aber eine schmale Spalte statt einer eigenen Seite — die
@@ -24,6 +25,8 @@ interface RosterChar {
   thresholds: { wund: number; tod: number };
   tags: { id: number; name: string }[];
   gmNotiz: string;
+  /** Set for a companion (Begleiter); it follows its owner in the list. */
+  companion?: { ownerId: number | null; ownerName: string; rollsBy: 'gm' | 'player' };
 }
 interface RosterData {
   group: { id: number; name: string; isTemp: boolean };
@@ -39,16 +42,23 @@ export default function VttRoster({ groupId, cols, rows }: { groupId: number; co
   const [collapsed, toggle] = useCollapsed('vtt-roster', true);
   const [width, setWidth] = usePersistedState<number>('vtt-roster-w', DEFAULT_W);
   const w = clampW(width);
-  const [data, setData] = useState<RosterData | null>(null);
+  const url = `/api/groups/${groupId}/overview`;
+  const g = useGeteilt<RosterData>({ schluessel: url, themen: [`uebersicht:${groupId}`, 'kataloge'], laden: () => apiGet<RosterData>(url) });
+  const data = g.daten;
   const { boardTokens, createToken } = useDicePanel();
-
-  const load = useCallback(() => {
-    apiGet<RosterData>(`/api/groups/${groupId}/overview`)
-      .then(setData)
-      .catch(() => {});
-  }, [groupId]);
-
-  useEffect(() => void load(), [load]);
+  const onTable = (charId: number) => boardTokens.some((t) => t.characterId === charId);
+  // A beast master may bring six at once: place all of a character's companions
+  // that are not on the table yet in one go, in a row right of the centre.
+  const placeCompanions = (ownerId: number) => {
+    const missing = (data?.characters ?? []).filter((k) => k.companion?.ownerId === ownerId && !onTable(k.id));
+    const cx = Math.floor(cols / 2);
+    const cy = Math.floor(rows / 2);
+    missing.forEach((k, i) => {
+      const x = Math.min(cols - 1, cx + 1 + (i % 6));
+      const y = Math.min(rows - 1, cy + Math.floor(i / 6));
+      createToken({ kind: 'character', characterId: k.id, x, y });
+    });
+  };
 
   // Die Leiste sitzt links vom Kartenbereich (wie CharacterSidebar am Tisch),
   // also vergrößert ein Zug nach RECHTS die Breite.
@@ -100,7 +110,13 @@ export default function VttRoster({ groupId, cols, rows }: { groupId: number; co
             <div className="gm-card-head">
               <div className="gm-card-ident">
                 <h3>{c.name}</h3>
-                <span className="muted">{c.ownerName}</span>
+                <span className="muted">
+                  {c.companion
+                    ? c.companion.ownerId != null
+                      ? `Begleiter von ${c.companion.ownerName}`
+                      : 'Begleiter ohne Besitzer'
+                    : c.ownerName}
+                </span>
               </div>
             </div>
 
@@ -137,7 +153,7 @@ export default function VttRoster({ groupId, cols, rows }: { groupId: number; co
             )}
 
             <div className="gm-chips">
-              {boardTokens.some((t) => t.characterId === c.id) ? (
+              {onTable(c.id) ? (
                 <span className="muted" style={{ fontSize: 11 }}>
                   Steht auf dem Tisch
                 </span>
@@ -150,11 +166,23 @@ export default function VttRoster({ groupId, cols, rows }: { groupId: number; co
                   Auf Tisch stellen
                 </button>
               )}
+              {!c.companion &&
+                (() => {
+                  const missing = (data?.characters ?? []).filter((k) => k.companion?.ownerId === c.id && !onTable(k.id)).length;
+                  return missing > 0 ? (
+                    <button className="small" onClick={() => placeCompanions(c.id)} title="Alle Begleiter dieses Charakters, die noch nicht auf dem Tisch stehen, neben die Mitte stellen">
+                      {missing === 1 ? 'Begleiter aufstellen' : `${missing} Begleiter aufstellen`}
+                    </button>
+                  ) : null;
+                })()}
             </div>
 
-            <RequestProbePicker groupId={groupId} charId={c.id} targetUserId={c.ownerUserId} charName={c.name} />
+            {/* A GM-controlled companion is rolled by the GM from its sheet, never requested from its player. */}
+            {c.companion?.rollsBy !== 'gm' && (
+              <RequestProbePicker groupId={groupId} charId={c.id} targetUserId={c.ownerUserId} charName={c.name} />
+            )}
 
-            <GmNoteField key={c.id} charId={c.id} initial={c.gmNotiz} />
+            <GmNoteField value={c.gmNotiz} onChange={(x) => g.setze(gmNotizTeil(c.id), x)} />
           </div>
         ))}
       </div>

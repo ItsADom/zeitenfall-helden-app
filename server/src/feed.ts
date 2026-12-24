@@ -23,6 +23,19 @@ export function canSeeFeedEntry(
   return entry.authorUserId === viewer.userId || entry.gmUserId === viewer.userId;
 }
 
+/** What this viewer may see OF an entry they may see: what a roll used up concerns only the roller and the GM. */
+export function fuerBetrachter(entry: FeedEntry, viewer: { userId: number; isGm: boolean }): FeedEntry {
+  if (entry.kind !== 'roll' || viewer.isGm || entry.authorUserId === viewer.userId) return entry;
+  if (entry.roll.mode === 'expr') {
+    if (!entry.roll.munition) return entry;
+    const { munition: _munition, ...roll } = entry.roll;
+    return { ...entry, roll };
+  }
+  if (!entry.roll.verbrauch && !entry.roll.kosten) return entry;
+  const { verbrauch: _verbrauch, kosten: _kosten, ...roll } = entry.roll;
+  return { ...entry, roll };
+}
+
 interface FeedRow {
   id: number;
   group_id: number;
@@ -238,7 +251,7 @@ export function updateFeedRoll(entryId: number, groupId: number, roll: RollPaylo
 
 export function loadFeedPage(
   groupId: number,
-  viewer: { userId: number },
+  viewer: { userId: number; isGm: boolean },
   before: number | null,
   limit: number,
 ): { entries: FeedEntry[]; hasMore: boolean } {
@@ -262,7 +275,7 @@ export function loadFeedPage(
         hasMore = true;
         break outer;
       }
-      entries.push(entry);
+      entries.push(fuerBetrachter(entry, viewer));
     }
     cursor = rows[rows.length - 1].id;
     if (rows.length < BATCH) break; // table exhausted, nothing left at all

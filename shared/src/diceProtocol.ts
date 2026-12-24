@@ -3,6 +3,7 @@
 
 import type { DieConfirmation, DiceExpression, PendingConfirmation } from './dice.js';
 import type { RepGroup } from './formula.js';
+import type { MunitionsZusatz } from './items.js';
 import type { AttrRowCode, BaseValueKey } from './types.js';
 import type { BoardClientMessage, BoardServerMessage } from './boardProtocol.js';
 
@@ -67,6 +68,46 @@ export interface ProbeRollPart {
   probeZahl: number;
 }
 
+/** Ammunition a ranged probe used up (server/src/abzug.ts). Sent only to the roller and the GM. */
+export interface Verbrauch {
+  charId: number;
+  uid: string;
+  name: string;
+  /** What was left right after the roll (or after putting it back). */
+  rest: number;
+  /** There was none left: nothing was deducted. */
+  leer?: true;
+  /** Put back afterwards. */
+  zurueck?: true;
+}
+
+/** One energy a spell or ability costs. */
+export interface EnergiePosten {
+  /** A ResourceKey or the name of a special energy (shared/src/kosten.ts). */
+  energie: string;
+  name: string;
+  /** The full price, before the result: as listed, or what the player says they put into it. */
+  voll: number;
+  /** What the result made of it (half after a failure); the full price while `offen`. */
+  betrag: number;
+  /** What was really taken off; less than `betrag` when there wasn't enough. */
+  genommen: number;
+  /** What was left right after. */
+  rest: number;
+}
+
+/** Energy a spell or ability costs (server/src/abzug.ts). Sent only to the roller and the GM. */
+export interface EnergieKosten {
+  charId: number;
+  /** The form whose energies pay for it. */
+  sheetId: number;
+  posten: EnergiePosten[];
+  /** Nothing taken off yet: a confirmation is still to be rolled. */
+  offen?: true;
+  /** Given back afterwards. */
+  zurueck?: true;
+}
+
 export interface ProbeRollPayload {
   mode: 'probe';
   source: ProbeSource;
@@ -117,6 +158,8 @@ export interface ProbeRollPayload {
    * unterscheiden, damit es beim Zurückkommen transparent ist.
    */
   forcedByGm?: boolean;
+  verbrauch?: Verbrauch;
+  kosten?: EnergieKosten;
 }
 
 export interface ExpressionRollPayload {
@@ -153,6 +196,10 @@ export interface ExpressionRollPayload {
    * Ausdruckswurf, nur mit dem zusätzlichen RD-Wert.
    */
   rd?: string;
+  /** Sharpened weapon: the damage this added, already part of `adjustedSum`. */
+  schaerfe?: number;
+  /** What the ammunition added, already part of expression and `rd`. Like `verbrauch` only for the roller and the GM. */
+  munition?: MunitionsZusatz;
 }
 
 export type RollPayload = ProbeRollPayload | ExpressionRollPayload;
@@ -430,6 +477,10 @@ export type ClientToServerMessage =
   // Einen offenen Bestätigungswurf erledigen: werfen, oder mit skip:true
   // verwerfen (nicht jeder W20-Wurf kennt Patzer). Nur der Werfer selbst.
   | { type: 'roll.confirm'; reqId: string; entryId: number; dieIndex: number; skip?: boolean }
+  // „Zurücklegen" / „Erstatten": gives back the ammunition or energy this roll used up. The roller or the GM.
+  | { type: 'roll.zuruecklegen'; reqId: string; entryId: number }
+  // What was really put into a spell or ability, before a failure halves it. The roller or the GM.
+  | { type: 'roll.kosten'; reqId: string; entryId: number; index: number; betrag: number }
   | { type: 'roll.pending.request'; reqId: string; source: ProbeSource; targetUserId: number; targetCharId: number; modifier?: number }
   | { type: 'roll.pending.accept'; reqId: string; requestId: string; modifier?: number }
   | { type: 'roll.pending.decline'; reqId: string; requestId: string }

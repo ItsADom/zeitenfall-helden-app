@@ -13,7 +13,7 @@
  * dieselben. Die Waffen-Domäne sind nur die beiden Listen des Waffen-Reiters
  * (waffenlos, kampfstile); die Waffen selbst sind Gegenstände.
  */
-export const SHEET_DOMAINS = ['heldenbrief', 'talente', 'sprachen', 'waffen', 'faehigkeiten'] as const;
+export const SHEET_DOMAINS = ['heldenbrief', 'talente', 'sprachen', 'waffen', 'faehigkeiten', 'vorteile'] as const;
 export type SheetDomain = (typeof SHEET_DOMAINS)[number];
 
 /** Der Heldenbrief IST der Bogen (Attribute, Energien, Bio): er wird kopiert, nie geteilt. */
@@ -25,6 +25,7 @@ export const DOMAIN_LABELS: Record<SheetDomain, string> = {
   sprachen: 'Sprachen',
   waffen: 'Waffen (Listen)',
   faehigkeiten: 'Zauber & Fähigkeiten',
+  vorteile: 'Vorteile & Nachteile',
 };
 
 export const isSheetDomain = (v: unknown): v is SheetDomain => (SHEET_DOMAINS as readonly unknown[]).includes(v);
@@ -57,6 +58,7 @@ export function tabKeyDomain(key: string): SheetDomain | null {
   if (key === 'Sprachen') return 'sprachen';
   if (key === 'WaffenNeu') return 'waffen';
   if (key === 'Zauber' || key === 'Fähigkeiten') return 'faehigkeiten';
+  if (key === 'Vorteile') return 'vorteile';
   return null;
 }
 

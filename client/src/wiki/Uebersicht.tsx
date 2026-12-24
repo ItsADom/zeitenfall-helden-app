@@ -4,6 +4,7 @@ import type { WikiSeiteInfo } from '@shared/wikiTypen';
 import { useAuth } from '../App';
 import { CollapsedText } from '../components/notes';
 import { Field } from '../components/inputs';
+import { useLive } from '../live/useGeteilt';
 import { ladeListe, markiereAlleGelesen, neuIndizieren } from './api';
 import { useWikiNews } from './news';
 
@@ -72,19 +73,7 @@ export default function WikiUebersicht() {
     abzeichenNeuLaden();
   };
 
-  // Someone else may have written a page while this tab sat open — the wiki
-  // lives in its own tab, so coming back to it is the natural refresh moment.
-  useEffect(() => {
-    const vielleicht = () => {
-      if (document.visibilityState === 'visible') laden();
-    };
-    window.addEventListener('focus', vielleicht);
-    document.addEventListener('visibilitychange', vielleicht);
-    return () => {
-      window.removeEventListener('focus', vielleicht);
-      document.removeEventListener('visibilitychange', vielleicht);
-    };
-  }, [laden]);
+  useLive(['wiki'], laden);
 
   // Nur wenn noch NICHTS geladen ist, tritt der Fehler an die Stelle der Seite.
   // Der Fokus-Wechsel lädt im Hintergrund nach; scheitert das einmal (kurzer

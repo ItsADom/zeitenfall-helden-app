@@ -38,7 +38,7 @@ import { WICHTIG } from './labels';
  *
  * The d20 deliberately has no pigment of its own — it keeps the neutral border
  * colour precisely so that a red 20 and a blue 1 read unambiguously (see the
- * token block in styles.css).
+ * token block in styles/*).
  */
 /**
  * The two inks a die face can be printed in.
@@ -64,7 +64,7 @@ function koerperFarbe(stil: CSSStyleDeclaration, sides: number): string {
  */
 const ABBLEND_MS = 400;
 
-/** Reduced motion drops the MOTION, never the information — see styles.css. */
+/** Reduced motion drops the MOTION, never the information — see styles/*. */
 function bevorzugtRuhe(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }

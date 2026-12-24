@@ -6,7 +6,6 @@ import type {
   ExternalAttrPoint,
   ResourceInput,
   ResourceKey,
-  Resources,
 } from './types.js';
 import { ATTR_ROW_CODES } from './types.js';
 import { evaluateStatic, parseFormula } from './formula.js';
@@ -225,10 +224,6 @@ export function schreibenProbe(attrs: Attributes): number {
 
 export function maximaleLast(attrs: Attributes): number {
   return (attrMax(attrs, 'KO') + attrMax(attrs, 'KK')) * 2;
-}
-
-export function gGewicht(anzahl: number, eGewicht: number): number {
-  return anzahl * eGewicht;
 }
 
 // --- Stufen-Ableitung aus Abenteuerpunkten (LVLUP-Tabelle) ---

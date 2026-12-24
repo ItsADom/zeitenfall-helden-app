@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { DynTab } from '@shared/dynamicSections';
 import { parseDiceShortcuts } from '@shared/dice';
 import type { ExternalAttrPoint } from '@shared/types';
 import { MAX_EXTERNAL_ATTR_POINTS, MAX_EXTERNAL_ATTR_POINT_NAME, VISIBILITY_LABELS, VISIBILITY_SECTIONS } from '@shared/types';
-import { canStepTab, defaultTabKeys, dynTabId, dynTabKey, isFixedTab, moveTabKey, orderTabKeys, stepTabKey } from '@shared/tabOrder';
+import { builtinTabLabel, canStepTab, defaultTabKeys, dynTabId, dynTabKey, isFixedTab, moveTabKey, orderTabKeys, stepTabKey } from '@shared/tabOrder';
 import { CHIMES, MAX_CHIME_SEKUNDEN, type TonWahl } from '@shared/chimes';
 import { apiDelete, apiGet, apiPost, apiPut } from '../api';
 import { useDicePanel } from '../components/dice/DicePanelProvider';
@@ -70,6 +70,10 @@ export default function EinstellungenPage() {
   const fromTab = params.get('from') || undefined;
   const [chars, setChars] = useState<CharLite[]>([]);
   const [selId, setSelId] = useState<number | null>(null);
+  // Links from elsewhere (/einstellungen#abzug): the browser only follows a # by itself on its own page.
+  useEffect(() => {
+    if (window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, []);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
@@ -123,11 +127,17 @@ export default function EinstellungenPage() {
   };
 
   useEffect(() => {
-    apiGet<{ characters: CharLite[] }>('/api/overview?mine=1')
+    apiGet<{ characters: (CharLite & { companions?: CharLite[] })[] }>('/api/overview?mine=1')
       .then((d) => {
-        setChars(d.characters);
-        const wanted = paramChar && d.characters.some((c) => c.id === paramChar) ? paramChar : null;
-        setSelId((prev) => prev ?? wanted ?? d.characters[0]?.id ?? null);
+        // Companions (Begleiter) have their own tabs and theme too; the overview
+        // only lists them under their owner, so they are listed right after it.
+        const all = d.characters.flatMap((c) => [
+          { id: c.id, name: c.name },
+          ...(c.companions ?? []).map((k) => ({ id: k.id, name: `${k.name} (Begleiter von ${c.name})` })),
+        ]);
+        setChars(all);
+        const wanted = paramChar && all.some((c) => c.id === paramChar) ? paramChar : null;
+        setSelId((prev) => prev ?? wanted ?? all[0]?.id ?? null);
       })
       .catch(() => {});
   }, [paramChar]);
@@ -170,7 +180,7 @@ export default function EinstellungenPage() {
             const t = tabs.find((x) => x.id === tid);
             return { key, id: tid, name: t?.name ?? key, locked: !!t?.locked, isDyn: true, isNew: false, origName: t?.name ?? '' };
           }
-          return { key, id: null, name: key, locked: true, isDyn: false, isNew: false, origName: key };
+          return { key, id: null, name: builtinTabLabel(key), locked: true, isDyn: false, isNew: false, origName: builtinTabLabel(key) };
         });
         setSavedTheme(theme);
         setCharTheme(theme);
@@ -269,10 +279,10 @@ export default function EinstellungenPage() {
         await apiPut(`/api/characters/${selId}/tab-order${sheetQ(selId)}`, { order });
       }
       if (visChanged) {
-        await apiPut(`/api/characters/${selId}/visibility${sheetQ(selId)}`, vis);
+        await apiPut(`/api/characters/${selId}/visibility${sheetQ(selId)}`, { basis: savedVis, neu: vis });
       }
       if (attrExternChanged) {
-        await apiPut(`/api/characters/${selId}/section/attrExtern${sheetQ(selId)}`, cleanAttrExtern);
+        await apiPut(`/api/characters/${selId}/section/attrExtern${sheetQ(selId)}`, { basis: savedAttrExtern, neu: cleanAttrExtern });
       }
       await load(selId); // frischen Stand holen (echte Ids etc.)
       setMsg(`Gespeichert (${new Date().toLocaleTimeString()})`);
@@ -287,6 +297,7 @@ export default function EinstellungenPage() {
 
   const navLinks: [string, string][] = [
     ['anzeige', 'Anzeige'],
+    ['abzug', 'Automatisch abziehen'],
     ['ton', 'Benachrichtigungston'],
     ...(user.isGm ? ([['wuerfel-sl', 'Würfel-Favoriten (SL)']] as [string, string][]) : []),
     ['charakter', 'Charakter'],
@@ -375,6 +386,8 @@ export default function EinstellungenPage() {
           </select>
         </div>
       </div>
+
+      <AbzugPanel />
 
       <TonPanel />
 
@@ -612,6 +625,75 @@ export default function EinstellungenPage() {
       )}
       {loading && <p className="muted">Lade…</p>}
     </>
+  );
+}
+
+/** Account-wide switches for what a roll takes off by itself (server/src/abzug.ts). */
+type Abzug = { munition: boolean; energie: boolean };
+const ABZUG_SCHALTER: { key: keyof Abzug; name: string; hinweis: string }[] = [
+  {
+    key: 'munition',
+    name: 'Munition',
+    hinweis: 'Jede Fernkampf-Probe verbraucht ein Stück der an der Waffe gewählten Munition, ob getroffen oder nicht.',
+  },
+  {
+    key: 'energie',
+    name: 'Energie',
+    hinweis:
+      'Zauber und Fähigkeiten ziehen ihre Kosten ab, sobald das Ergebnis der Probe feststeht: bei Erfolg und Patzer voll, bei einem Fehlschlag zur Hälfte (aufgerundet). Kosten, die nur als Text eingetragen sind, zählen nicht mit.',
+  },
+];
+
+function AbzugPanel() {
+  const [an, setAn] = useState<Abzug | null>(null);
+  const [fehler, setFehler] = useState('');
+  useEffect(() => {
+    apiGet<Abzug>('/api/me/abzug')
+      .then(setAn)
+      .catch(() => setFehler('Die Einstellung konnte nicht geladen werden.'));
+  }, []);
+  const schalte = (key: keyof Abzug, wert: boolean) => {
+    const setze = (w: boolean) => setAn((alt) => alt && { ...alt, [key]: w });
+    setFehler('');
+    setze(wert);
+    apiPut<Abzug>('/api/me/abzug', { [key]: wert })
+      .then((d) => setze(d[key]))
+      .catch(() => {
+        setze(!wert);
+        setFehler('Die Einstellung wurde nicht gespeichert.');
+      });
+  };
+  return (
+    <div className="panel" id="abzug">
+      <h3>Automatisch abziehen</h3>
+      {ABZUG_SCHALTER.map(({ key, name, hinweis }) => (
+        <Fragment key={key}>
+          <div className="set-row">
+            <span className="set-label">{name}</span>
+            <button
+              type="button"
+              className={`theme-switch${an?.[key] ? ' on' : ''}`}
+              role="switch"
+              aria-checked={!!an?.[key]}
+              aria-label={`${name} automatisch abziehen`}
+              disabled={an === null}
+              onClick={() => schalte(key, !an?.[key])}
+            >
+              <span className="theme-switch-track" aria-hidden>
+                <span className="theme-switch-knob" />
+              </span>
+              <span className="theme-switch-text">{an?.[key] ? 'An' : 'Aus'}</span>
+            </button>
+          </div>
+          <p className="muted">{hinweis}</p>
+        </Fragment>
+      ))}
+      {fehler && <p className="error">{fehler}</p>}
+      <p className="muted">
+        Im Chat steht unter dem Wurf, wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung.
+        „Zurücklegen“ (Munition) und „Erstatten“ (Energie) machen es rückgängig. Gilt für alle eigenen Charaktere, sofort wirksam.
+      </p>
+    </div>
   );
 }
 

@@ -10,6 +10,7 @@ import { useInhaltMelden } from './Inhalt';
 import WikiMarkup from './Markup';
 import WikiSeitenrechte, { WikiBesitzerSperre, WikiLoeschAktion } from './Seitenrechte';
 import WikiVerweise from './Verweise';
+import { useLive } from '../live/useGeteilt';
 import { ladeSeite } from './api';
 
 // Reading a page. Read and edit are two routes rather than one view with a
@@ -64,7 +65,8 @@ export default function WikiSeite() {
       .catch((e) => {
         if (!aktuell) return;
         const fehler = e instanceof ApiError && e.status === 404 ? 'nicht-gefunden' : 'Fehler beim Laden';
-        setGeladen({ schluessel, seite: null, kanonisch: '', fehler });
+        // A failed refetch keeps the page, unless it is gone.
+        setGeladen((alt) => (alt?.schluessel === schluessel && alt.seite && fehler !== 'nicht-gefunden' ? alt : { schluessel, seite: null, kanonisch: '', fehler }));
       });
     return () => {
       aktuell = false;
@@ -74,6 +76,7 @@ export default function WikiSeite() {
   // Der Rückgabewert von `laden` ist die Abmeldung — useEffect räumt damit beim
   // Wechsel die noch offene Anfrage ab.
   useEffect(laden, [laden]);
+  useLive(['wiki'], laden);
 
   // Parsed once per text: the rendering and the table of contents must agree
   // about the heading anchors, and they only do if they read the same tree.

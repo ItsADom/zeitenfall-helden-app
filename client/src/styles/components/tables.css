@@ -1,0 +1,408 @@
+/* ---------- Tabellen ---------- */
+
+/* KEIN eigener Scroll-Bereich: die Tabelle läuft in der Seite mit.
+   Ein Kasten mit eigener Höhe und eigenem Rollbalken hielte den Seitenlauf an,
+   sobald der Zeiger über einer langen Tabelle steht — man muss dann erst durch
+   die ganze Tabelle, bevor die Seite weiterläuft. Deshalb bleibt der Überlauf
+   sichtbar, und der Tabellenkopf klebt an der SEITE statt an einem Kasten.
+   Möglich ist das nur, weil `main` `overflow-x: clip` benutzt (siehe dort):
+   clip schneidet ab, ohne einen Scroll-Container zu erzeugen — und nur ein
+   Scroll-Container würde das Kleben an sich reißen. */
+.table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+/* Als Ganzes klebend statt Zeile für Zeile: der Energien-Kopf im Heldenbrief
+   ist zweizeilig (rowSpan/colSpan), und einzeln geklebte Zeilen müssten ihre
+   Versätze kennen. `border-collapse: separate` ist dafür Voraussetzung und
+   steht oben schon.
+   Der Versatz ist alles, was oben schon klebt: Kopfleiste, Reiterleiste und —
+   nur im Talent-Reiter — die Suchleiste. Alle drei werden gemessen
+   (components/stickyChrome.ts), `--search-h` fehlt anderswo und fällt auf 0.
+
+   Auch `--tabs-h` fällt bewusst auf 0px, nicht auf einen geschätzten Wert:
+   Jede Seite mit einer Reiterleiste MISST sie inzwischen (Charakter, Gruppe,
+   Verwaltung), und wo keine ist — im Wiki etwa — wäre jeder andere Wert
+   schlicht falsch und schöbe den Tabellenkopf um eine Leiste zu tief, die es
+   dort gar nicht gibt. `stickyChrome.ts` räumt die Variable beim Verlassen
+   wieder ab, damit „nicht gesetzt" auch wirklich „nicht vorhanden" heißt.
+
+   `--wikikopf-h` ist der umgekehrte Fall: die Wiki-Leiste gibt es NUR im Wiki,
+   dort aber auf jeder Seite — auch über einer Tabelle in einem Artikel. */
+.table-wrap table.sheet thead {
+  position: sticky;
+  top: calc(
+    var(--topbar-h, 47px) + var(--charhead-h, 0px) + var(--tabs-h, 0px) + var(--search-h, 0px) +
+      var(--wikikopf-h, 0px)
+  );
+  /* Unter den Leisten, die weiter oben kleben (Kopfleiste 20, Reiter 15,
+     Suche 12) — der Tabellenkopf schiebt sich darunter, nicht darüber. */
+  z-index: 4;
+}
+
+/* Auf schmalen Schirmen passen breite Tabellen nicht: dort bekommt die Tabelle
+   doch einen eigenen waagerechten Rollbalken, sonst schneidet `main` sie
+   einfach ab. Damit ist der Kasten wieder ein Scroll-Container, und der Kopf
+   klebt an ihm statt an der Seite — also zurück auf Versatz 0. Der
+   Layout-Durchgang für schmale Geräte steht ohnehin noch aus (siehe TODO). */
+@media (max-width: 700px) {
+  .table-wrap {
+    overflow-x: auto;
+  }
+  .table-wrap table.sheet thead {
+    top: 0;
+  }
+}
+
+/* Selbst scrollender Kasten (eigene Höhe + overflow, z. B. der Katalog in der
+   Verwaltung): der klebende Kopf klebt am Kasten selbst, nicht an der Seite.
+   Der Seiten-Versatz (Kopf-/Reiterleiste) gehört nur aufs Charakterblatt — hier
+   schöbe er den Kopf um genau diese Höhe mitten in die Tabelle hinein. */
+.table-wrap.scroll-box table.sheet thead {
+  top: 0;
+}
+
+table.sheet {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  /* Zahlenkolonnen bündig ausrichten */
+  font-variant-numeric: tabular-nums;
+}
+table.sheet th,
+table.sheet td {
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border-soft);
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  vertical-align: middle;
+}
+table.sheet th:last-child,
+table.sheet td:last-child {
+  border-right: none;
+}
+table.sheet tr:last-child td {
+  border-bottom: none;
+}
+table.sheet th {
+  background: var(--surface-head);
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+table.sheet th {
+  position: relative;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+}
+/* Spalten in %, nicht in px: der Tisch bleibt immer exakt containerbreit
+   (`table.sheet` setzt schon width:100%) statt seine Spaltensumme über die
+   Panelbreite zu ziehen — bei table-layout:auto zählt eine px-Spaltenbreite
+   nur als Vorschlag, Inhalt (Formeltext, ein <input>) drückt sie trotzdem
+   weiter auf. Fixed erzwingt die %-Breiten hart; wird eine Spalte dadurch zu
+   schmal, greift die th-Ellipse oben — hier zusätzlich auf die Namens-/
+   Formel-Zellen ausgedehnt, mit `title` als Ausweich-Text bei Bedarf. */
+.sheet-fluid {
+  table-layout: fixed;
+}
+.sheet-fluid td:first-child,
+.sheet-fluid td.formel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-fluid input[type='number'],
+.sheet-fluid input[type='text'] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+table.sheet tbody tr:hover td {
+  background: var(--surface-hover);
+}
+table.sheet tbody tr:hover td.computed {
+  background: var(--surface-hover-strong);
+}
+table.sheet td.computed {
+  background: var(--computed-bg);
+  color: var(--computed-text);
+  font-weight: 650;
+  text-align: center;
+  white-space: nowrap;
+}
+table.sheet td.num {
+  text-align: center;
+}
+/* Energie-Zehrung: getönte Aktuell-Zelle mit Schweregrad-Streifen links,
+   damit der Zustand auch ohne Farbe (Streifen + Tooltip) ablesbar bleibt */
+table.sheet td.res-low,
+.side-pool.res-low {
+  background: var(--warn-soft);
+  box-shadow: inset 3px 0 0 var(--warn-line);
+}
+table.sheet td.res-crit,
+.side-pool.res-crit {
+  background: var(--crit-soft);
+  box-shadow: inset 3px 0 0 var(--crit-line);
+}
+/* Überladung: derselbe Streifen-plus-Tönung-Mechanismus wie die Zehrung, nur im
+   „aufgeladenen" Blau — der Wert steht bewusst über dem Maximum. */
+table.sheet td.res-over,
+.side-pool.res-over {
+  background: var(--over-soft);
+  box-shadow: inset 3px 0 0 var(--over-line);
+}
+table.sheet tbody tr:hover td.res-low {
+  background: var(--warn-soft);
+}
+table.sheet tbody tr:hover td.res-crit {
+  background: var(--crit-soft);
+}
+table.sheet tbody tr:hover td.res-over {
+  background: var(--over-soft);
+}
+
+/* Zell-eigenes Label: für Zeilen, deren Eingaben nicht zur geteilten Kopfzeile
+   passen (z. B. Psyche mit Rassenwert/Bonus). Kleine, gedämpfte Aufschrift über
+   dem Feld — der Tabellenkopf bleibt für alle anderen Zeilen unverändert.
+   Für eine GANZE Zeile ist das das falsche Mittel — dann ist die Tabelle das
+   falsche Behältnis (siehe die Waffen-Karten, .wpn-card).
+   ACHTUNG: gehört auf ein Wrapper-Element INNERHALB der Zelle, niemals auf das
+   <td> selbst — `display: flex` nimmt eine Zelle aus dem Tabellen-Layout, und
+   die ganze Zeile klappt in eine einzige Spalte zusammen. */
+.cell-labeled {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cell-label {
+  font-size: 0.7em;
+  line-height: 1.1;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+/* Rassen-gesperrter Wert (Psyche/Geschwindigkeit): kein <input> mehr, also
+   fehlt die globale input[type=number]-Zentrierung — hier nachgeholt. */
+.cell-value {
+  text-align: center;
+}
+/* Filtern (AsE-Zeile, Heldenbrief.tsx): kleine An/Aus- + Prozent-Steuerung
+   unter der berechneten Summe. Eigene Zeile statt eigener Spalte, weil das
+   Feature nur AsE betrifft (die anderen beiden Energien-Zeilen brauchen
+   nichts Zusätzliches) — eine eigene Spalte stünde dort leer. */
+.filter-control {
+  margin-top: 0.1875rem;
+  gap: 0.125rem;
+  align-items: center;
+}
+.filter-summe-line {
+  white-space: nowrap;
+}
+.filter-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1875rem;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+/* Custom statt nativ: manche Browser (Opera GX) ignorieren color-scheme fürs
+   Kästchen und zeigen es unabhängig vom Theme weiß an. Selbst gemalt statt
+   verlassen auf native Einfärbung, damit es überall gleich aussieht — bewusst
+   nur hier, nicht global (die anderen 18 Checkboxen der App bleiben nativ). */
+.filter-toggle input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--input-bg);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  transform: none;
+}
+.filter-toggle input[type='checkbox']::after {
+  content: '';
+  width: 0.5625rem;
+  height: 0.5625rem;
+  transform: scale(0);
+  background: var(--accent);
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+.filter-toggle input[type='checkbox']:checked::after {
+  transform: scale(1);
+}
+.filter-toggle input[type='checkbox']:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.filter-result {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Sprache↔Schrift-Verknüpfung (Sprachen.tsx): kleine, gedämpfte Namensliste
+   unter dem Sprache-/Schrift-Namen — rein informativ, kein eigenes Eingabefeld. */
+.lang-related {
+  font-size: 0.75em;
+  line-height: 1.2;
+  color: var(--muted);
+  white-space: normal;
+}
+
+/* Sprache↔Schrift-Verknüpfung, SL-Seite (Admin.tsx, SprachenKatalogPanel):
+   verknüpfte Schriften als kleine Pillen, darunter ein Suchfeld, das
+   Treffer zum Klicken auflistet — kein Häkchen-Feld über den ganzen
+   Schriften-Katalog (siehe Kommentar an LanguageScriptPicker). */
+.lang-script-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 10rem;
+}
+.lang-script-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1875rem;
+}
+.lang-script-picker input[type='text'] {
+  font-size: 0.85em;
+  padding: 0.125rem 0.25rem;
+}
+.lang-script-matches {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  align-items: flex-start;
+}
+
+/* Item-bonusierter Wert (BonusWert.tsx) — dieselbe Färbung wie .zone-rs/
+   .chip-bonus, damit "von einem Gegenstand angehoben" überall gleich aussieht. */
+.bonus-mark {
+  color: var(--accent);
+  font-weight: 700;
+  cursor: help;
+}
+
+/* Gruppenkopf über den Energien-Spalten (Maximum) */
+table.sheet th.group {
+  text-align: center;
+  color: var(--accent-dark);
+  border-left: 1px solid var(--border-strong);
+  border-right: 1px solid var(--border-strong);
+}
+/* In zweizeiligen Köpfen ist das letzte th der zweiten Zeile nicht die letzte
+   Spalte der Tabelle und behält deshalb seinen Trenner. */
+table.sheet thead tr + tr th:last-child {
+  border-right: 1px solid var(--border-soft);
+}
+table.sheet th.sortable {
+  cursor: pointer;
+}
+table.sheet th.sortable:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.sort-caret {
+  color: var(--accent);
+  font-size: 0.625rem;
+}
+.subtle-head td {
+  background: var(--accent-soft) !important;
+  color: var(--accent-dark);
+  font-weight: 700;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+}
+
+/* Erste Spalte bleibt beim horizontalen Scrollen sichtbar.
+   Nur die erste Kopfzeile: in zweizeiligen Köpfen ist das erste th der
+   zweiten Zeile eine mittlere Spalte und darf nicht links kleben. */
+.table-wrap table.sheet thead tr:first-child th:first-child,
+.table-wrap table.sheet td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-right: 1px solid var(--border-strong);
+}
+.table-wrap table.sheet thead tr:first-child th:first-child {
+  z-index: 3;
+  background: var(--surface-head);
+}
+.table-wrap table.sheet tbody tr:hover td:first-child {
+  background: var(--surface-hover);
+}
+.table-wrap .subtle-head td:first-child {
+  background: var(--accent-soft) !important;
+}
+/* Gruppen-Überschriften (colSpan-Zellen) beim Scrollen lesbar halten */
+.sticky-label {
+  position: sticky;
+  left: 8px;
+  display: inline-block;
+}
+
+/* ---------- Tabellen-Werkzeuge: Einklappen und Spaltenbreiten ---------- */
+
+.table-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  margin-bottom: 0.375rem;
+}
+
+.collapsed-note {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font-style: italic;
+}
+.collapsed-note:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Trennstrich zwischen zwei Spaltenköpfen — ziehen verschiebt ihn,
+   Doppelklick passt die linke Spalte an ihren Inhalt an. Die Fläche ist
+   absichtlich breiter als der sichtbare Strich, damit man sie trifft. */
+/* Liegt vollständig INNERHALB der Kopfzelle: die hat `overflow: hidden`, ein
+   überstehender Griff würde abgeschnitten. Die Greiffläche ist zwölf Pixel
+   breit; sichtbar ist ein Strich direkt am Zellenrand. Er ist dauerhaft zu
+   sehen — ein Griff, den man erst beim Überfahren findet, findet man nicht. */
+.col-divider {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0.75rem;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 2;
+  background: linear-gradient(to right, transparent 8px, var(--border-strong) 8px, var(--border-strong) 10px, transparent 10px);
+  transition: background 0.1s;
+}
+.col-divider:hover,
+.col-divider.active {
+  background: linear-gradient(to right, transparent 7px, var(--accent) 7px, var(--accent) 10px, transparent 10px);
+}
+/* Während des Ziehens nicht versehentlich Text markieren, und der Zeiger
+   bleibt überall der Doppelpfeil — auch außerhalb des Kopfes. */
+body.col-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+body.col-resizing * {
+  cursor: col-resize !important;
+}
+

@@ -1,33 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { Item } from '@shared/items';
-import { apiPut } from '../api';
+import { makeUid } from '@shared/items';
+import type { NamensZeile } from '@shared/namenslisten';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { Dialog } from './Dialog';
-
-interface CatRow {
-  orig: string | null;
-  name: string;
-}
-
-export interface CategoryCascade {
-  renames: { from: string; to: string }[];
-  removes: string[];
-}
-
-// Der Server cascaded Umbenennen/Entfernen sofort auf die betroffenen
-// char_items-Zeilen (manageItemCategoriesForOwner) — der lokal schon
-// geladene Item-Bestand (Charakterbogen, Gruppenpool, SL-Vorrat) weiß davon
-// nichts und würde bis zum nächsten Neuladen veraltete Kategorienamen
-// zeigen. Aufrufer wenden dieselbe Umbenennung hier auf ihre eigene
-// Item-Liste an (über ihren jeweiligen Ops-Weg, nie ein Ganze-Liste-PUT).
-export function applyCategoryCascade(items: Item[], { renames, removes }: CategoryCascade): Item[] {
-  return items.map((it) => {
-    const r = renames.find((x) => x.from === it.kategorie);
-    if (r) return { ...it, kategorie: r.to };
-    if (removes.includes(it.kategorie)) return { ...it, kategorie: '' };
-    return it;
-  });
-}
+import { useNamensliste } from './useNamensliste';
 
 // Kategorien-Verwaltung (rename/remove-with-cascade) als eigener Dialog,
 // direkt vom jeweiligen Item-Bildschirm aus erreichbar (Inventar, Gruppen-
@@ -36,58 +11,26 @@ export function applyCategoryCascade(items: Item[], { renames, removes }: Catego
 export function CategoryManagerDialog({
   open,
   onClose,
-  categories,
   endpoint,
   onSaved,
 }: {
   open: boolean;
   onClose: () => void;
-  categories: string[];
   /** z.B. `/api/characters/:id/item-categories/manage`, `/api/groups/:id/...`, `/api/gm/...` */
   endpoint: string;
-  onSaved: (categories: string[], cascade: CategoryCascade) => void;
+  /** Refetch: the server applies renames and removals to the items as well. */
+  onSaved: () => void;
 }) {
-  const [rows, setRows] = useState<CatRow[]>([]);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (open) setRows(categories.map((c) => ({ orig: c, name: c })));
-  }, [open, categories]);
-
-  const cleanNames = useMemo(() => {
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const r of rows) {
-      const n = r.name.trim();
-      if (n && !seen.has(n)) {
-        seen.add(n);
-        out.push(n);
-      }
-    }
-    return out;
-  }, [rows]);
-
-  const changed = categories.join(' ') !== cleanNames.join(' ');
-
-  const save = async () => {
-    setSaving(true);
-    try {
-      const renames = rows
-        .filter((r) => r.orig !== null && r.name.trim() !== '' && r.name.trim() !== r.orig)
-        .map((r) => ({ from: r.orig as string, to: r.name.trim() }));
-      const removes = categories.filter((o) => !rows.some((r) => r.orig === o));
-      const res = await apiPut<{ categories: string[] }>(endpoint, { order: cleanNames, renames, removes });
-      onSaved(res.categories, { renames, removes });
-      onClose();
-    } finally {
-      setSaving(false);
-    }
-  };
+  const { rows, setRows, save, saving, fehler, geladen, changed } = useNamensliste<NamensZeile>(open, endpoint, () => {
+    onSaved();
+    onClose();
+  });
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
+      geaendert={changed}
       title="Kategorien verwalten"
       footer={
         <>
@@ -101,18 +44,19 @@ export function CategoryManagerDialog({
       }
     >
       <p className="muted">Entfernen einer Kategorie setzt alle Gegenstände darin auf „ohne Kategorie".</p>
+      {fehler && <p className="error">{fehler}</p>}
       <div className="cat-editor">
-        {rows.map((r, i) => (
-          <div className="cat-row" key={i}>
+        {rows.map((r) => (
+          <div className="cat-row" key={r.uid}>
             <input
               value={r.name}
               placeholder="Kategoriename"
-              onChange={(e) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+              onChange={(e) => setRows((rs) => rs.map((x) => (x.uid === r.uid ? { ...x, name: e.target.value } : x)))}
             />
-            <ConfirmDeleteButton title="Kategorie entfernen" onConfirm={() => setRows((rs) => rs.filter((_, j) => j !== i))} />
+            <ConfirmDeleteButton title="Kategorie entfernen" onConfirm={() => setRows((rs) => rs.filter((x) => x.uid !== r.uid))} />
           </div>
         ))}
-        <button type="button" className="small" onClick={() => setRows((rs) => [...rs, { orig: null, name: '' }])}>
+        <button type="button" className="small" disabled={!geladen} onClick={() => setRows((rs) => [...rs, { uid: makeUid(), name: '' }])}>
           + Kategorie
         </button>
       </div>

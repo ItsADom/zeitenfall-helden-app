@@ -1,0 +1,84 @@
+/* Inventory search (components/InventarSuche.tsx): Ctrl+K on every page. Its
+   button in the top bar is in layout/topbar.css. */
+input.inv-suche-feld {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 1rem;
+  padding: 0.5rem 0.625rem;
+}
+.inv-suche-gruppe {
+  margin: 0.875rem 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent-dark);
+}
+.inv-suche-treffer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  width: 100%;
+  padding: 0.4375rem 0.625rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.inv-suche-treffer[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.inv-suche-name {
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inv-suche-name .muted {
+  font-weight: 400;
+}
+.inv-suche-ort {
+  font-size: 0.8125rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inv-suche-hinweis {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+}
+.inv-suche-tasten {
+  align-self: center;
+  font-size: 0.8125rem;
+}
+/* A save that failed after the item dialog closed: there is no page to show it. */
+.inv-suche-fehler {
+  position: fixed;
+  inset: auto 0 1.25rem;
+  margin-inline: auto;
+  z-index: var(--z-dialog);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(48rem, calc(100vw - 1.5rem));
+  padding: 0.75rem 1rem;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--danger, var(--accent));
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+}
+@media (pointer: coarse) {
+  .inv-suche-treffer {
+    min-height: 2.75rem;
+    align-items: center;
+  }
+  .inv-suche-tasten {
+    display: none;
+  }
+}

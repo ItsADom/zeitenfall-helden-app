@@ -1,0 +1,459 @@
+/* ---------- Eingaben ---------- */
+
+input, select, textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.5rem;
+  width: 100%;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+input:hover, select:hover {
+  border-color: var(--border-hover);
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+/* Touch-Geräte: Maus-Maße (4px-Polster, 13px-Schrift) sind für einen Daumen zu
+   klein. 16px verhindert außerdem das automatische Hineinzoomen von iOS Safari
+   beim Fokussieren (alles unter 16px löst es aus). Bewusst über die Eingabeart
+   (pointer: coarse) statt über die Breite: ein halbes Fenster am PC bleibt
+   unverändert kompakt. Spezifischere Regeln einzelner Tabellen/Panels gewinnen
+   weiterhin. */
+@media (pointer: coarse) {
+  input, select, textarea {
+    font-size: 16px;
+  }
+  button.small,
+  .tabs button {
+    min-height: 40px;
+  }
+  button.small {
+    min-width: 40px;
+  }
+  .nav-flyout-item,
+  .dice-flyout-item,
+  .vtt-context-menu button {
+    padding-block: 0.625rem;
+  }
+}
+input[type='number'] {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* Zahl-Eingaben außerhalb von Tabellen: Pfeile sichtbar im Kasten;
+   Text mittig im Bereich zwischen linkem Rand und Spinner */
+.field input[type='number']::-webkit-inner-spin-button,
+.points-grid input[type='number']::-webkit-inner-spin-button {
+  opacity: 1;
+}
+input[type='checkbox'] {
+  width: auto;
+  accent-color: var(--accent);
+  transform: scale(1.15);
+}
+/* Der generische input-Rahmen/-Padding oben passt nicht auf type=file: der
+   native Button-plus-Dateiname-Bereich wird davon nicht gleich, sondern nur
+   uneinheitlich zwischen den Browsern verzerrt. Kasten zurücksetzen, stattdessen
+   nur den ::file-selector-button wie einen normalen Button einfärben. */
+input[type='file'] {
+  width: auto;
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+input[type='file']::file-selector-button {
+  font: inherit;
+  color: inherit;
+  padding: 0.25rem 0.625rem;
+  margin-right: 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+input[type='file']::file-selector-button:hover {
+  border-color: var(--border-hover);
+  background: var(--border-soft);
+}
+
+/* Nur-Lesen und Druck: Werte stehen als fester Text da statt in einem
+   Eingabefeld. Innenabstand und der (durchsichtige) Rahmen sind dieselben wie
+   am Feld, das sie ersetzen — sonst würde beim Umschalten auf „Bearbeiten"
+   jede Zeile springen. */
+.static-value {
+  display: block;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid transparent;
+  line-height: 1.35;
+  min-height: 0;
+}
+.static-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.static-num {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* In Tabellen sind die Felder enger gesetzt — der feste Text folgt. */
+table.sheet .static-value {
+  padding: 0.1875rem 0.375rem;
+}
+
+/* Automatisch mitwachsendes Textfeld: bricht um und dehnt sich nach unten,
+   statt seitlich zu scrollen. Höhe wird per JS an den Inhalt gesetzt. */
+textarea.text-input {
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  vertical-align: middle;
+  min-height: 0;
+}
+
+/* In Tabellen: Eingaben tragen einen ruhigen, sichtbaren Rahmen, damit
+   editierbare Zellen ohne Hover erkennbar sind; Hover/Fokus verstärkt ihn */
+table.sheet input[type='text'],
+table.sheet input[type='number'],
+table.sheet select,
+table.sheet textarea.text-input {
+  border: 1px solid var(--border);
+  background: transparent;
+  border-radius: 5px;
+  padding: 0.1875rem 0.375rem;
+}
+table.sheet input[type='text']:hover,
+table.sheet input[type='number']:hover,
+table.sheet select:hover,
+table.sheet textarea.text-input:hover {
+  border-color: var(--border-strong);
+  background: var(--input-bg);
+}
+table.sheet input[type='text']:focus,
+table.sheet input[type='number']:focus,
+table.sheet select:focus,
+table.sheet textarea.text-input:focus {
+  border-color: var(--accent);
+  background: var(--input-bg);
+}
+/* Native Spinner-Pfeile weg — bei einer schmalen Tabellenspalte schneiden sie
+   die Zahl an, sobald sie mehr als 2-3 Stellen hat (siehe .side-pool weiter
+   unten, gleicher Grund). Ohne Ausbaugrenze/Hard-Cap (TODO.md "remove
+   hard-caps") ist eine mehrstellige Energien-Summe kein Rand-, sondern ein
+   Normalfall. */
+table.sheet input[type='number']::-webkit-inner-spin-button,
+table.sheet input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+table.sheet input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+/* NumInput with `stepper`: ▲/▼ for ±1 inside the field's right edge, styled
+   like the browser's own spinner (the money and Karma fields show that one),
+   so both kinds of number field look the same. The native one is hidden in
+   tables (above) because it overlays and clips the digits; this one reserves
+   its own room through the input's right padding instead. */
+.num-step {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+  min-width: 0;
+  /* The buttons only show where the cell leaves room for the number next to
+     them (see the container query below). In a narrow column (Kampftalente's
+     TaW at a half-width window) they would squeeze the field until the number
+     vanishes; there the field's own arrow keys still step. */
+  container-type: inline-size;
+}
+.num-step > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+table.sheet .num-step > input[type='number'],
+.num-step > input[type='number'] {
+  padding-right: 1.125rem;
+}
+.num-step-btns {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  right: 2px;
+  display: flex;
+  flex-direction: column;
+  width: 0.875rem;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+}
+.num-step-btns button {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+  cursor: pointer;
+}
+.num-step-btns svg {
+  width: 0.4375rem;
+  height: auto;
+  fill: currentColor;
+}
+.num-step-btns button:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+}
+.num-step-btns button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+@container (max-width: 3.25rem) {
+  .num-step-btns {
+    display: none;
+  }
+  table.sheet .num-step > input[type='number'],
+  .num-step > input[type='number'] {
+    padding-right: 0.375rem;
+  }
+}
+@media (pointer: coarse) {
+  .num-step-btns {
+    width: 1.5rem;
+  }
+  table.sheet .num-step > input[type='number'],
+  .num-step > input[type='number'] {
+    padding-right: 1.75rem;
+  }
+  .num-step-btns svg {
+    width: 0.625rem;
+  }
+  @container (max-width: 4.25rem) {
+    .num-step-btns {
+      display: none;
+    }
+    table.sheet .num-step > input[type='number'],
+    .num-step > input[type='number'] {
+      padding-right: 0.375rem;
+    }
+  }
+}
+
+/* ---------- Buttons ---------- */
+
+button.primary {
+  background: var(--accent);
+  color: var(--on-accent-fill);
+  border: none;
+  border-radius: 7px;
+  padding: 0.4375rem 1rem;
+  cursor: pointer;
+  font-weight: 600;
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 30%, transparent);
+  transition: background 0.13s;
+}
+button.primary:hover {
+  background: var(--accent-dark);
+}
+button.primary:disabled {
+  background: var(--accent-disabled);
+  box-shadow: none;
+  cursor: default;
+}
+/* Zerstörerische Aktion (z. B. alten Reiter entfernen): umrandet in der
+   Fehlerfarbe, füllt sich beim Überfahren — deutlich, aber nicht schreiend. */
+button.danger {
+  background: transparent;
+  color: var(--error-text);
+  border: 1px solid var(--error-text);
+  border-radius: 7px;
+  padding: 0.4375rem 1rem;
+  cursor: pointer;
+  font-weight: 600;
+  transition: background 0.13s, color 0.13s;
+}
+button.danger:hover {
+  background: var(--error-text);
+  color: var(--panel);
+}
+button.danger:disabled,
+button.btn-action:disabled,
+button.small:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* Ein gesperrter Knopf soll beim Überfahren nichts versprechen. */
+button.small:disabled:hover {
+  color: var(--muted);
+  border-color: transparent;
+  background: transparent;
+}
+button.small,
+a.small {
+  display: inline-block;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 0.125rem 0.5rem;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-decoration: none;
+  transition: all 0.12s;
+}
+/* „Scharfer" Löschknopf (zweiter Klick löscht): kräftig rot, überstimmt den
+   normalen und den Hover-Stil der jeweiligen Knopf-Variante. */
+button.confirm-armed,
+button.confirm-armed:hover,
+button.confirm-armed:focus {
+  background: var(--error-text);
+  border-color: var(--error-text);
+  color: #fff;
+}
+button.add-row {
+  margin-top: 0.375rem;
+  font-weight: 600;
+}
+/* Zwischenüberschrift mit rechtsbündiger Aktion (z. B. Spezialenergien + „+ Zeile")
+   innerhalb eines Panels — der Knopf sitzt neben dem Titel, nicht darunter. */
+.subhead-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+}
+.subhead-row h4 {
+  margin: 0;
+}
+.subhead-row .add-row {
+  margin-top: 0;
+}
+/* Rollen-Umschalter (Spielleiter/Admin) in der Benutzerverwaltung: die beiden
+   Kästchen bleiben als Einheit nebeneinander, brechen aber bei Enge um. */
+.role-toggles {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.role-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+button.note-btn.has-note {
+  color: var(--accent);
+}
+tr.note-row td {
+  background: var(--surface-sunken);
+  padding: 0.375rem 0.625rem;
+}
+textarea.note-area {
+  resize: vertical;
+  min-height: 2.5rem;
+  background: var(--input-bg);
+}
+
+/* Behälter mit festen Fächern (z. B. Gürtel): die Inhalte erscheinen als
+   eingerückte Unterzeilen direkt unter dem Behälter, ohne eigene Spalte. */
+button.container-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+tr.slot-row td {
+  background: var(--surface-sunken);
+  padding: 0.25rem 0.625rem 0.5rem;
+}
+.slots-cap {
+  margin-bottom: 0.375rem;
+}
+.slots-cap input {
+  width: 4em;
+  background: var(--input-bg);
+}
+.slot-line {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0 0.125rem 0.5rem;
+}
+.slot-branch {
+  color: var(--muted, #9a8f78);
+}
+.slot-num {
+  flex: none;
+  width: 1.6em;
+  height: 1.6em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent-fill);
+  font-size: 0.8em;
+}
+.slot-line input {
+  flex: 1;
+  min-width: 0;
+  max-width: 32em;
+  background: var(--input-bg);
+}
+/* Talent-Suche */
+/* Bleibt beim Scrollen unter der Reiterleiste stehen — bei über hundert
+   Talenten sucht man sonst weit oben, liest weit unten und scrollt für jede
+   neue Suche zurück. Der Versatz ist gemessen (`--sticky-top`), weil die
+   Reiterleiste je nach Anzahl der Reiter ein- oder zweizeilig ist.
+   Der Kasten zieht sich über die volle Breite und bekommt einen Hintergrund,
+   damit die Tabelle nicht darunter durchscheint; das Eingabefeld selbst bleibt
+   schmal. */
+.talent-search {
+  position: sticky;
+  /* `--wikikopf-h`: dieselbe Klasse trägt im Wiki den Listenfilter, und der
+     muss unter der Wiki-Leiste stehen bleiben statt hinter ihr. */
+  top: calc(var(--topbar-h, 47px) + var(--charhead-h, 0px) + var(--tabs-h, 0px) + var(--wikikopf-h, 0px));
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  /* In der Inhaltsspalte ausrichten — NICHT über den Beschnittrand ziehen.
+     Die negativen Ränder stammen aus dem einspaltigen Layout von früher; seit
+     die Seitenleiste rechts daneben sitzt, schob der Beschnitt den (deckenden)
+     Hintergrund über die Lücke bis in die Leiste hinein. Ohne Beschnitt deckt
+     der Kasten genau die Spalte ab, in der auch die Tabellen scrollen. */
+  margin: 0 0 14px;
+  /* Seitliches Polster, damit das Eingabefeld nicht am eigenen Hintergrundrand
+     klebt — derselbe Fehler, den .wiki-leiste schon hatte, nur ohne den
+     Beschnitt-Bezug: hier bleibt die Box an Ort und Stelle, nur der Innenraum
+     um den Inhalt fehlte. */
+  padding: 8px 10px;
+  background: var(--bg);
+  /* Nur unten rund: die Box klebt oben an der Leiste darüber (Reiter- oder
+     Wiki-Leiste) — eine runde Ecke dort ließe den Inhalt beim Scrollen durch
+     die entstehende Lücke hindurchschimmern. */
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+.talent-search .notch {
+  flex: 0 1 360px;
+}
+
+/* Meisterschaft (100 TaW) — Stern mit Tooltip */
+.mastery {
+  margin-left: 0.375rem;
+  color: var(--mastery);
+  cursor: help;
+  font-size: 0.8125rem;
+}
+

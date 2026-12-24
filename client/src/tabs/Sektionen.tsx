@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { CollapseChevron, CollapsedNote, useCollapsed } from '../components/collapse';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
 import { ColumnDivider, TableTools, useTableLayout } from '../components/tableLayout';
@@ -13,6 +13,7 @@ import {
 } from '@shared/dynamicSections';
 import type { DynColumn, DynColType, DynRow, DynSection, DynTab } from '@shared/dynamicSections';
 import { apiDelete, apiPost, apiPut } from '../api';
+import type { SektionsSpeicher } from '../live/teile';
 import { useReadOnly } from '../components/displayMode';
 import { NumInput, TextInput } from '../components/inputs';
 
@@ -43,8 +44,8 @@ export default function ContentTabView({
   // Auf der Charakterseite ausgeschaltet — dort läuft das über die Einstellungen;
   // die Gruppenseite verwaltet ihre gemeinsamen Reiter weiterhin hier.
   showTabControls = true,
-  onDirtyChange,
-  onSectionsChange,
+  speicher,
+  saveState,
   onRenameTab,
   onDeleteTab,
   onMoveTab,
@@ -60,98 +61,50 @@ export default function ContentTabView({
   showVisibility?: boolean;
   allowProbe?: boolean;
   showTabControls?: boolean;
-  // Meldet dem Eltern-Element, ob noch ungespeicherte Zeilen anstehen — damit
-  // eine Hintergrund-Aktualisierung die laufende Bearbeitung nicht überschreibt.
-  onDirtyChange?: (dirty: boolean) => void;
-  // Meldet geänderte Sektionen/Zeilen ans Eltern-Element, damit dessen tab-Daten
-  // aktuell bleiben — sonst zeigt ein Remount (Tab-Wechsel) den veralteten Stand.
-  onSectionsChange?: (sections: DynSection[]) => void;
+  /** Saves rows and columns into the page's shared state (client/src/live/teile.ts). */
+  speicher: SektionsSpeicher;
+  /** Shown next to the tab controls; the character page has its own place for it. */
+  saveState?: string;
   onRenameTab?: (name: string) => void;
   onDeleteTab?: () => void;
   onMoveTab?: (dir: -1 | 1) => void;
 }) {
   const readOnly = useReadOnly();
   const sq = sheetId ? `?sheet=${sheetId}` : '';
-  const [sections, setSections] = useState<DynSection[]>(tab.sections);
-  const [saveState, setSaveState] = useState('');
-  const timers = useRef<Map<number, number>>(new Map());
-  // Sektionen mit noch nicht gespeicherten Zeilen; solange nicht leer, gilt der
-  // Tab als „dirty" und eine Hintergrund-Aktualisierung wird ausgesetzt.
-  const pending = useRef<Set<number>>(new Set());
+  const sections = tab.sections;
 
-  // Änderungen ans Eltern-Element hochreichen, damit dessen tab-Daten aktuell
-  // bleiben. Der erste Lauf (Initialstand) wird übersprungen — nur echte
-  // Änderungen zählen. So zeigt ein Remount (Tab-Wechsel) den aktuellen Stand.
-  const firstSync = useRef(true);
-  useEffect(() => {
-    if (firstSync.current) {
-      firstSync.current = false;
-      return;
+  // Everything but rows and columns is a request of its own, then a refetch.
+  const eigene = async (anfrage: Promise<unknown>) => {
+    try {
+      await anfrage;
+    } finally {
+      await speicher.nachladen();
     }
-    onSectionsChange?.(sections);
-    // onSectionsChange bewusst nicht in den Deps: nur auf Sektions-Änderungen reagieren
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sections]);
-
-  const patchSection = (id: number, patch: Partial<DynSection>) =>
-    setSections((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
-
-  const saveRowsDebounced = (section: DynSection, rows: DynRow[]) => {
-    patchSection(section.id, { rows });
-    window.clearTimeout(timers.current.get(section.id));
-    pending.current.add(section.id);
-    onDirtyChange?.(true);
-    const t = window.setTimeout(async () => {
-      setSaveState('Speichere…');
-      try {
-        await apiPut(`${basePath}/sections/${section.id}/rows${sq}`, rows);
-        setSaveState(`Gespeichert (${new Date().toLocaleTimeString()})`);
-      } catch (e) {
-        setSaveState(`Fehler: ${e instanceof Error ? e.message : e}`);
-      } finally {
-        pending.current.delete(section.id);
-        if (pending.current.size === 0) onDirtyChange?.(false);
-      }
-    }, 1500);
-    timers.current.set(section.id, t);
   };
 
-  const saveColumns = async (section: DynSection, columns: DynColumn[]) => {
-    patchSection(section.id, { columns });
-    await apiPut(`${basePath}/sections/${section.id}${sq}`, { columns });
-  };
-
-  const addSection = async (type: 'table' | 'notes') => {
+  const addSection = (type: 'table' | 'notes') => {
     const name = type === 'notes' ? 'Neue Notiz' : 'Neue Tabelle';
     const columns: DynColumn[] = type === 'notes' ? [] : [{ key: freshKey(), label: 'Name', type: 'text' }];
-    const { id } = await apiPost<{ id: number }>(`${basePath}/sections${sq}`, { tabId: tab.id, name, type, columns });
-    setSections((prev) => [...prev, { id, name, type, columns, rows: [], pos: prev.length, visible: false }]);
+    return eigene(apiPost(`${basePath}/sections${sq}`, { tabId: tab.id, name, type, columns }));
   };
 
-  const renameSection = async (section: DynSection, name: string) => {
-    if (name === section.name) return;
-    patchSection(section.id, { name });
-    await apiPut(`${basePath}/sections/${section.id}${sq}`, { name });
+  const renameSection = (section: DynSection, name: string) => {
+    if (name !== section.name) void eigene(apiPut(`${basePath}/sections/${section.id}${sq}`, { name }));
   };
 
-  const setVisible = async (section: DynSection, visible: boolean) => {
-    patchSection(section.id, { visible });
-    await apiPut(`${basePath}/sections/${section.id}${sq}`, { visible });
-  };
+  const setVisible = (section: DynSection, visible: boolean) => void eigene(apiPut(`${basePath}/sections/${section.id}${sq}`, { visible }));
 
-  const deleteSection = async (section: DynSection) => {
+  const deleteSection = (section: DynSection) => {
     if (!confirm(`Sektion „${section.name}" mit ${section.rows.length} Zeile(n) löschen?`)) return;
-    await apiDelete(`${basePath}/sections/${section.id}${sq}`);
-    setSections((prev) => prev.filter((s) => s.id !== section.id));
+    void eigene(apiDelete(`${basePath}/sections/${section.id}${sq}`));
   };
 
-  const move = async (index: number, dir: -1 | 1) => {
+  const move = (index: number, dir: -1 | 1) => {
     const j = index + dir;
     if (j < 0 || j >= sections.length) return;
     const next = sections.slice();
     [next[index], next[j]] = [next[j], next[index]];
-    setSections(next);
-    await apiPut(`${basePath}/sections/reorder${sq}`, { order: next.map((s) => s.id) });
+    void eigene(apiPut(`${basePath}/sections/reorder${sq}`, { order: next.map((s) => s.id) }));
   };
 
   return (
@@ -190,14 +143,7 @@ export default function ContentTabView({
             </button>
           )}
         </div>
-      ) : (
-        // Ohne Reiter-Verwaltung (Charakterseite) nur der Speicherhinweis der Inhalte.
-        saveState && (
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-            <span className="savestate">{saveState}</span>
-          </div>
-        )
-      )}
+      ) : null}
 
       {sections.map((section, i) => (
         <SectionPanel
@@ -208,8 +154,8 @@ export default function ContentTabView({
           isLast={i === sections.length - 1}
           showVisibility={showVisibility}
           allowProbe={allowProbe}
-          onRows={(rows) => saveRowsDebounced(section, rows)}
-          onColumns={(cols) => saveColumns(section, cols)}
+          onRows={(rows) => speicher.zeilen(section.id, rows)}
+          onColumns={(cols) => speicher.spalten(section.id, cols)}
           onRename={(name) => renameSection(section, name)}
           onDelete={() => deleteSection(section)}
           onMove={(dir) => move(i, dir)}
@@ -230,6 +176,30 @@ export default function ContentTabView({
       )}
     </>
   );
+}
+
+/**
+ * A key per row that stays the same while the row is on screen, so the cursor
+ * stays in its row when someone else adds or removes one above. The id alone
+ * won't do: a new row gets it only with the first save, mid-typing.
+ */
+function useZeilenSchluessel(rows: DynRow[]): string[] {
+  const letzte = useRef<{ rows: DynRow[]; keys: string[] }>({ rows: [], keys: [] });
+  return useMemo(() => {
+    const alt = letzte.current;
+    const nachId = new Map(alt.rows.map((r, i) => [r.id, alt.keys[i]] as const).filter(([id]) => id != null));
+    const vergeben = new Set<string>();
+    const keys = rows.map((r, i) => {
+      const bekannt = r.id != null ? nachId.get(r.id) : undefined;
+      // Known neither by id: the same row as before if that one had no id yet.
+      const kandidat = bekannt ?? (alt.rows[i] && alt.rows[i].id == null ? alt.keys[i] : undefined);
+      const key = kandidat !== undefined && !vergeben.has(kandidat) ? kandidat : freshKey();
+      vergeben.add(key);
+      return key;
+    });
+    letzte.current = { rows, keys };
+    return keys;
+  }, [rows]);
 }
 
 function SectionPanel({
@@ -265,10 +235,11 @@ function SectionPanel({
   // die Rolle des Schalters.
   const [collapsed, toggleCollapsed] = useCollapsed(`sec:${section.id}`);
   const [editCols, setEditCols] = useState(false);
-  const [openNotes, setOpenNotes] = useState<Set<number>>(new Set());
-  const [capEdit, setCapEdit] = useState<Set<number>>(new Set());
+  const [openNotes, setOpenNotes] = useState<Set<string>>(new Set());
+  const [capEdit, setCapEdit] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const cols = section.columns.filter((c) => c.key !== DYN_NOTIZ_KEY);
+  const zeilenKey = useZeilenSchluessel(section.rows);
 
   // Behälter-Funktion (📦 feste Fächer) nur zeigen, wenn die Sektion eine
   // Ausrüstungs-Spalte hat — so bleiben normale Text-Tabellen unbehelligt.
@@ -327,7 +298,9 @@ function SectionPanel({
   };
   const addRow = () => onRows([...section.rows, {}]);
   const removeRow = (i: number) => onRows(section.rows.filter((_, j) => j !== i));
-  const toggleNote = (i: number) =>
+  // Open notes and compartments are remembered by row, not by position: someone
+  // else may add or remove a row above.
+  const toggleNote = (i: string) =>
     setOpenNotes((prev) => {
       const n = new Set(prev);
       n.has(i) ? n.delete(i) : n.add(i);
@@ -335,7 +308,7 @@ function SectionPanel({
     });
   // Öffnet/schließt den Fächer-Anzahl-Editor einer Zeile. Die Fächer-Inhalte
   // selbst sind bei einem Behälter (Anzahl > 0) ohnehin dauerhaft sichtbar.
-  const toggleCap = (i: number) =>
+  const toggleCap = (i: string) =>
     setCapEdit((prev) => {
       const n = new Set(prev);
       n.has(i) ? n.delete(i) : n.add(i);
@@ -400,7 +373,7 @@ function SectionPanel({
           placeholder="Freitext…"
           value={String(section.rows[0]?.text ?? '')}
           readOnly={readOnly}
-          onChange={(e) => onRows([{ text: e.target.value }])}
+          onChange={(e) => onRows([{ ...section.rows[0], text: e.target.value }])}
         />
       ) : (
         <>
@@ -444,11 +417,13 @@ function SectionPanel({
               <tbody>
                 {order.map((i) => {
                   const row = section.rows[i];
+                  const k = zeilenKey[i];
                   const notiz = String(row[DYN_NOTIZ_KEY] ?? '');
                   const slotCount = containerSlotCount(row);
-                  const showDetail = slotCount > 0 || capEdit.has(i);
-                  return [
-                    <tr key={i}>
+                  const showDetail = slotCount > 0 || capEdit.has(k);
+                  return (
+                    <Fragment key={k}>
+                    <tr>
                       {cols.map((c) => (
                         <td key={c.key} className={c.type === 'number' || c.type === 'probe' ? 'num' : undefined}>
                           <Cell col={c} row={row} attributes={attributes} onChange={(r) => setRow(i, r)} />
@@ -458,7 +433,7 @@ function SectionPanel({
                         <button
                           className={`small note-btn${notiz ? ' has-note' : ''}`}
                           title={notiz || 'Notiz'}
-                          onClick={() => toggleNote(i)}
+                          onClick={() => toggleNote(k)}
                         >
                           {notiz ? '📝' : '✎'}
                         </button>
@@ -472,7 +447,7 @@ function SectionPanel({
                                 ? `Behälter mit ${slotCount} ${slotCount === 1 ? 'Fach' : 'Fächern'} — Anzahl ändern`
                                 : 'Als Behälter mit festen Fächern einrichten'
                             }
-                            onClick={() => toggleCap(i)}
+                            onClick={() => toggleCap(k)}
                           >
                             📦
                           </button>
@@ -483,9 +458,9 @@ function SectionPanel({
                           <ConfirmDeleteButton title="Zeile entfernen" onConfirm={() => removeRow(i)} />
                         </td>
                       )}
-                    </tr>,
-                    openNotes.has(i) ? (
-                      <tr key={`n${i}`} className="note-row">
+                    </tr>
+                    {openNotes.has(k) ? (
+                      <tr className="note-row">
                         <td colSpan={cols.length + extraCols}>
                           <textarea
                             className="note-area"
@@ -498,11 +473,11 @@ function SectionPanel({
                           />
                         </td>
                       </tr>
-                    ) : null,
-                    showDetail ? (
-                      <tr key={`s${i}`} className="slot-row">
+                    ) : null}
+                    {showDetail ? (
+                      <tr className="slot-row">
                         <td colSpan={cols.length + extraCols}>
-                          {capEdit.has(i) && (
+                          {capEdit.has(k) && (
                             <div className="slots-cap">
                               <label>
                                 Feste Fächer:{' '}
@@ -539,8 +514,9 @@ function SectionPanel({
                             ))}
                         </td>
                       </tr>
-                    ) : null,
-                  ];
+                    ) : null}
+                    </Fragment>
+                  );
                 })}
                 {section.rows.length === 0 && (
                   <tr>

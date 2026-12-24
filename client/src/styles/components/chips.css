@@ -1,0 +1,207 @@
+/* ---------- Plaketten: Tags und Status-Pillen ----------
+   Zwei Schreibweisen derselben Sache. Tags (eckig, 4px) kennzeichnen etwas an
+   einer Zeile oder einem Eintrag, Status-Pillen (rund) einen Zustand. Geometrie
+   steht hier einmal, die jeweilige Regel trägt nur Farbe und Schriftschnitt. Der
+   transparente Rand hält gefüllte und umrandete Tags gleich hoch. */
+.feed-vis-tag,
+.feed-forced-tag,
+.viewas-tag,
+.wiki-marke,
+.dlg-badge,
+.feed-triple {
+  padding: 1px 0.3125rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.known-bugs-status,
+.changelog-version,
+.abil-badge {
+  padding: 1px 0.5rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+}
+
+/* ---------- Chips: kleine Pillen (Verknüpfungen, Merkmale, Kategorien) ----------
+   Geometrie, Schrift und das ✕ stehen HIER einmal; jede Sorte trägt nur ihre
+   Farbe selbst (neutral / Akzent / Warn / Fehler). Ein neuer Chip kommt in diese
+   Liste, statt eine eigene Pille zu zeichnen. `.gm-chip.gm-chip--tag` ist doppelt
+   spezifisch, weil `.gm-chip` weiter unten dieselben Eigenschaften setzt. */
+.lang-script-chip,
+.grp-chip,
+.gm-poll-tag,
+.gm-chip.gm-chip--tag,
+.dice-shortcuts-chip,
+.wiki-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+/* Mit ✕: rechts weniger Polster, damit der Knopf bündig in der Rundung sitzt. */
+.lang-script-chip,
+.grp-chip,
+.gm-poll-tag,
+.gm-chip.gm-chip--tag:has(> button) {
+  padding-right: 0.25rem;
+}
+.lang-script-chip button,
+.grp-chip-x,
+.gm-poll-tag button,
+.gm-chip--tag button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.lang-script-chip button:hover,
+.lang-script-chip button:focus-visible,
+.grp-chip-x:hover,
+.grp-chip-x:focus-visible,
+.gm-poll-tag button:hover,
+.gm-poll-tag button:focus-visible,
+.gm-chip--tag button:hover,
+.gm-chip--tag button:focus-visible {
+  color: var(--text);
+  background: var(--input-bg);
+}
+
+.form-chip {
+  flex: 0 0 auto;
+  padding: 0.125rem 0.6875rem;
+  font-size: 0.8125rem;
+  line-height: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--muted);
+}
+.form-chip.is-active,
+button.small:hover,
+a.small:hover,
+.side-toggle:hover,
+.dice-suggest-insert:hover,
+.dice-icon-btn:hover,
+.dice-flyout-wrap.open .dice-icon-btn,
+.color-picker-mode-toggle:hover,
+.color-picker-eyedrop:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* Eingeschaltete Knöpfe (Werkzeug, Gruppierung, Status): dieselbe Tönung wie
+   Hover, nur mit dunklerer Schrift. Gilt für jeden .small — die Leisten tragen
+   keine eigene Variante mehr. */
+button.small.active,
+.vtt-token-editor-statuses button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+.tabs button {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  padding: 0.375rem 0.9375rem;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  transition: all 0.13s;
+  user-select: none;
+}
+.tabs button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.tabs button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent-fill);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+/* Schmal und halbes Fenster: eine Zeile, seitlich scrollbar. Umbrechend nahm die
+   Leiste auf dem Telefon drei Zeilen (116px) und bei ~960px noch zwei, und das
+   dauerhaft angeheftet. Der aktive Reiter wird per useTabsHeight sichtbar
+   gehalten. Bis zum Beschnittrand gezogen wie bisher (Polster bleibt). */
+@media (max-width: 1100px) {
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tabs button {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+/* Zahl-Abzeichen an einem Reiter (z. B. offene Charakter-Anfragen bei
+   "Gruppen") — passt sich der Reiterfarbe an statt fest auf Akzent zu stehen. */
+.tabs button .tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1rem;
+  height: 1rem;
+  margin-left: 0.3125rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent-fill);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+.tabs button.active .tab-badge {
+  background: var(--on-accent-fill);
+  color: var(--accent);
+}
+
+/* Katalog-Karten in der Verwaltung: als Raster statt einer immer länger
+   werdenden Spalte, damit weitere Kataloge die Seite nicht in die Höhe
+   ziehen. Jede Karte bleibt ein eigenständiges <details>-Panel (auf/zu);
+   align-items:start verhindert, dass ein aufgeklapptes Panel die Nachbarn in
+   seiner Zeile in die Höhe zieht. Ein geöffnetes Panel spannt zusätzlich über
+   die volle Breite (grid-column via das native [open]-Attribut, kein State
+   nötig) — die Tabellen darin brauchen mehr als eine Spalte Platz zum
+   Bearbeiten; die übrigen Karten rücken darunter nach. */
+.kat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.kat-grid > details.panel[open] {
+  grid-column: 1 / -1;
+}
+.kat-grid > .panel {
+  margin-bottom: 0;
+}
+

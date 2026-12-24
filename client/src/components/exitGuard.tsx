@@ -3,7 +3,7 @@ import { useBlocker } from 'react-router-dom';
 import { Dialog } from './Dialog';
 
 // Verlassensschutz für Seiten mit „Speichern"-Knopf statt laufendem Autosave
-// (Einstellungen, Zauber & Fähigkeiten verwalten, das Wiki). Zwei Ebenen, weil
+// (Einstellungen, das Wiki). Zwei Ebenen, weil
 // keine der beiden allein reicht:
 //  - `beforeunload` fängt nur eine ECHTE Navigation weg (Tab schließen, neu
 //    laden, URL eintippen) — React Routers eigene Navigation (Link-Klick,

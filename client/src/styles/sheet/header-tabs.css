@@ -1,0 +1,73 @@
+/* ---------- Kopfzeile des Charakterbogens ---------- */
+
+/* Name, Spieler, Gruppe und vor allem der Bearbeiten-Schalter sollen beim
+   Scrollen erreichbar bleiben. Die Zeile klebt direkt unter der Kopfleiste;
+   die Reiterleiste darunter kennt ihre gemessene Höhe (--charhead-h) und
+   rückt entsprechend nach. z-index über den Reitern (15), unter der
+   Kopfleiste (20). */
+.char-header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  position: sticky;
+  top: var(--topbar-h, 47px);
+  z-index: 16;
+  /* Bis zum Beschnittrand ziehen: breite Tabellen machen die Panels breiter als
+     den Inhaltskasten, sonst lugte der Überlauf rechts unter der Leiste hervor.
+     Negativer Rand + gleiches Polster = Hintergrund voll, Inhalt bleibt stehen. */
+  margin-inline: calc(-1 * var(--pad-x));
+  padding: 0.5rem var(--pad-x) 0.375rem;
+  background: var(--bg);
+  /* Bricht nur um, wenn der Inhalt nicht passt (lange Gruppennamen, Event-
+     Liste): ohne das lief die Zeile schon bei ~840px über den Rand. */
+  flex-wrap: wrap;
+  row-gap: 0.375rem;
+}
+
+/* Schmal: die Zeile (Name, Meta, Speicherstand, Knöpfe) bricht um und klebt
+   nicht mehr. Wrap allein machte sie auf dem Telefon über 120px hoch, und das
+   dauerhaft über den Inhalt gelegt, zusammen mit Kopf- und Reiterleiste. Läuft
+   sie mit der Seite weg, rechnet die Reiterleiste ihre Höhe nicht mehr ein:
+   --charhead-h wird per !important auf 0 gezwungen (schlägt den von
+   stickyChrome.ts inline gesetzten Wert), damit jede calc()-Kette darunter
+   (Reiter, Talentsuche, Seitenleiste, Dialoge) ohne Lücke mitzieht. */
+@media (max-width: 700px) {
+  :root {
+    --charhead-h: 0px !important;
+  }
+  .char-header {
+    position: static;
+  }
+  .char-header > .muted {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+}
+
+/* ---------- Tabs ---------- */
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  /* Bleibt beim Scrollen unter Kopfleiste UND Bogen-Kopfzeile griffbereit.
+     Beider Höhe wird gemessen (components/stickyChrome.ts) — fest eingetragen
+     war die Kopfleiste vier Pixel zu klein, wodurch der obere Rand der
+     Reiterleiste darunter verschwand. */
+  position: sticky;
+  top: calc(var(--topbar-h, 47px) + var(--charhead-h, 0px));
+  z-index: 15;
+  /* Wie .char-header bis zum Beschnittrand ziehen (siehe dort). */
+  margin: 10px calc(-1 * var(--pad-x)) 14px;
+  padding: 0.5rem var(--pad-x);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+/* Etikett der Form neben dem Charakternamen (Mehrere Bögen): steht im Fluss rechts vom Namen und
+   ist an dessen Mitte ausgerichtet. Bricht der Name um, bleibt das Etikett daneben, die Kopfleiste
+   wird nicht höher und nichts ragt über ihren Hintergrund hinaus. */
+.char-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}

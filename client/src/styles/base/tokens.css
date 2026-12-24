@@ -1,0 +1,119 @@
+:root {
+  /* Native Steuerelemente (Auswahl-Aufklapper, Rollbalken) im passenden Schema
+     rendern — sonst hat das Dropdown im Dunkelmodus hellen Grund mit kaum
+     lesbarem Text. Wird je Modus unten überschrieben. */
+  color-scheme: light;
+  --bg: #f6f3ec;
+  --panel: #ffffff;
+  --border: #e4ddce;
+  --border-strong: #d3c9b4;
+  --text: #292018;
+  --muted: #8a7d68;
+  --accent: #8b2635;
+  --accent-dark: #6f1d2a;
+  --accent-soft: #faf1ee;
+  --computed-bg: #f5efdf;
+  --computed-text: #6d5a2e;
+  --input-bg: #ffffff;
+  --shadow: 0 1px 2px rgba(41, 32, 24, 0.06), 0 4px 16px rgba(41, 32, 24, 0.05);
+  /* Dichte Arbeitsflächen tragen nur eine Haarlinie + zarten Schatten,
+     damit die Zahlen und nicht das Panel-Chrome im Vordergrund stehen */
+  --shadow-soft: 0 1px 1px rgba(41, 32, 24, 0.05);
+  /* Stapelreihenfolge der Ebenen, die sich über die ganze App legen (von unten
+     nach oben). Alles darunter ist lokal: klebende Leisten 11-20 (Reiter 15,
+     Charakterkopf 16, Kopfleiste 20), Popups in der Seite 5-50, Kopfleisten-
+     Menüs 40/100. Neue Vollbild-Ebene: hier eintragen, nicht eine Zahl erfinden. */
+  --z-dock: 150; /* Würfel-Chat (Dock + Reiter) */
+  --z-dialog: 200; /* modale Dialoge */
+  --z-lightbox: 210; /* Porträt-Großansicht */
+  --z-wartung-banner: 220; /* Hinweisleiste während eines Neustarts */
+  --z-overlay: 250; /* Kino-Würfel, Konami-Party */
+  --z-wartung: 300; /* Neustart-Schirm: über allem */
+  --radius-lg: 10px; /* Karten, Banner */
+  --radius-md: 8px; /* Panels, Popups, Eingabekästen */
+  --radius-sm: 6px; /* Knöpfe, Eingabefelder, Menüeinträge */
+  /* Semantische Zehrungs-Töne, eigenständig neben dem Wein-Akzent */
+  --warn-soft: #f6e7cf;
+  --warn-line: #b06a1f;
+  --crit-soft: #f3d9d2;
+  --crit-line: #9a2f22;
+  /* Erfolgs-Grün (Wurf-Feed, Zauber-Voraussetzungen): einmal hier, in beiden Modi gleich. */
+  --good: #3f7d3f;
+  --good-muted: #7d9a4a;
+  --fail: color-mix(in srgb, var(--crit-line) 55%, var(--muted) 45%); /* Fehlschlag: gedämpftes Rot */
+  /* Überladung: kühler „aufgeladener" Blauton, bewusst abseits von Warn/Krit
+     (bernstein/rot) — ein überfüllter Wert liest sich als besonders, nicht als Fehler. */
+  --over-soft: #dfe9fb;
+  --over-line: #2f5db0;
+
+  /* Würfel-Pigmente: je Polyeder ein eigener Ton, damit in „1w6+1w20" sofort
+     sichtbar ist, welcher Wert von welcher Sorte stammt. Wie --crit-line/
+     --over-line/--warn-line/--mastery bewusst EINMAL hier definiert und nur nach
+     MODUS überschrieben, nie je Farbwelt — es sind Sortenkennzeichen, keine
+     Themenfarben.
+     Die Töne sind nicht frei gewählt: Krit, Warnung, Gold, Erfolg und Patzer
+     belegen bereits Rot, Bernstein, Oliv, Grün und Blau. Übrig bleibt der kühle
+     Bogen, und genau dort sitzen diese fünf. Warm heißt damit durchgehend „etwas
+     ist passiert", kühl heißt „welcher Würfel".
+     Gemessen am gerenderten Pixel, nicht am Farbfeld: die viewBox 26×24 skaliert
+     auf 28×26 px, keine Kante trifft das Pixelraster, und die 1-px-Kontur deckt
+     im Mittel nur knapp die Hälfte — jeder Ton kommt halb mit dem Untergrund
+     verrechnet an. Wer nachjustiert, prüft ihn deshalb im Browser. */
+  --die-w4: #29797a;
+  --die-w6: #5394b4;
+  --die-w8: #8c4d67;
+  --die-w10: #69558b;
+  --die-w12: #9b6c9c;
+  /* Kein --die-w20: der W20 behält --border-strong, siehe .feed-die--hexagon. */
+
+  /* Weitere Farb-Token (für spätere Themes/Dark Mode zentral schaltbar).
+     Alle Werte entsprechen exakt dem bisherigen „Rot/Pergament"-Standard. */
+  --on-accent: #ffffff; /* Text/Icon auf dunklen Akzent-Flächen (Kopfleisten-Verlauf) */
+  /* Text auf einer FLÄCHE in --accent (Buttons, aktiver Reiter, Abzeichen).
+     Im Hellen ist der Akzent dunkel → Weiß trägt. Im Dunkeln ist der Akzent
+     hell → dort dunkle Tinte statt Weiß (siehe Dunkelmodus). Getrennt von
+     --on-accent, weil dessen andere Verwendung (Kopfleiste) im Dunkeln weiter
+     Weiß braucht. */
+  --on-accent-fill: #ffffff;
+  --header-grad-a: #6a1a1c; /* Kopfleisten-Verlauf: linke Kante */
+  --header-grad-mid: #e0644f; /* Kopfleisten-Verlauf: Mitte — greller, warmer Sonnen-Höhepunkt */
+  --header-grad-b: #9a2f2c; /* Kopfleisten-Verlauf: rechte Kante */
+  --panel-hi: #fffdf8; /* Pergament-Lichtkante oben im Panel */
+  --surface-head: #faf7ef; /* Tabellenkopf-Fläche */
+  --surface-hover: #fcfaf5; /* Zeilen-Hover */
+  --surface-hover-strong: #f1ead5; /* Hover auf berechneten Zellen */
+  --surface-sunken: #fbf8ee; /* Notiz-/Fächer-Zeilen */
+  --border-soft: #f0ebdf; /* zarte innere Zell-Trenner */
+  --border-hover: #b8a98d; /* Eingabefeld-Rahmen bei Hover */
+  --accent-disabled: #c9beac; /* deaktivierter Primär-Button */
+  --mastery: #c8871a; /* Meisterschafts-Stern (Gold) */
+  --error-text: #a3241a; /* Fehlermeldungen */
+  --bg-wash: rgba(139, 38, 53, 0.05); /* Ambient-Schimmer oben auf der Seite (Akzent-getönt) */
+
+  /* Feine Papier-Körnung (universell, wird per soft-light dezent vom Theme getönt) */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E");
+  /* Wappen-Sigel im Sektions-Marker — je Theme eine Region Aventuriens.
+     Wird per CSS-mask eingefärbt (nimmt --accent an), Form kommt aus dem SVG. */
+  --sigil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 20 12 12 22 4 12Z'/%3E%3C/svg%3E"); /* Khôm: Raute */
+  /* Kopfleisten-Motiv je Theme: ein nahtlos kachelndes 240px-Band (helle/dunkle
+     SVG-Formen), das über den Verlauf läuft und langsam driftet (--banner-drift).
+     Standard = Khôm: sanfte Wüsten-Dünen. */
+  --banner-motif: none; /* Khôm: Effekt kommt aus dem Canvas (BannerFx) */
+  --banner-drift: 45s;
+  /* Körper tab (styles/sheet/koerper.css): body outline and mark colours. */
+  --body-fill: #efe6d3;
+  --body-hi: #fbf6ea;
+  --body-lo: #d9cbb0;
+  --body-line: #6b5a45;
+  --body-detail: #a8977c;
+  --body-far: #ddd0b8;
+  --mk-outline: #fffdf8;
+  --mk-wunde: #c0262d;
+  --mk-narbe: #a0714f;
+  --mk-brand: #d9771e;
+  --mk-tattoo: #2f5db0;
+  --mk-mutter: #5a3b22;
+  --mk-mal: #7a4fb8;
+  --mk-sonst: #6f6a60;
+}
+

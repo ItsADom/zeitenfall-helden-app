@@ -9,6 +9,7 @@
 //            damit eine passive Fähigkeit nicht doppelt (mundan wie magisch) lebt.
 import type { Attributes } from './types.js';
 import { makeUid } from './items.js';
+import { diffNachUid } from './listOps.js';
 
 export interface Ability {
   id: number;
@@ -31,12 +32,12 @@ export interface Ability {
   kategorien: string[]; // Namen aus der Kategorie-Liste des Charakters
   stufe: number; // Zauberstufe bzw. Fähigkeitsstufe (Ganzzahl)
   komplexitaet: number; // nur magisch sinnvoll — speist die Magiepunkte
-  kosten: string; // AP-Kosten, Freitext („2 bis X", „min 20")
+  kosten: string; // Text („5 ASP + 2 LP", „2 bis X"), read through leseKosten (kosten.ts)
   probe: string; // Probenausdruck „FF+FF+KL" (frei, auch mehr als drei Attribute)
   effekt: string;
   fortschritt: number; // Lernfortschritt / investierte Punkte (im Reiter editierbar)
   notiz: string;
-  // Favorit fürs Würfel-Dock (📌 in AbilityManager/AbilityTable) — taucht dann
+  // Favorit fürs Würfel-Dock (📌 in AbilityTable) — taucht dann
   // zusätzlich in der Würfel-Favoriten-Flyout auf (ShortcutsFlyout.tsx).
   favorit: boolean;
   // Aufgewertete Fassung: uid der Fähigkeit/des Zaubers eine Stufe darunter,
@@ -50,6 +51,9 @@ export interface Ability {
 // Höchster erreichbarer Grad (Basis + zweimal aufwerten). Rein anzeigend —
 // fließt in keine Formel ein (siehe Ability.derivedFrom).
 export const ABILITY_GRADE_MAX = 3;
+
+// Lernfortschritt is a percentage toward the next level: 0..100.
+export const ABILITY_FORTSCHRITT_MAX = 100;
 
 export const ABILITY_GRADE_LABELS: Record<number, string> = {
   1: 'Basis',
@@ -84,7 +88,32 @@ export function abilityGrade(ability: Pick<Ability, 'uid' | 'derivedFrom'>, byUi
 // Neue Kennung — dieselbe Quelle wie bei Item (crypto.randomUUID / Fallback).
 export const makeAbilityUid = makeUid;
 
-// Sichten auf denselben Bestand: die beiden Reiter.
+// --- Incremental saves ---
+//
+// Same reasoning as ItemOp (shared/src/items.ts): the old `PUT /abilities`
+// replaced the whole list, so of two people editing one sheet at once (GM and
+// player), the later save silently overwrote the earlier one's changes. An op
+// carries ONE targeted change, so a save can only ever touch entries the
+// sending client actually changed. Applied by applyAbilityOps
+// (server/src/characterData.ts), which re-validates the whole list afterwards
+// (derivedFrom chains, one Markenzeichen).
+export type AbilityOp =
+  | { op: 'add'; ability: Ability }
+  | { op: 'remove'; uid: string }
+  | { op: 'patch'; uid: string; patch: Partial<Ability> }
+  | { op: 'reorder'; uids: string[] };
+
+// Fields a 'patch' may carry: everything except identity (`id`, `uid`).
+export const ABILITY_PATCH_KEYS = [
+  'magisch', 'passiv', 'signatur', 'name', 'element', 'kategorien', 'stufe', 'komplexitaet',
+  'kosten', 'probe', 'effekt', 'fortschritt', 'notiz', 'favorit', 'derivedFrom',
+] as const satisfies readonly (keyof Ability)[];
+
+// Ops that turn `prev` into `next` (see diffNachUid in listOps.ts).
+export function diffAbilities(prev: readonly Ability[], next: readonly Ability[]): AbilityOp[] {
+  return diffNachUid(prev, next, ABILITY_PATCH_KEYS, 'ability');
+}
+
 export function zauberOf(list: readonly Ability[]): Ability[] {
   return list.filter((a) => a.magisch);
 }
@@ -122,10 +151,9 @@ export function groupAbilities(list: readonly Ability[], by: 'element' | 'katego
 
 export const MAGIER_MAX_STUFE = 5;
 
-// Obergrenzen für Einträge: die Zauber-/Fähigkeitsstufe geht bis 10; die
-// Komplexität hat einen weichen Richtwert von 5 (höher ist selten, aber möglich).
+// Die Zauber-/Fähigkeitsstufe geht bis 10; die Komplexität hat keine feste
+// Grenze (mehr als 5 ist selten, aber möglich).
 export const ABILITY_STUFE_MAX = 10;
-export const ABILITY_KOMPLEX_SOFT_MAX = 5;
 
 // Magiepunkte EINES Zaubers: Stufe × Komplexität.
 export function spellPunkte(a: Pick<Ability, 'stufe' | 'komplexitaet'>): number {

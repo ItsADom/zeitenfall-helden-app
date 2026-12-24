@@ -11,7 +11,9 @@
 //   edit      Eingabefelder — der Normalzustand beim Bearbeiten.
 //   readonly  fester Text. Der VOREINGESTELLTE Zustand eines Charakterblatts:
 //             Bearbeiten wird bewusst eingeschaltet, damit niemand im Vorbeigehen
-//             die Werte eines anderen verstellt.
+//             die Werte eines anderen verstellt. Only some tabs have that switch
+//             (`geschuetzt` in Character.tsx); the others are always `readonly`
+//             and change through dialogs (useDialogeOffen).
 //   print     fester Text. Getrennt von `readonly`, weil der Druck zusätzlich
 //             eingeklappte Tabellen aufklappt (siehe tableLayout) und die
 //             Ausnahme-Inseln unten NICHT gelten dürfen.
@@ -20,6 +22,8 @@
 //             Bogen einsehen, aber unter keinen Umständen verändern darf, auch
 //             nicht die „laufenden Werte", die Besitzer/Spielleitung mitten im
 //             Spiel anfassen dürfen — siehe access: 'inspect' in routes.ts.
+//             Also „Ansehen als": it shows someone else's view, but would save
+//             with the GM's own rights.
 //
 // Warum fester Text und nicht bloß `disabled`: ein gesperrtes Eingabefeld ist
 // blass und schwer zu lesen, und im Druck kommt es gar nicht erst an — die
@@ -46,6 +50,16 @@ export const useDisplayMode = (): DisplayMode => useContext(DisplayModeCtx);
  * Die kommen NICHT durch die beiden Eingabe-Bausteine und müssen einzeln fragen.
  */
 export const useReadOnly = (): boolean => useContext(DisplayModeCtx) !== 'edit';
+
+/**
+ * May entry dialogs and their „+ …" buttons be used here? Also outside edit
+ * mode: a dialog with „Speichern" changes nothing in passing. Never in print or
+ * the Verwaltung's view.
+ */
+export const useDialogeOffen = (): boolean => {
+  const mode = useContext(DisplayModeCtx);
+  return mode === 'edit' || mode === 'readonly';
+};
 
 /**
  * Ausnahme-Insel: bleibt bearbeitbar, auch wenn das Blatt auf Nur-Lesen steht.

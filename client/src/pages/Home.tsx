@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../App';
 import { useOverview } from '../components/overview';
-import { CHANGELOG, changelogGroups } from '../changelog';
+import { changelogGroups, useChangelog } from '../changelog';
 
 const fmtDate = (iso: string) => {
   const d = new Date(iso);
@@ -14,7 +14,7 @@ const fmtDate = (iso: string) => {
 // „Zeitenkompass", der die aus ihrer Zeit gefallenen Helden orientiert. Rein
 // dekorativ (aria-hidden), färbt sich über currentColor in --on-accent ein.
 // onClick trägt zusätzlich das geheime Kopfüber-Easter-Egg (App.tsx) — daher
-// pointer-events: auto trotz aria-hidden, siehe styles.css.
+// pointer-events: auto trotz aria-hidden, siehe styles/*.
 function CompassRose({ onClick }: { onClick?: () => void }) {
   return (
     <svg className="hero-compass" viewBox="0 0 100 100" aria-hidden="true" onClick={onClick}>
@@ -36,9 +36,8 @@ export default function HomePage({ onCompassClick }: { onCompassClick?: () => vo
   const data = useOverview();
   const isGm = user.isGm || user.isAdmin;
 
-  // Neuester veröffentlichter Eintrag (Entwürfe ohne Version bleiben außen vor,
-  // gleiche Regel wie auf der Changelog-Seite und im Discord-Spiegel).
-  const latest = CHANGELOG.find((e) => e.version);
+  const changelog = useChangelog(true);
+  const latest = changelog.daten?.eintraege[0];
   const groupNameOf = (id: number | null) =>
     id == null ? null : data?.groups.find((g) => g.id === id)?.name ?? null;
 
@@ -162,7 +161,9 @@ export default function HomePage({ onCompassClick }: { onCompassClick?: () => vo
                 ))}
           </div>
         ) : (
-          <p className="muted">Noch keine Einträge.</p>
+          <p className="muted">
+            {changelog.fehler ? 'Die Änderungen konnten nicht geladen werden.' : changelog.daten ? 'Noch keine Einträge.' : 'Lade…'}
+          </p>
         )}
       </section>
     </div>

@@ -1,0 +1,312 @@
+/* ---------- Virtueller Tisch (VTT), Phase 4: Seitenrahmen ----------
+   Tokens only — die sechs Farbwelten und der
+   Dunkelmodus greifen ohne eigene Regeln. Full-bleed innerhalb von main
+   (padding: 20px var(--pad-x) 60px, siehe dort) über negative Ränder, dieselbe
+   Brücke, die die klebenden Leisten schon benutzen. Beide Seitenspalten sind
+   `.char-sidebar` (Schnellübersicht UND Chat, siehe VirtualTable.tsx/
+   VttRoster.tsx) — unverändert wiederverwendet, damit sie überall in der App
+   gleich aussehen und sich gleich ziehen/einklappen lassen. */
+.vtt-page {
+  margin: -1.25rem calc(-1 * var(--pad-x)) -3.75rem;
+  padding: 0 var(--pad-x);
+  height: calc(100dvh - var(--topbar-h, 47px));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.vtt-crumb {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 0.875rem;
+  padding: 0.625rem 0;
+}
+.vtt-room-name {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.vtt-cols {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+.vtt-map-col {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+}
+/* flex-wrap: a narrow map column (narrow window, or a wide GM roster/
+   character sidebar next to it) can make the toolbar wider than its row.
+   Left as the flex default (nowrap), the overflowing buttons don't just
+   clip — .vtt-map-col's `overflow: hidden` still lets the browser scroll it
+   horizontally to bring a focused-but-clipped button into view, taking the
+   WHOLE map with it (not just the toolbar), and nothing scrolls it back.
+   Wrapping to a second line removes the overflow that triggers that. */
+.vtt-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.vtt-toolbar-spacer {
+  flex: 1;
+}
+/* Schmal (die Ansicht stapelt ab 900px): eine Zeile, seitlich scrollbar, wie die
+   Reiterleiste. Umbrechend nahm die Leiste auf dem Telefon vier Zeilen (158px)
+   und ließ der Karte nur ein Drittel des Bildschirms; außerdem sitzen die
+   Auswahl-Flyouts (.vtt-tile-picker, .vtt-settings-pop) auf eine einzeilige
+   Leiste ausgelegt und überdeckten die unteren Zeilen; ihr Versatz folgt jetzt
+   der gemessenen Leistenhöhe (--vtt-toolbar-h). Die Flyouts
+   sind Geschwister der Leiste, nicht deren Kinder — das Scrollen schneidet sie
+   nicht ab. */
+@media (max-width: 900px) {
+  .vtt-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .vtt-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+  .vtt-toolbar > * {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+/* Touch: 40px (Regel für .small oben) ließe die einzeilige Leiste höher werden
+   als die 52px, auf die die Flyouts darunter ausgelegt sind. */
+@media (pointer: coarse) {
+  .vtt-toolbar button.small {
+    min-height: 34px;
+  }
+}
+.vtt-zoom-level {
+  display: inline-block;
+  min-width: 3.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+}
+.vtt-map-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.vtt-map-wrap:active {
+  cursor: grabbing;
+}
+/* Szenenwechsel: MapCanvas wird pro Brett neu eingehängt, die neue Szene blendet ein. */
+@keyframes vtt-scene-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.vtt-map-wrap {
+  animation: vtt-scene-in 280ms ease-out;
+}
+/* Ausblenden der alten Szene vor dem Wechsel; Dauer = SCENE_FADE_MS in DicePanelProvider.tsx. */
+.vtt-map-wrap.scene-out {
+  opacity: 0;
+  transition: opacity 250ms ease-in;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vtt-map-wrap {
+    animation: none;
+  }
+}
+.vtt-scene-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.vtt-scene-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.vtt-scene-list li.active .vtt-scene-name {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.vtt-scene-list input {
+  flex: 1;
+  min-width: 0;
+}
+.vtt-scene-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: left;
+}
+.vtt-scene-picker .vtt-tile-picker-row input {
+  flex: 1;
+  min-width: 0;
+}
+/* Ortspläne (world map phase 2): the section below the scene list. */
+.vtt-tile-picker.vtt-scene-picker {
+  width: min(22rem, calc(100vw - 1.5rem));
+}
+.vtt-ortsplaene {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.5rem;
+}
+.vtt-ortsplaene:first-child,
+.vtt-token-editor-head + .vtt-ortsplaene {
+  border-top: 0;
+  padding-top: 0;
+}
+.vtt-ortsplaene .vtt-tile-picker-row {
+  flex-wrap: wrap;
+}
+.vtt-ortsplan-quelle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+}
+.vtt-ortsplan-knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.vtt-ortsplan-meldung {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+.vtt-ortsplan-meldung.fehler {
+  color: var(--error-text);
+}
+.vtt-ortsplan-auswahl {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.vtt-ortsplan-auswahl input[type='search'] {
+  width: 100%;
+}
+.vtt-ortsplan-nebel {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+}
+.vtt-ortsplan-pfad {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.vtt-ortsplan-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.vtt-ortsplan-ort {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.vtt-ortsplan-glyphe {
+  display: inline-flex;
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.vtt-ortsplan-glyphe svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+.vtt-ortsplan-alle {
+  align-self: flex-start;
+}
+.vtt-ortsplan-karten {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.vtt-ortsplan-neu {
+  display: flex;
+  gap: 0.25rem;
+  flex: 1 1 100%;
+}
+.vtt-ortsplan-neu input {
+  flex: 1;
+  min-width: 0;
+}
+.vtt-map-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  /* Ohne das markiert ein Ziehen über einer Marke deren Namens-<text> wie
+     normalen Fließtext (sichtbare blaue Auswahl) statt nur die Marke zu
+     bewegen — SVG-Text ist standardmäßig selektierbar. */
+  user-select: none;
+}
+/* Der Rumpf der Chat-Spalte tritt an die Stelle von `.side-scroll` — der
+   Feed braucht eine BEGRENZTE Höhe (flex:1 auf `.dice-dock-feed`, siehe
+   FeedColumn.tsx), keine eigene max-height-Berechnung. */
+.vtt-chat-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Schmale Schirme: beide Seitenspalten rutschen unter die Karte statt daneben
+   zu stehen — dieselbe Auflösung wie der Charakterbogen bei 1100px, nur für
+   die Spalten-Reihenfolge dieser Seite. */
+@media (max-width: 900px) {
+  .vtt-cols {
+    flex-direction: column;
+  }
+  .vtt-map-col {
+    flex: 1 1 320px;
+    /* Rund 175px gehen für Toolbar und die übrigen Leisten der Spalte drauf;
+       480px lassen der Karte dann gut 300px. Ohne Untergrenze presste eine
+       aufgeklappte Seitenleiste sie auf nichts zusammen. */
+    min-height: 480px;
+  }
+  /* Die Seite darf hier wachsen (und normal scrollen), statt auf die
+     Fensterhöhe festgenagelt zu sein: mit beiden Leisten aufgeklappt passen
+     Karte und Leisten sonst nicht in eine Bildschirmhöhe. */
+  .vtt-page {
+    height: auto;
+    min-height: calc(100dvh - var(--topbar-h, 47px));
+  }
+}
+

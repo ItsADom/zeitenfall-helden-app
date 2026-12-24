@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CollapsiblePanel } from '../components/collapse';
+import { useGeteilt } from '../live/useGeteilt';
 import { ladeVerweise } from './api';
 
 // „Verweise hierher" — which pages link to this one.
@@ -13,22 +13,8 @@ import { ladeVerweise } from './api';
 // page links here.
 
 export default function WikiVerweise({ slug }: { slug: string }) {
-  const [verweise, setVerweise] = useState<{ slug: string; titel: string }[] | null>(null);
-
-  useEffect(() => {
-    let aktuell = true;
-    setVerweise(null);
-    ladeVerweise(slug)
-      .then((d) => {
-        if (aktuell) setVerweise(d.verweise);
-      })
-      .catch(() => {
-        if (aktuell) setVerweise([]);
-      });
-    return () => {
-      aktuell = false;
-    };
-  }, [slug]);
+  const { daten } = useGeteilt({ schluessel: `verweise:${slug}`, themen: ['wiki'], laden: () => ladeVerweise(slug) });
+  const verweise = daten?.verweise;
 
   if (verweise == null || verweise.length === 0) return null;
 

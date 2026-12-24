@@ -4,6 +4,7 @@ import { pouchFuellung, pouchUeberfuellt } from '@shared/currency';
 import { NumInput, TextInput } from './inputs';
 import { useReadOnly } from './displayMode';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
+import { Dialog } from './Dialog';
 
 // Umsortieren per Ziehen, gleiches Prinzip wie reorderItems() in shared/src/
 // items.ts, aber Index-basiert statt uid-basiert: Beutel haben, anders als
@@ -135,6 +136,13 @@ function PouchCard({
   const system = systems.find((s) => s.id === pouch.systemId) ?? null;
   const fuellung = pouchFuellung(pouch);
   const over = pouchUeberfuellt(pouch);
+  // Coins belong to their currency, so changing it empties the pouch: with coins
+  // in it, that asks first. `null` is a valid choice („kein System").
+  const [wechsel, setWechsel] = useState<{ zu: number | null } | null>(null);
+  const muenzen = Object.entries(pouch.coins).filter(([, n]) => Number(n) !== 0);
+  const waehle = (zu: number | null) => (muenzen.length > 0 ? setWechsel({ zu }) : onChangeSystem(zu));
+  const muenzName = (id: string) => systems.flatMap((s) => s.denominations).find((d) => d.id === Number(id))?.name ?? 'unbekannte Münzen';
+  const ziel = systems.find((s) => s.id === wechsel?.zu)?.name;
 
   return (
     <div
@@ -174,7 +182,7 @@ function PouchCard({
           )}
         </span>
         <span className="pouch-system">
-          <CurrencySystemSelect systemId={pouch.systemId} systems={systems} onChange={onChangeSystem} />
+          <CurrencySystemSelect systemId={pouch.systemId} systems={systems} onChange={waehle} />
         </span>
         {!readOnly && !pouch.bank && removable && <ConfirmDeleteButton title="Geldbeutel entfernen" onConfirm={onRemove} />}
       </div>
@@ -202,6 +210,37 @@ function PouchCard({
           ))}
         </div>
       )}
+      {/* Closes by itself when someone else changed the currency meanwhile. */}
+      <Dialog
+        open={wechsel !== null && wechsel.zu !== pouch.systemId}
+        onClose={() => setWechsel(null)}
+        title="Währung wechseln?"
+        footer={
+          <>
+            <button type="button" className="small" autoFocus onClick={() => setWechsel(null)}>
+              Abbrechen
+            </button>
+            <button
+              type="button"
+              className="danger"
+              onClick={() => {
+                if (wechsel) onChangeSystem(wechsel.zu);
+                setWechsel(null);
+              }}
+            >
+              Wechseln und Münzen löschen
+            </button>
+          </>
+        }
+      >
+        <p>
+          Münzen gehören zu ihrer Währung und werden nicht umgerechnet. Beim Wechsel {ziel ? `zu „${ziel}“` : 'auf „kein System“'} gehen
+          aus „{pouch.bank ? 'Bank' : pouch.name || 'Geldbeutel'}“ verloren:
+        </p>
+        <p>
+          <strong>{muenzen.map(([id, n]) => `${Number(n).toLocaleString('de-DE')} ${muenzName(id)}`).join(', ')}</strong>
+        </p>
+      </Dialog>
     </div>
   );
 }

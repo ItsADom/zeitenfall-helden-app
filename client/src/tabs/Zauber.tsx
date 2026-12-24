@@ -15,7 +15,7 @@ import { NumInput } from '../components/inputs';
 import { useChar } from '../pages/Character';
 import { AbilityTable } from './AbilityTable';
 
-// Reiter „Zauber" (Cluster 6): die magische Sicht auf die Werkstatt-Liste, oben
+// Reiter „Zauber" (Cluster 6): die magische Sicht auf die Stammliste, oben
 // das Magier-Panel (6a) — Magierstufe (der einzige vom Menschen gepflegte Wert),
 // Magiepunkte und der Fortschritt zur nächsten Stufe. Alles rein abgeleitet.
 
@@ -128,7 +128,10 @@ function MagierPanel() {
         {magierstufe >= 1 && reichweiteBasis != null && (
           <div className="magier-reichweite muted">
             Reichweite {reichweiteBasis} m + Bonus{' '}
-            <NumInput value={reichweiteBonus} onChange={(v) => update('meta', { ...data.meta, reichweiteBonus: v })} /> m ={' '}
+            <AlwaysEditable>
+              <NumInput value={reichweiteBonus} onChange={(v) => update('meta', { ...data.meta, reichweiteBonus: v })} />
+            </AlwaysEditable>{' '}
+            m ={' '}
             <strong>{reichweiteBasis + reichweiteBonus} m</strong>
           </div>
         )}

@@ -14,6 +14,7 @@ import type {
 import type { BoardImage, BoardInitiative, BoardOverlay, BoardRoundTracker, BoardSceneSummary, BoardSettings, BoardToken, ImageModus, LabelOverlayData, MeasureOverlayData } from '@shared/boardProtocol';
 import { CHIME_STANDARD, type TonWahl, alsTonWahl } from '@shared/chimes';
 import { parseRollFormula } from '@shared/dice';
+import { useLive } from '../../live/useGeteilt';
 import { apiGet, apiPut } from '../../api';
 import { useAuth } from '../../App';
 import { usePersistedState } from '../persist';
@@ -67,7 +68,7 @@ function merkeAngekuendigt(ids: Set<string>): void {
     // Merken ist optional — schlimmstenfalls läutet es nach einem Neuladen einmal mehr.
   }
 }
-// Length of the old scene's fade-out before a scene switch swaps in; keep in sync with .vtt-map-wrap.scene-out in styles.css.
+// Length of the old scene's fade-out before a scene switch swaps in; keep in sync with .vtt-map-wrap.scene-out in styles/*.
 const SCENE_FADE_MS = 250;
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 30_000;
@@ -240,6 +241,10 @@ interface DicePanelCtxValue {
   ) => void;
   /** Offenen Bestätigungswurf erledigen — werfen, oder mit skip verwerfen. */
   confirmDie: (entryId: number, dieIndex: number, skip?: boolean) => void;
+  /** Gives back the ammunition or energy a roll used up. */
+  legeZurueck: (entryId: number) => void;
+  /** What was really put into a spell or ability. */
+  setzeKosten: (entryId: number, index: number, betrag: number) => void;
   /** Offene „SL + Spieler"-Anfragen, die diesen Nutzer betreffen. */
   pendingRequests: PendingRollRequest[];
   /**
@@ -397,7 +402,7 @@ interface DicePanelCtxValue {
   /** Absolute values, not deltas — same idiom as setInitiativeBasis. Character tokens: owner/GM-only server-side, and a token with `wounds: null` never reaches anyone else in the first place. Marker tokens: public wounds, ordinary token-edit rights. */
   setTokenWounds: (tokenId: number, small: number, big: number) => void;
   updateBoardSettings: (
-    patch: Partial<Pick<BoardSettings, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'cols' | 'rows'>>,
+    patch: Partial<Pick<BoardSettings, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'permPlans' | 'cols' | 'rows'>>,
   ) => void;
   /** value '' erases that cell. Sent once per stroke/fill, same "render locally, sync on release" shape as a token drag. */
   paintTiles: (cells: Record<string, string>) => void;
@@ -494,6 +499,8 @@ export function useDicePanel(): DicePanelCtxValue {
       rollWeaponDamage: () => {},
       rollWaffenlosDamage: () => {},
       confirmDie: () => {},
+      legeZurueck: () => {},
+      setzeKosten: () => {},
       pendingRequests: [],
       groupRequests: [],
       coopPools: [],
@@ -1217,6 +1224,7 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
   const refreshRooms = useCallback(() => {
     apiGet<DiceGroupOption[]>('/api/groups/mine').then(setMyGroups).catch(() => {});
   }, []);
+  useLive(['liste'], refreshRooms);
 
   // Restores the last-picked room (localStorage) on load, or — if nothing's
   // picked yet and there's no ambiguity — auto-opens a player's one and only
@@ -1364,6 +1372,16 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
     (entryId: number, dieIndex: number, skip = false) => {
       sendMsg({ type: 'roll.confirm', reqId: crypto.randomUUID(), entryId, dieIndex, skip });
     },
+    [sendMsg],
+  );
+
+  const legeZurueck = useCallback(
+    (entryId: number) => sendMsg({ type: 'roll.zuruecklegen', reqId: crypto.randomUUID(), entryId }),
+    [sendMsg],
+  );
+
+  const setzeKosten = useCallback(
+    (entryId: number, index: number, betrag: number) => sendMsg({ type: 'roll.kosten', reqId: crypto.randomUUID(), entryId, index, betrag }),
     [sendMsg],
   );
 
@@ -1615,7 +1633,7 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
 
   const updateBoardSettingsAction = useCallback(
     (
-      patch: Partial<Pick<BoardSettings, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'cols' | 'rows'>>,
+      patch: Partial<Pick<BoardSettings, 'permTiles' | 'permLabels' | 'permTokens' | 'permImages' | 'permMove' | 'permPlans' | 'cols' | 'rows'>>,
     ) => {
       sendMsg({ type: 'board.settings.update', reqId: crypto.randomUUID(), patch });
     },
@@ -1775,6 +1793,8 @@ export function DicePanelProvider({ children }: { children: React.ReactNode }) {
         rollWeaponDamage,
         rollWaffenlosDamage,
         confirmDie,
+        legeZurueck,
+        setzeKosten,
         pendingRequests,
         groupRequests,
         coopPools,

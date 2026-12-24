@@ -26,8 +26,17 @@ export const FIXED_TAB_KEYS = ['Heldenbrief'] as const;
 // seine Daten stecken bereits 1:1 in sec_waffenNahNeu/sec_waffenFernNeu (siehe
 // die Migration in server/src/db.ts), aber sec_waffenNah/sec_waffenFern und der
 // Schlüssel selbst bleiben unangetastet in der Datenbank liegen.
-export const MOVABLE_BUILTIN_TAB_KEYS = ['Talente', 'WaffenNeu', 'Zauber', 'Fähigkeiten', 'Inventar', 'Ausrüstung', 'Sprachen'] as const;
-export const SICHTBARKEIT_TAB_KEY = 'Sichtbarkeit';
+// „Vorteile" (shown as „Vorteile & Nachteile") replaced the dynamic tab of that
+// name; it sits last, where that tab (the first custom one) used to appear.
+// „Körper" (wounds, scars and marks on a body outline, koerper.ts) came after it.
+export const MOVABLE_BUILTIN_TAB_KEYS = ['Talente', 'WaffenNeu', 'Zauber', 'Fähigkeiten', 'Inventar', 'Ausrüstung', 'Sprachen', 'Vorteile', 'Körper'] as const;
+
+// Built-in tabs whose shown name differs from their key.
+export const BUILTIN_TAB_LABELS: Readonly<Record<string, string>> = {
+  WaffenNeu: 'Waffen',
+  Vorteile: 'Vorteile & Nachteile',
+};
+export const builtinTabLabel = (key: string): string => BUILTIN_TAB_LABELS[key] ?? key;
 
 // Grenzen für die gespeicherte Liste. Kein Reiter-Schlüssel ist lang, und mehr
 // als ein paar Dutzend Reiter hat kein Charakter — die Werte sind großzügig

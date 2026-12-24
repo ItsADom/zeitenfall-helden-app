@@ -68,6 +68,30 @@ export const PENDING = {
     count === 1 ? 'Bestätigung ausstehend …' : `${count} Bestätigungen ausstehend …`,
 };
 
+/** Ammunition a roll used up. Only the roller and the GM get to see it. */
+export const VERBRAUCH = {
+  text: (v: { name: string; rest: number; leer?: true; zurueck?: true }): string =>
+    v.leer ? `${v.name}: nichts mehr übrig` : `${v.name}: ${v.zurueck ? 'zurückgelegt, ' : ''}noch ${v.rest}`,
+  zurueck: 'Zurücklegen',
+  zurueckHint: 'Der Schuss fand nicht statt: das verbrauchte Stück kommt zurück ins Inventar',
+};
+
+/** Energy a spell or ability cost. Only the roller and the GM get to see it. */
+export const KOSTEN = {
+  text: (p: { name: string; voll: number; betrag: number; genommen: number; rest: number }): string =>
+    p.genommen < p.betrag
+      ? `${p.genommen} von ${p.betrag} ${p.name} abgezogen, mehr war nicht da`
+      : p.betrag < p.voll
+        ? `${p.voll} ${p.name} eingesetzt, ${p.betrag} abgezogen, noch ${p.rest}`
+        : `${p.betrag} ${p.name}, noch ${p.rest}`,
+  zurueck: (p: { name: string; rest: number }): string => `${p.name}: erstattet, noch ${p.rest}`,
+  erstatten: 'Erstatten',
+  zurueckHint: 'Der Zauber oder die Fähigkeit fand nicht statt: die abgezogene Energie kommt zurück',
+  betrag: (name: string): string => `Tatsächlich eingesetzt (${name})`,
+  betragHint: 'Hier lässt sich der volle Einsatz eintragen, falls mehr oder weniger eingesetzt wurde. Nach einem Fehlschlag wird davon nur die Hälfte abgezogen',
+  setzen: 'Setzen',
+};
+
 /** Hinweis an Einträgen, die nicht alle sehen. */
 export const VISIBILITY = {
   hidden: '🔒 nur für dich',

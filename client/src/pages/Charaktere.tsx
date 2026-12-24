@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
 import { apiGet, apiPost, apiPut } from '../api';
 import CharacterCard from '../components/CharacterCard';
+import { useGeteilt } from '../live/useGeteilt';
 import { useOverview, useOverviewRefresh } from '../components/overview';
 
 interface GroupName {
@@ -20,13 +21,8 @@ export default function CharaktereePage() {
   // Gruppe, die nicht in den eigenen Gruppen des Spielers steht). Nur Spieler
   // brauchen sie — der Spielleiter legt Charaktere in der Verwaltung an.
   const canCreate = !user.isGm;
-  const [groupNames, setGroupNames] = useState<GroupName[]>([]);
-  useEffect(() => {
-    if (!canCreate) return;
-    apiGet<GroupName[]>('/api/groups/names')
-      .then(setGroupNames)
-      .catch(() => setGroupNames([]));
-  }, [canCreate]);
+  const { daten } = useGeteilt<GroupName[]>({ schluessel: canCreate ? 'gruppennamen' : null, themen: canCreate ? ['liste'] : [], laden: () => apiGet('/api/groups/names') });
+  const groupNames = daten ?? [];
   // Namen einer erbetenen Gruppe auflösen: erst aus den (allen) Gruppen der
   // Übersicht — der Spielleiter hat sie dort —, sonst aus der Namensliste, die
   // sich der Spieler zieht.
@@ -141,7 +137,20 @@ export default function CharaktereePage() {
               // Gruppe erbitten oder die Anfrage zurückziehen. Die eigene Liste
               // (nicht-Spielleiter) enthält ohnehin nur eigene Charaktere.
               extra={
-                canCreate && !grouped ? (
+                c.companions?.length || (canCreate && !grouped) ? (
+                  <>
+                    {!!c.companions?.length && (
+                      <div className="card-companions">
+                        Begleiter:{' '}
+                        {c.companions.map((k, i) => (
+                          <span key={k.id}>
+                            {i > 0 && ', '}
+                            <Link to={`/charakter/${k.id}`}>{k.name}</Link>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {canCreate && !grouped && (
                   <select
                     value={c.requested_group_id ?? ''}
                     onChange={(e) => void changeRequest(c.id, e.target.value === '' ? null : Number(e.target.value))}
@@ -153,11 +162,31 @@ export default function CharaktereePage() {
                       </option>
                     ))}
                   </select>
+                    )}
+                  </>
                 ) : undefined
               }
             />
           );
         })}
+        {!!data.orphanCompanions?.length && (
+          <div className="card">
+            <h3>Begleiter ohne Besitzer</h3>
+            <span className="muted">Ihr Besitzer wurde gelöscht. Auf dem Bogen lässt sich ein neuer Besitzer wählen.</span>
+            <ul className="companion-list" style={{ marginTop: 8 }}>
+              {data.orphanCompanions.map((k) => (
+                <li key={k.id}>
+                  <Link to={`/charakter/${k.id}`}>
+                    {k.name}
+                    {k.groupId != null && data.groups.find((g) => g.id === k.groupId) && (
+                      <span className="muted"> ({data.groups.find((g) => g.id === k.groupId)!.name})</span>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {data.characters.length === 0 && (
           <p className="muted">
             Noch keine Charaktere.{' '}

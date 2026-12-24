@@ -223,5 +223,5 @@ Charakteren verwendet werden, sind gegen Löschen geschützt.
 ## Tests
 
 ```bash
-npm test    # Regelwerk-Engine gegen bekannte Werte
+npm test    # Typprüfung (samt unbenutztem Code), Regelwerk-Engine und Server
 ```

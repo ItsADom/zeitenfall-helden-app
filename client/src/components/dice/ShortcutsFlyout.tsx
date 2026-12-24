@@ -12,7 +12,7 @@ import type { RollableProbe } from './rollableProbes';
 // `editHref` statt einer festen, an charId hängenden Verlinkung.
 //
 // ZWEITE, getrennte Gruppe darunter (nur bei charId gesetzt): 📌-favorisierte
-// Talente/Zauber-Fähigkeiten (Talente.tsx/AbilityManager.tsx) — echte Proben
+// Talente/Zauber-Fähigkeiten (Talente.tsx/AbilityTable.tsx) — echte Proben
 // statt eines rohen Würfelausdrucks, deshalb ein eigener onPickFavorite statt
 // über onPick zu laufen. Immer öffentlich, wie die Freitext-Favoriten oben.
 export default function ShortcutsFlyout({

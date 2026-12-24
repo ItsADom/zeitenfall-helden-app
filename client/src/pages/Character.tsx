@@ -1,17 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import type { DynTab } from '@shared/dynamicSections';
-import { defaultTabKeys, dynTabId, orderTabKeys } from '@shared/tabOrder';
+import { BUILTIN_TAB_LABELS, defaultTabKeys, dynTabId, orderTabKeys } from '@shared/tabOrder';
 import { wikiSlug } from '@shared/wikiSlug';
 import { apiGet, apiPut } from '../api';
 import { useAuth } from '../App';
 import CharacterSidebar from '../components/CharacterSidebar';
+import { CompanionOwnerLine, SidebarCompanions } from '../components/Companions';
 import { LinkedBanner, SheetSwitcher, sheetLabel } from '../components/SheetSwitcher';
 import type { LinkedHint } from '../components/SheetSwitcher';
 import { tabKeyDomain } from '@shared/sheetDomains';
 import { ladeZiele } from '../wiki/api';
 import type { Catalogs, FullData, LanguageCatalogRow, LanguageScriptLink, RaceCatalogRow, TalentCatalogRow } from '../components/charSheet';
-import { CharCtx, useCharSheet, useChar } from '../components/charSheet';
+import { CharCtx, familieVon, useCharSheet, useChar } from '../components/charSheet';
 import { DisplayModeProvider } from '../components/displayMode';
 import { useCharHeadHeight, useTabsHeight } from '../components/stickyChrome';
 import { TableLayoutProvider } from '../components/tableLayout';
@@ -23,6 +23,8 @@ import TalenteTab from '../tabs/Talente';
 import WaffenNeuTab from '../tabs/WaffenNeu';
 import ZauberTab from '../tabs/Zauber';
 import FaehigkeitenTab from '../tabs/Faehigkeiten';
+import VorteileTab from '../tabs/Vorteile';
+import KoerperTab from '../tabs/Koerper';
 import SprachenTab from '../tabs/Sprachen';
 import SummaryView from '../tabs/Summary';
 
@@ -39,10 +41,20 @@ import SummaryView from '../tabs/Summary';
 export { useChar };
 export type { Catalogs, FullData, LanguageCatalogRow, LanguageScriptLink, RaceCatalogRow, TalentCatalogRow };
 
-// Eingebaute Reiter, deren Anzeigetext vom Schlüssel abweicht (siehe
-// MOVABLE_BUILTIN_TAB_KEYS in tabOrder.ts).
-const BUILTIN_TAB_LABELS: Record<string, string> = {
-  WaffenNeu: 'Waffen',
+
+// Tabs whose values are typed straight into the page and saved at once: only
+// they are guarded by „Bearbeiten" (free content tabs too, see `geschuetzt`).
+// Everywhere else changes go through a dialog with „Speichern", an explicit
+// tool or a two-click button, so there is nothing to guard.
+const GESCHUETZTE_REITER = new Set(['Heldenbrief', 'Talente', 'Sprachen']);
+
+const bearbeitenKey = (charId: number) => `bogen.bearbeiten:${charId}`;
+const bearbeitenGemerkt = (charId: number) => {
+  try {
+    return sessionStorage.getItem(bearbeitenKey(charId)) === '1';
+  } catch {
+    return false;
+  }
 };
 
 export default function CharacterPage() {
@@ -67,8 +79,8 @@ export default function CharacterPage() {
   const sheetParam = Number(searchParams.get('sheet')) || undefined;
 
   const {
-    sheetId, info, setInfo, access, summary, data, setData, stats, catalogs, loading, error,
-    update, flush, reload, saveState, setSaveState, rollCtx, requestCtx, reloadTick, dynDirty,
+    sheetId, info, access, summary, data, stats, catalogs, loading, error,
+    update, sektionen, setTableWidths, moveItem, flush, reload, saveState, rollCtx, requestCtx,
   } = useCharSheet(charId, viewAs || undefined, sheetParam);
 
   // Aktiver Reiter: normalerweise der Heldenbrief, aber ein ?tab=-Parameter
@@ -89,10 +101,20 @@ export default function CharacterPage() {
     setSearchParams(next, { replace: true });
   };
   const [printing, setPrinting] = useState(false);
-  // Nur-Lesen ist der Normalfall: das Blatt öffnet sich zum Ansehen, Bearbeiten
-  // wird bewusst eingeschaltet. Absichtlich NICHT gemerkt — jedes Öffnen fängt
-  // wieder geschützt an, sonst wäre der Schutz nach dem ersten Mal weg.
-  const [editing, setEditing] = useState(false);
+  // Read-only is the normal state on the tabs in GESCHUETZTE_REITER; editing is
+  // switched on there on purpose. Remembered per character until the browser
+  // tab is closed, so a reload in the middle of levelling up doesn't end it.
+  const [bearbeiten, setBearbeiten] = useState<Record<number, boolean>>({});
+  const gemerkt = bearbeiten[charId] ?? bearbeitenGemerkt(charId);
+  const merkeBearbeiten = (an: boolean) => {
+    setBearbeiten((b) => ({ ...b, [charId]: an }));
+    try {
+      if (an) sessionStorage.setItem(bearbeitenKey(charId), '1');
+      else sessionStorage.removeItem(bearbeitenKey(charId));
+    } catch {
+      // Storage blocked: it then only lasts until the next reload.
+    }
+  };
 
   // Namensänderung: null = Anzeige, sonst der Entwurf im Eingabefeld.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
@@ -125,21 +147,19 @@ export default function CharacterPage() {
     </div>
   ) : null;
 
-  // Spaltenbreiten einer eingebauten Tabelle sichern. Wie beim Namen bewusst
-  // sofort statt über das entprellte Sammel-Speichern: es passiert genau einmal,
-  // beim Klick auf „Fertig". Der Server normalisiert und antwortet mit dem
-  // gespeicherten Satz — den übernehmen wir, damit Anzeige und Datenbank
-  // garantiert dasselbe zeigen.
-  const saveTableWidths = (key: string, widths: number[]) => {
-    setData((prev) => (prev ? { ...prev, tableWidths: { ...prev.tableWidths, [key]: widths } } : prev));
-    setSaveState('Speichere…');
-    apiPut<{ widths: number[] }>(`/api/characters/${charId}/table-widths?sheet=${sheetId}`, { key, widths })
-      .then((res) => {
-        setData((prev) => (prev ? { ...prev, tableWidths: { ...prev.tableWidths, [key]: res.widths } } : prev));
-        setSaveState(`Gespeichert (${new Date().toLocaleTimeString()})`);
-      })
-      .catch((e) => setSaveState(`Fehler beim Speichern: ${e instanceof Error ? e.message : e}`));
-  };
+  // The viewed form is gone (deleted here or elsewhere): back to the active one.
+  const bogenWeg = !!error && sheetParam !== undefined;
+  useEffect(() => {
+    if (!bogenWeg) return;
+    setSearchParams(
+      (alt) => {
+        const next = new URLSearchParams(alt);
+        next.delete('sheet');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [bogenWeg, setSearchParams]);
 
   // Reiter aus der URL übernehmen — für Zurück/Vorwärts und Deep-Links (z. B. der
   // „Einstellungen"-Zurücklink, der auf ?tab=… zeigt).
@@ -236,28 +256,11 @@ export default function CharacterPage() {
     next.set('sheet', String(id));
     setSearchParams(next, { replace: true });
   };
-  // Nach Änderungen an den Formen (anlegen, löschen, aktivieren, umbenennen): neu laden.
-  // War der betrachtete Bogen gelöscht, fällt die Ansicht auf den Standard (aktiv) zurück.
-  const sheetsChanged = async (view?: number) => {
-    if (view !== undefined) {
-      await viewSheet(view);
-      return;
-    }
-    if (sheetParam !== undefined) {
-      const res = await apiGet<{ character: { sheets?: { id: number }[] } }>(`/api/characters/${charId}?sheet=${sheetParam}`).catch(() => null);
-      if (!res || !res.character.sheets?.some((s) => s.id === sheetParam)) {
-        const next = new URLSearchParams(searchParams);
-        next.delete('sheet');
-        setSearchParams(next, { replace: true });
-        return;
-      }
-    }
-    // Still nachladen: der „Formen“-Dialog (anlegen, aktivieren, entkoppeln, verknüpfen) bleibt dabei offen.
-    await reload(true);
-  };
+  // Nach Änderungen an den Formen (anlegen, löschen, aktivieren, umbenennen) nachladen;
+  // der „Formen“-Dialog bleibt dabei offen.
+  const sheetsChanged = (view?: number) => (view !== undefined ? viewSheet(view) : reload());
 
   const tabs = data.tabs;
-  const setTabs = (fn: (t: DynTab[]) => DynTab[]) => setData((prev) => (prev ? { ...prev, tabs: fn(prev.tabs) } : prev));
 
   // Eingebaute und selbst angelegte Reiter in einer Liste — nur so lassen sie
   // sich gemeinsam sortieren. Was der Charakter nicht (mehr) hat, fällt hier
@@ -271,6 +274,9 @@ export default function CharacterPage() {
   // Eine andere Form hat unter Umständen den Reiter nicht, der gerade offen war.
   const shownKey = order.includes(activeKey) ? activeKey : 'Heldenbrief';
   const activeContentTab = tabByKey(shownKey);
+  const geschuetzt = !!activeContentTab || GESCHUETZTE_REITER.has(shownKey);
+  const kannBearbeiten = geschuetzt && !viewAs && !inspecting;
+  const editing = kannBearbeiten && gemerkt;
   // Mehrere Bögen: teilt diese Form den gerade offenen Reiter mit der Grundform?
   const linkedDomain = tabKeyDomain(shownKey);
   const linkedHint: LinkedHint | null =
@@ -295,6 +301,8 @@ export default function CharacterPage() {
     : key === 'Fähigkeiten' ? <FaehigkeitenTab />
     : key === 'Inventar' ? <InventarTab />
     : key === 'Ausrüstung' ? <AusruestungTab />
+    : key === 'Vorteile' ? <VorteileTab />
+    : key === 'Körper' ? <KoerperTab />
     : null;
 
   // Reiter verwalten (umbenennen, umsortieren, hinzufügen, löschen, Sichtbarkeit)
@@ -318,9 +326,8 @@ export default function CharacterPage() {
       return;
     }
     try {
-      const res = await apiPut<{ name: string }>(`/api/characters/${charId}/name`, { name: next });
-      setInfo((prev) => (prev ? { ...prev, name: res.name } : prev));
-      setSaveState(`Gespeichert (${new Date().toLocaleTimeString()})`);
+      await apiPut(`/api/characters/${charId}/name`, { name: next });
+      await reload();
       cancelName();
     } catch (e) {
       setNameError(e instanceof Error ? e.message : 'Fehler beim Speichern');
@@ -345,9 +352,9 @@ export default function CharacterPage() {
   };
 
   return (
-    <CharCtx.Provider value={{ charId, sheetId, groupId: info?.groupId ?? null, data, stats, catalogs, update, rollCtx, requestCtx }}>
-      <TableLayoutProvider widths={data.tableWidths ?? {}} save={saveTableWidths}>
-      <DisplayModeProvider mode={inspecting ? 'inspect' : editing ? 'edit' : 'readonly'}>
+    <CharCtx.Provider value={{ charId, sheetId, groupId: info?.groupId ?? info?.companion?.groupId ?? null, familie: familieVon(info), isCompanion: !!info?.companion, data, stats, catalogs, update, moveItem, reload, rollCtx, requestCtx }}>
+      <TableLayoutProvider widths={data.tableWidths ?? {}} save={setTableWidths}>
+      <DisplayModeProvider mode={inspecting || viewAs ? 'inspect' : editing ? 'edit' : 'readonly'}>
       <div className="screen-only">
         {viewAsBar}
         {inspecting && (
@@ -370,7 +377,7 @@ export default function CharacterPage() {
               </div>
               {/* Im Ansehen-als-Modus UND in der Verwaltungs-Einsicht bewusst
                   ausgeblendet: beides ist rein lesend. */}
-              {!viewAs && !inspecting && editing && (
+              {editing && (
                 <button className="small" onClick={() => setNameDraft(info.name)} title="Namen ändern" aria-label="Namen ändern">
                   ✏️
                 </button>
@@ -398,8 +405,18 @@ export default function CharacterPage() {
             </div>
           }
           <span className="muted">
-            Spieler: {info.ownerName} · Gruppe:{' '}
-            {info.groupId ? <Link to={`/gruppe/${info.groupId}`}>{info.groupName}</Link> : info.groupName}
+            {info.companion ?
+              <CompanionOwnerLine
+                companionId={charId}
+                companion={info.companion}
+                isGm={!!user.isGm && !viewAs && !inspecting}
+                onChanged={() => void reload()}
+              />
+            : <>
+                Spieler: {info.ownerName} · Gruppe:{' '}
+                {info.groupId ? <Link to={`/gruppe/${info.groupId}`}>{info.groupName}</Link> : info.groupName}
+              </>
+            }
             {info.tempGroups.length > 0 && <> · Event: {info.tempGroups.map((g) => g.name).join(', ')}</>}
             {wikiZielTitel !== undefined && (
               <>
@@ -419,7 +436,8 @@ export default function CharacterPage() {
               </>
             )}
             {/* Der Bogen-Umschalter steht in der Meta-Zeile, damit die Kopfleiste nicht höher wird. */}
-            {((info.sheets?.length ?? 0) > 1 || (info.ownerUserId === user.id && !viewAs && !inspecting)) && (
+            {/* A companion has no further forms. */}
+            {!info.companion && ((info.sheets?.length ?? 0) > 1 || (info.ownerUserId === user.id && !viewAs && !inspecting)) && (
               <>
                 {' · '}
                 <SheetSwitcher
@@ -436,20 +454,21 @@ export default function CharacterPage() {
           <span className="savestate">{saveState}</span>
           {/* Im Ansehen-als-Modus UND in der Verwaltungs-Einsicht gibt es
               nichts zu bearbeiten — ein Bearbeiten-Knopf wäre dort eine Falle
-              (die Verwaltung hat serverseitig ohnehin keine Schreibrechte). */}
-          {!viewAs && !inspecting && (
+              (die Verwaltung hat serverseitig ohnehin keine Schreibrechte).
+              Reiter, die nur über Dialoge ändern, brauchen ihn nicht. */}
+          {kannBearbeiten && (
             <button
               className={editing ? 'btn-action' : 'primary'}
               onClick={() => {
                 // Beim Verlassen sofort sichern statt auf die Entprellung zu
                 // warten: wer „Fertig" drückt, ist unter Umständen gleich weg.
                 if (editing) void flush();
-                setEditing((v) => !v);
+                merkeBearbeiten(!editing);
               }}
               title={
                 editing ?
                   'Bearbeiten beenden — das Blatt ist danach wieder geschützt'
-                : 'Blatt bearbeiten. Die laufenden Werte in der Seitenleiste gehen auch ohne das.'
+                : 'Werte auf Heldenbrief, Talente, Sprachen und eigenen Reitern bearbeiten. Alle anderen Reiter und die Seitenleiste gehen auch ohne das.'
               }
             >
               {editing ? '🔓 Fertig' : '🔒 Bearbeiten'}
@@ -499,7 +518,7 @@ export default function CharacterPage() {
         )}
         {activeContentTab ? (
           <ContentTabView
-            key={`${activeContentTab.id}:${reloadTick}`}
+            key={activeContentTab.id}
             basePath={`/api/characters/${charId}`}
             sheetId={sheetId}
             tab={activeContentTab}
@@ -507,18 +526,19 @@ export default function CharacterPage() {
             isFirst
             isLast
             showTabControls={false}
-            onDirtyChange={(d) => {
-              dynDirty.current = d;
-            }}
-            onSectionsChange={(secs) =>
-              setTabs((t) => t.map((x) => (x.id === activeContentTab.id ? { ...x, sections: secs } : x)))
-            }
+            speicher={sektionen}
           />
         ) : (
           builtinTab(shownKey)
         )}
           </div>
-          <CharacterSidebar />
+          <CharacterSidebar
+            extra={
+              !info.companion && (
+                <SidebarCompanions ownerId={charId} companions={info.companions ?? []} canCreate={access === 'edit' && !viewAs && !inspecting} />
+              )
+            }
+          />
         </div>
       </div>
       </DisplayModeProvider>
@@ -544,6 +564,7 @@ export default function CharacterPage() {
                     attributes={data.attributes}
                     isFirst
                     isLast
+                    speicher={sektionen}
                     showVisibility={false}
                     showTabControls={false}
                   />

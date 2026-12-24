@@ -1,31 +1,28 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Suspense, createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { UserInfo } from '@shared/types';
 import { apiGet, apiPost, setUnauthorizedHandler } from './api';
 import LoginPage from './pages/Login';
 import CharaktereePage from './pages/Charaktere';
 import GruppenPage from './pages/Gruppen';
 import ProfilPage from './pages/Profil';
-import AdminPage from './pages/Admin';
-import GroupPage from './pages/Group';
-import GroupOverviewPage from './pages/GroupOverview';
 import CharacterPage from './pages/Character';
-import VirtualTablePage from './pages/VirtualTable';
-import ChangelogPage from './pages/Changelog';
 import HomePage from './pages/Home';
-import EinstellungenPage from './pages/Einstellungen';
-import AbilityManagerPage from './pages/AbilityManager';
+import { InventarSuche } from './components/InventarSuche';
 import ModeToggle from './components/ModeToggle';
 import NavMenu from './components/NavMenu';
 import ProfileMenu from './components/ProfileMenu';
 import WikiNavLink from './wiki/NavLink';
-import WikiRoutes from './wiki/Routes';
 import { WikiNewsProvider } from './wiki/news';
+import { KatalogeProvider } from './live/kataloge';
 import { OverviewProvider } from './components/overview';
 import { RequestsProvider, PendingBadge } from './components/requests';
 import { DicePanelProvider, useDicePanel } from './components/dice/DicePanelProvider';
 import { WartungProvider } from './components/wartung';
+import { NeuigkeitenProvider } from './components/Neuigkeiten';
 import { NeustartOverlay } from './components/NeustartOverlay';
+import { Fehlergrenze, Fehlerseite } from './components/Fehlergrenze';
+import { useScrollMerker } from './components/scrollMerker';
 import WichtigerWurfOverlay from './components/dice/WichtigerWurfOverlay';
 import KonamiPartyOverlay from './components/KonamiPartyOverlay';
 import DicePanel from './components/dice/DicePanel';
@@ -34,6 +31,20 @@ import { useTopbarHeight } from './components/stickyChrome';
 import { isKnownTheme, useAnimations, useChatFontSize, useDiceIcons, useMode, useTheme } from './theme';
 import type { ChatFontSize, Mode } from './theme';
 import { reportEasterEggFound } from './easterEggs';
+import { lazyPage } from './lazyPage';
+
+// Rarely-first-visited, heavy pages load on demand (own chunks). Character stays
+// static on purpose: the dice dock and every sheet tab import from it anyway, so
+// splitting it would not shrink the first load.
+const AdminPage = lazyPage(() => import('./pages/Admin'));
+const GroupPage = lazyPage(() => import('./pages/Group'));
+const GroupOverviewPage = lazyPage(() => import('./pages/GroupOverview'));
+const VirtualTablePage = lazyPage(() => import('./pages/VirtualTable'));
+const ChangelogPage = lazyPage(() => import('./pages/Changelog'));
+const EinstellungenPage = lazyPage(() => import('./pages/Einstellungen'));
+const WikiRoutes = lazyPage(() => import('./wiki/Routes'));
+const WeltkartePage = lazyPage(() => import('./pages/Weltkarte'));
+const KalenderPage = lazyPage(() => import('./pages/Kalender'));
 
 // Geheimer "Chaos"-Modus (TODO.md „Secret chaos mode easter egg"): 5x schnell
 // auf den banner-fx-Streifen klicken löst kurzzeitig eine grelle, absichtlich
@@ -53,7 +64,7 @@ const CHAOS_DURATION_MS = 12000;
 // die Kompassrose der Startseite klicken dreht die ganze Oberfläche für die
 // Session auf den Kopf — bewusst OHNE Timeout, bleibt bis zum nächsten Klick
 // oder Reload so (kein localStorage: muss weder Reload noch Gerät überleben).
-// Ausgenommen der virtuelle Tisch (data-flip-suspended in App/styles.css) —
+// Ausgenommen der virtuelle Tisch (data-flip-suspended in App/styles/*) —
 // eine gespiegelte Kartenansicht würde dort tatsächlich stören, nicht nur
 // albern sein. Gleiche Abschalt-Begründung wie beim Chaos-Modus oben.
 const UPSIDE_DOWN_ENABLED = true;
@@ -145,6 +156,7 @@ export default function App() {
   const [upsideDown, setUpsideDown] = useState(false);
   const upsideDownClicksRef = useRef<number[]>([]);
   const location = useLocation();
+  useScrollMerker();
   const isVttRoute = location.pathname.endsWith('/tisch');
   useEffect(() => {
     document.documentElement.dataset.orientation = upsideDown ? 'flipped' : 'normal';
@@ -206,6 +218,7 @@ export default function App() {
       <ThemeControlsContext.Provider
         value={{ theme, setTheme, mode, setMode, anim, setAnim, diceIcons, setDiceIcons, chatFontSize, setChatFontSize, setOverrideTheme }}
       >
+      <KatalogeProvider>
       <OverviewProvider>
       <RequestsProvider enabled={user.isGm || user.isAdmin}>
       {/* Für alle: das Wiki gehört jedem, und das Abzeichen zählt, was seit dem
@@ -215,7 +228,8 @@ export default function App() {
           Ansage direkt weiterreichen kann. */}
       <WartungProvider>
       <DicePanelProvider>
-      {/* Chaos-Hue-Animation (styles.css) hängt an dieser Hülle, NICHT an body:
+      <NeuigkeitenProvider>
+      {/* Chaos-Hue-Animation (styles/*) hängt an dieser Hülle, NICHT an body:
           filter macht sein Element zum containing block für position:fixed-
           Nachkommen, und der Würfel-Dock/die Overlays unten sind bewusst
           außerhalb dieser Hülle, damit sie beim Scrollen während des Chaos-
@@ -232,13 +246,15 @@ export default function App() {
         <Link to="/" className="wordmark">Zeitenkompass</Link>
         {/* Auf dem Desktop ist .topbar-panel `display: contents` — die Einträge
             liegen dann wie früher direkt in der Leiste (Reihenfolge über `order`
-            in styles.css, weil der Hell/Dunkel-Schalter außerhalb sitzt). Schmal
+            in styles/*, weil der Hell/Dunkel-Schalter außerhalb sitzt). Schmal
             wird es das Aufklappfeld unter der Leiste. */}
         <div className={`topbar-panel${menuOpen ? ' open' : ''}`} id="topbar-panel">
           <NavMenu kind="charaktere" />
           <NavMenu kind="gruppen" />
           {/* Inhalt zuerst, Verwaltung danach — das Wiki gehört zu den Inhalten. */}
           <WikiNavLink />
+          <Link to="/karte">Karte</Link>
+          <Link to="/kalender">Kalender</Link>
           {/* Spielleiter verwalten zusätzlich Kataloge & Nutzer. „Einstellungen"
               liegt für alle Rollen im Profil-Flyout (unten) — und ist vom
               Charakterbogen aus direkt erreichbar. Route bleibt intern /verwaltung. */}
@@ -262,6 +278,7 @@ export default function App() {
         </div>
         {/* Hell/Dunkel liegt für ALLE direkt in der Kopfleiste; die Farbwelt-
             Auswahl (Farbwelt + Animation) ist auf die Einstellungen-Seite gewandert. */}
+        <InventarSuche />
         <ModeToggle />
         <button
           type="button"
@@ -275,6 +292,8 @@ export default function App() {
         </button>
       </header>
       <main>
+        <Fehlergrenze ersatz={<Fehlerseite />}>
+        <Suspense fallback={<p className="muted">Lade…</p>}>
         <Routes>
           <Route path="/" element={<HomePage onCompassClick={handleCompassClick} />} />
           <Route path="/charaktere" element={<CharaktereePage />} />
@@ -299,15 +318,28 @@ export default function App() {
           <Route path="/event/:id/uebersicht" element={user.isGm ? <GroupOverviewPage /> : <Navigate to="/charaktere" />} />
           <Route path="/event/:id/tisch" element={<VirtualTablePage />} />
           <Route path="/charakter/:id" element={<CharacterPage />} />
-          <Route path="/charakter/:id/zauber-faehigkeiten" element={<AbilityManagerPage />} />
+          <Route path="/charakter/:id/zauber-faehigkeiten" element={<AbilityManagerRedirect />} />
           {/* Splat-Route: das Wiki bringt seine eigenen Unterrouten mit. Steht
               vor dem Auffang-* darunter. */}
           <Route path="/wiki/*" element={<WikiRoutes />} />
+          <Route path="/karte" element={<WeltkartePage />} />
+          <Route path="/karte/:id" element={<WeltkartePage />} />
+          <Route path="/kalender" element={<KalenderPage />} />
           <Route path="/changelog" element={<ChangelogPage />} />
           <Route path="*" element={<Navigate to="/charaktere" />} />
         </Routes>
+        </Suspense>
+        </Fehlergrenze>
       </main>
       </div>
+      {/* Dock and overlays apart from the page: a crash in one leaves the other. */}
+      <Fehlergrenze
+        ersatz={
+          <button type="button" className="small dock-abgestuerzt" onClick={() => window.location.reload()}>
+            Chat abgestürzt: neu laden
+          </button>
+        }
+      >
       <DicePanelDock />
       {/* Over the dock (which it ends by flying into), but under the restart
           screen: a redeploy beats any performance. */}
@@ -315,15 +347,30 @@ export default function App() {
       {/* Geheimes Easter Egg (Konami-Code) — siehe KonamiPartyOverlay.tsx.
           Hört global auf die Tastatur, nicht nur im Chat-Eingabefeld. */}
       <KonamiPartyOverlay />
+      </Fehlergrenze>
       {/* Ganz zuletzt und außerhalb von <main>: der Wartebildschirm muss alles
           überdecken, den Würfel-Dock eingeschlossen. */}
       <NeustartOverlay />
+      </NeuigkeitenProvider>
       </DicePanelProvider>
       </WartungProvider>
       </WikiNewsProvider>
       </RequestsProvider>
       </OverviewProvider>
+      </KatalogeProvider>
       </ThemeControlsContext.Provider>
     </AuthContext.Provider>
   );
+}
+
+// The former „Zauber & Fähigkeiten verwalten" page is gone (spells and
+// abilities are edited in their tabs now); old links and bookmarks land on the
+// matching tab instead.
+function AbilityManagerRedirect() {
+  const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const params = new URLSearchParams({ tab: searchParams.get('from') === 'Fähigkeiten' ? 'Fähigkeiten' : 'Zauber' });
+  const sheet = searchParams.get('sheet');
+  if (sheet) params.set('sheet', sheet);
+  return <Navigate replace to={`/charakter/${id}?${params}`} />;
 }

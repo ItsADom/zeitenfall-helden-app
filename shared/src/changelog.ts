@@ -6,109 +6,12 @@
 //
 // Liegt bewusst in `shared`, nicht mehr im Client: die Changelog-Seite rendert
 // es UND der Server spiegelt neue Einträge nach Discord (siehe server/discord.ts).
-// Client-Import bleibt über die Re-Export-Hülle client/src/changelog.ts erhalten.
 
-// Kategorisierte Änderungen, ohne Datum/Titel/Version: die Bausteine, die
-// sowohl ein ganzer Eintrag als auch (bei mehreren gebündelten Funktionen,
-// siehe `features` unten) ein einzelner Funktionsblock trägt.
-export interface ChangelogBullets {
-  // Leere oder fehlende Gruppen werden nicht angezeigt.
-  added?: string[]; // „Neue Funktionen"
-  changed?: string[]; // „Änderungen"
-  fixed?: string[]; // „Bugfixes"
-  // Spielleiter/Verwaltung-exklusiv: steht IMMER als letzte Gruppe, nach
-  // added/changed/fixed, unabhängig davon, ob der Punkt inhaltlich eine neue
-  // Funktion, eine Änderung oder ein Bugfix ist: die Zielgruppe zählt hier
-  // mehr als die Art der Änderung. Einträge behalten trotzdem ihr „(Spielleiter)"-
-  // oder „(Verwaltung)"-Präfix, weil das die zwei Rollen innerhalb der Gruppe
-  // unterscheidet (siehe CLAUDE.md).
-  admin?: string[]; // „Spielleiter & Verwaltung"
-  // Ungegliederte Liste: für die Bestandseinträge (Alpha & frühe Versionen),
-  // die bewusst NICHT nachträglich in die Kategorien einsortiert werden. Neue
-  // Einträge nutzen stattdessen added/changed/fixed.
-  changes?: string[];
-}
-
-// Ein einzelner Funktionsblock innerhalb eines Eintrags, der mehrere große,
-// unabhängig voneinander gebaute Funktionen im selben Release bündelt (siehe
-// `ChangelogEntry.features`), trägt eigene kategorisierte Abschnitte, damit
-// z. B. Wiki- und Würfel-Punkte nicht in derselben „Neue Funktionen"-Liste
-// verschwimmen.
-export interface ChangelogFeature extends ChangelogBullets {
-  title: string;
-}
-
-export interface ChangelogEntry extends ChangelogBullets {
-  date: string; // ISO, z. B. '2026-08-08'
-  version?: string; // optional, erst bei echten Releases
-  title: string;
-  /**
-   * Nur gesetzt, wenn dieser Eintrag mehrere große, unabhängig entstandene
-   * Funktionen bündelt, die zufällig im selben Release landen (z. B. zwei
-   * fertige Features, die zusammen ausgeliefert werden). Eine gemeinsame
-   * Gruppen-Überschrift wie „Neue Funktionen" reicht dann nicht, um die
-   * Leser nicht durcheinanderzubringen: jeder Block bekommt eine eigene,
-   * deutlich abgesetzte Überschrift samt eigener added/changed/fixed/admin.
-   * Schließt die Felder aus `ChangelogBullets` auf Eintrags-Ebene NICHT aus,
-   * aber die Anzeige nutzt bei vorhandenem `features` nur die Blöcke darin;
-   * für den Normalfall (eine Funktion pro Eintrag) bleibt es bei den flachen
-   * Feldern oben.
-   */
-  features?: ChangelogFeature[];
-}
-
-// Ein anzuzeigender Abschnitt eines Eintrags. `label` ist leer für die
-// ungegliederten Bestandseinträge (dann ohne Überschrift gerendert).
-export interface ChangelogGroup {
-  label: string;
-  items: string[];
-}
-
-// Reihenfolge und Überschriften der kategorisierten Abschnitte. Eine Stelle für
-// Client-Anzeige UND Discord-Spiegel.
-const CHANGELOG_GROUP_ORDER: { key: 'added' | 'changed' | 'fixed' | 'admin'; label: string }[] = [
-  { key: 'added', label: 'Neue Funktionen' },
-  { key: 'changed', label: 'Änderungen' },
-  { key: 'fixed', label: 'Bugfixes' },
-  // Zuletzt, nicht nach Art sortiert: siehe Kommentar an `admin` in ChangelogEntry.
-  { key: 'admin', label: 'Spielleiter & Verwaltung' },
-];
-
-// Liefert die anzuzeigenden Abschnitte EINES Bausteins (ganzer Eintrag ohne
-// `features`, oder ein einzelner Funktionsblock daraus): entweder die
-// kategorisierten (nicht-leeren) Gruppen in fester Reihenfolge oder (für
-// Bestandseinträge) eine einzige unbeschriftete Gruppe aus `changes`.
-export function changelogGroups(e: ChangelogBullets): ChangelogGroup[] {
-  const grouped = CHANGELOG_GROUP_ORDER.map(({ key, label }) => ({ label, items: e[key] ?? [] })).filter(
-    (g) => g.items.length > 0,
-  );
-  if (grouped.length > 0) return grouped;
-  return e.changes && e.changes.length > 0 ? [{ label: '', items: e.changes }] : [];
-}
-
-// --- Text für Discord ---
-//
-// Die App zeigt einen Eintrag schlicht, wie er getippt ist. Der Discord-Spiegel
-// (server/src/discord.ts) postet denselben Text dagegen als Markdown, wo `*`, `_`,
-// `~`, `|` und Backticks Formatierung sind: „2*Athletik" und weiter hinten
-// „2*Akrobatik" setzten den Text dazwischen kursiv. discordMarkdown() maskiert diese
-// Zeichen mit einem Backslash, damit sie literal erscheinen. Mehr nicht: Formeln
-// werden nicht hervorgehoben, sie stehen so da, wie sie im Eintrag stehen.
-const MD_SONDERZEICHEN = /[\\*_~|`]/g;
-
-export function discordMarkdown(text: string): string {
-  return text.replace(MD_SONDERZEICHEN, '\\$&');
-}
-
-// Bekannter Fehler: wird auf der Changelog-Seite als eigener Abschnitt
-// gezeigt (unter „Demnächst", über der Historie). Rein informativ für Spieler;
-// wird NICHT nach Discord gespiegelt (der Server liest nur CHANGELOG).
-export interface KnownBug {
-  title: string; // knappe Überschrift, z. B. „Porträt lädt nicht"
-  description?: string; // optional: ein, zwei Sätze zum Problem
-  workaround?: string; // optional: „So kommst du vorerst weiter"
-  status?: string; // optional: kurzer Stand, z. B. „in Arbeit", „bekannt"
-}
+// Typen und Darstellung stehen in changelogFormat.ts, hier nur die Texte: der
+// Client darf diese Datei nicht einbinden, sonst stünden die Entwürfe (Einträge
+// ohne `version`) lesbar in seinem öffentlich abrufbaren Skript. Er bekommt die
+// veröffentlichten Einträge über GET /api/changelog.
+import type { ChangelogEntry, KnownBug } from './changelogFormat.js';
 
 // Bekannte, noch offene Fehler. Leeren, wenn nichts ansteht, dann wird der
 // Abschnitt gar nicht erst gezeigt. Behobenes hier entfernen (die Behebung
@@ -130,31 +33,13 @@ export interface KnownBug {
 //     sagen ist (fehlende werden einfach nicht gezeigt).
 //   • Spieler-Sicht, sachlich und knapp; kein Fehler-Tracker.
 //   • Wird NICHT nach Discord gespiegelt (der Server liest nur CHANGELOG).
-export const KNOWN_BUGS: KnownBug[] = [
-  {
-    title: 'Seltsames Scrollverhalten',
-    description: 'Seiten scrollen zurück nach oben, wenn man sie wieder in den Fokus nimmt.',
-    status: 'in Arbeit',
-  },
-  {
-    title: 'Keine Umrechnung zwischen Münzsorten',
-    description: 'Höhere Werte lassen sich noch nicht automatisch in andere Münzsorten desselben Systems umrechnen (z. B. Silbertaler in Dublonen). Das braucht noch weitere Entwicklung.',
-    status: 'in Arbeit',
-  },
-  {
-    title: 'Bank-Beutel zeigt alle Münzsorten statt der höchsten',
-    description: 'Eine echte Bank würde Geld normalerweise in der höchsten Münzsorte lagern (z. B. Dublonen in Aventurien), statt jede Sorte einzeln vorzuhalten wie ein normaler Geldbeutel. Das braucht noch Feinschliff.',
-    status: 'in Arbeit',
-  },
-];
+export const KNOWN_BUGS: KnownBug[] = [];
 
 // Vorschau auf Geplantes: wird auf der Changelog-Seite immer ganz oben als
 // eigener Abschnitt gezeigt (ohne Version/Datum). Leeren, wenn nichts ansteht.
 export const COMING_SOON: string[] = [
-  'Erweiterte Bearbeiten-Dialoge Zauber/Fähigkeiten (Gegenstände haben ihren bereits).',
-  'Eigene Bögen für Tiere und Begleiter.',
-  'Mehr Farbthemen und ein ruhigeres Standard-Design.',
-  'Visuelles Feintuning'
+  'Begleiter mit eigenem Bogen: Tiere, Vertraute oder Gefolgsleute wie ein Knappe, mit eigenen Werten, Talenten, Gegenständen und Wunden und einer eigenen Marke am Virtuellen Tisch.',
+  'Perks für außergewöhnliche Werte: Attribute ab 20 öffnen eigene Bäume, in denen sich jeder Punkt über 20 einsetzen lässt. Namen, Wirkungen und Zahlen der Perks stehen noch nicht fest.',
 ];
 
 // Neueste Einträge zuerst: neuen Eintrag also OBEN in die Liste einfügen.
@@ -214,7 +99,209 @@ export const COMING_SOON: string[] = [
 //   • Der Discord-Spiegel postet automatisch jeden Eintrag, der NEUER ist als der
 //     zuletzt gepostete (per Version/Datum+Titel erkannt), also einfach oben
 //     einfügen und beim nächsten Serverstart geht er raus.
-export const CHANGELOG: ChangelogEntry[] = [
+export const CHANGELOG: readonly ChangelogEntry[] = [
+  {
+    date: '2026-12-24',
+    version: '1.0.0',
+    title: 'Das Ende des Weges, der Beginn der Reise',
+    tour: 'weltkarte-kalender',
+    features: [
+      {
+        title: 'Weltkarte',
+        added: [
+          'Neue Seite „Karte“ in der Kopfleiste: eine zoombare Weltkarte, auf der jede Gruppe ihr eigenes Wissen über die Welt sammelt. Was eine Gruppe verändert, etwa ein erobertes Gebiet oder ein zerstörtes Dorf, ändert sich nur auf ihrer Karte.',
+          'Orte lassen sich mit einem Typ (z. B. Stadt, Gasthaus, Ruine) auf die Karte setzen, umbenennen und verschieben. Zu jedem Ort gehören Einträge mit Thema, etwa über eine Person, Handel, Gerüchte oder Gefahren.',
+          'Orte und Einträge einer Gruppe sind ein gemeinsames Notizbuch: Alle Mitglieder sehen und bearbeiten sie, andere Gruppen sehen davon nichts. Was die Spielleitung aufdeckt, erscheint dort sofort, gegebenenfalls unter dem Namen, unter dem die Gruppe den Ort kennt.',
+          'Suche und Filter nach Ortstyp, Thema der Einträge und Herkunft. Bei vielen Einträgen hat ein Ort zusätzlich eine eigene Suche.',
+          'Man berichtet von einem seltsamen Krieger, der mit einem Otterwesen durch die Lande reist.',
+          'Reiserechner: Eine Route aus Wegpunkten wird in Etappen mit eigener Reiseart, eigenem Tempo, Reisestunden pro Tag und Gelände aufgeteilt. Ergebnis sind Strecke, Stunden in Bewegung und Reisetage. Strecken lassen sich auch von Hand eintragen.',
+          'Gebiete und Linien: Ebenen wie Reviere, Reiche, Grenzen oder Wege haben eine Legende in der Seitenleiste und lassen sich ein- und ausblenden. Ein Klick auf einen Legendeneintrag hebt dessen Gebiete hervor. Gebiete, von denen nur der Umriss bekannt ist, erscheinen schraffiert und ohne Namen.',
+          'Mehrere Karten: Die Kartenauswahl in der Werkzeugleiste wechselt zwischen Kontinenten, Ebenen oder anderen Welten. Auch ein Ort kann eigene Karten haben, etwa einen Stadtplan oder die Stockwerke eines Gebäudes, auf denen sich wieder Orte setzen lassen. Gruppen können eigene Karten anlegen, die nur sie sehen.',
+          'Ortspläne: Eine Szene am Virtuellen Tisch lässt sich als Plan an einem Ort speichern und erscheint dann auf der Weltkarte. Umgekehrt wird ein Plan zur neuen Szene. Verborgenes bleibt dabei verborgen. Für Spieler gibt es dafür das neue Tisch-Recht „Ortspläne“.',
+        ],
+        admin: [
+          '(Spielleiter) Die Auswahl „Gruppe im Blick“ hebt hervor, was eine Gruppe kennt: Unbekannte Orte erscheinen blass auf der Karte und am Ende der Liste. Die Einträge eines Ortes stehen in drei Gruppen: bekannt, noch unbekannt (blass) und aus anderen Zeitlinien (zugeklappt). Kennt die Gruppe einen Ort unter eigenem Namen, steht dieser Name vorn und der echte darunter. Neue Orte und Einträge sind dann gleich für diese Gruppe aufgedeckt. Farbige Punkte an jedem Eintrag zeigen, welche Gruppen ihn sehen.',
+          '(Spielleiter) Orte und Notizen von Gruppen lassen sich übernehmen: Ein Gruppenort wird mit einem Ort der Spielleitung zusammengeführt (Notizen und Karten ziehen mit um, die Gruppe kennt den Ort weiter unter ihrem Namen) oder selbst zum Ort der Spielleitung. Eine Gruppennotiz wird, auf Wunsch umformuliert, zu Wissen der Spielleitung und lässt sich dann weiteren Gruppen aufdecken. Übernommenes kann die Gruppe danach nicht mehr bearbeiten.',
+          '(Spielleiter) Weitere Karten wie Kontinente oder Ebenen werden in der Kartenauswahl angelegt, sortiert und gelöscht. Sie sind sofort für alle Gruppen sichtbar, ihre Orte wie gewohnt erst nach dem Aufdecken. Karten an Orten sind dagegen zunächst Entwürfe, bis sie freigegeben werden. Der Maßstab wird einmalig über eine gemessene Strecke mit bekannter Länge festgelegt.',
+          '(Spielleiter) Gebiete und Linien werden am Rechner gezeichnet: Eine Fläche entsteht Punkt für Punkt und schließt sich mit einem Klick auf den Startpunkt. Ecken rasten an benachbarten Gebieten ein und bleiben mit ihnen verbunden, sodass eine gemeinsame Grenze beim Verschieben auf beiden Seiten mitzieht. Im Zeichenmodus ist eine Übersicht der Tastenkürzel eingeblendet.',
+          '(Spielleiter) Im Modus „Bearbeiten“ lassen sich Ecken verschieben, einfügen und löschen. Je Gebiet werden Name und Legendeneintrag (vorhanden oder neu) festgelegt sowie für jede Gruppe, ob sie das Gebiet nicht kennt, nur seinen Umriss oder alles. Legende und Ebene lassen sich dort umbenennen, umfärben, sortieren und löschen. Ein Rechtsklick auf ein Gebiet öffnet dessen Angaben auch ohne diesen Modus.',
+          '(Spielleiter) Ebenen lassen sich auf bestimmte Gruppen begrenzen: Mit „Gruppe im Blick“ blendet „Ausblenden“ eine Ebene für diese Gruppe aus, unter „weitere Ebenen“ lässt sie sich wieder hinzufügen. Ohne Gruppe im Blick legt „Gilt für …“ im Modus „Bearbeiten“ alle Gruppen auf einmal fest.',
+          '(Spielleiter) Zeitlinien: Mit „Gruppe im Blick“ zeigt die Karte die Welt dieser Gruppe, erkennbar am Rahmen in der Gruppenfarbe. Änderungen an Orten (Typ, Name, Lage) und Gebieten gelten dann nur für diese Gruppe, und Gebiete lassen sich auch nur für sie anlegen. Einträge der Spielleitung lassen sich für eine Gruppe als „gilt nicht mehr“ markieren; nach einer Typänderung schlägt eine Liste die betroffenen Einträge vor. Ohne Gruppe im Blick zeigt jeder Ort und jedes Gebiet, wo welche Gruppe abweicht, mit „↺ Kanon“ als Weg zurück.',
+        ],
+      },
+      {
+        title: 'Kalender',
+        added: [
+          'Neue Seite „Kalender“ in der Kopfleiste: Jede Gruppe hat ihr eigenes heutiges Datum nach der Zwölfgöttlichen Zeitrechnung (Monate Januar bis Dezember, das Jahr beginnt im Juli, die fünf Namenlosen Tage stehen außerhalb der Woche).',
+          'Jeden Tag würfelt reihum ein anderer Spieler der Gruppe das Wetter. Bei einer 1 oder 20 folgt ein zweiter Wurf, der daneben vermerkt wird. Der Wurf erscheint im Chat und bleibt am Tag stehen.',
+          'Zu jedem Tag lassen sich Einträge schreiben, auf Wunsch mit einer Uhrzeit versehen und mit einem bekannten Ort der Weltkarte verknüpft. Einträge anderer Gruppenmitglieder lassen sich um Anmerkungen ergänzen.',
+          'Reisen erscheinen im Kalender als farbiges Band vom Aufbruch bis zur Ankunft. Sie lassen sich mit „In den Kalender…“ aus dem Reiserechner übernehmen oder direkt im Kalender anlegen. Alle Mitglieder der Gruppe können eine Reise verlängern, vorzeitig enden lassen oder löschen. Das heutige Datum bleibt davon unberührt.',
+        ],
+        admin: [
+          '(Spielleiter) „Neuer Spieltag“ heißt bei festen Gruppen jetzt „Neuer Tag“ und rückt zusätzlich den Kalender einen Tag weiter und ruft den nächsten Wettermacher auf. Auf der Kalenderseite gibt es denselben Knopf.',
+          '(Spielleiter) „Datum setzen“ springt auf ein beliebiges Datum. Ein Sprung nach vorn setzt Schicksalspunkte und Training einmal zurück, ein Sprung zurück gilt als Korrektur und ändert nichts weiter.',
+          '(Spielleiter) Je Gruppe einstellbar: Jahreszählung, Alternativnamen der Monate und die Reihenfolge der Wettermacher. Fehlt jemand, würfelt die Spielleitung stellvertretend; Würfe lassen sich korrigieren. Einträge und Reisen der Spielleitung können nur für sie sichtbar sein.',
+        ],
+      },
+      {
+        title: 'Bildergalerie für Häuser',
+        added: [
+          'Jedes Haus im Gruppeninventar hat eine eigene Bildergalerie, etwa für Grundrisse und Referenzfotos. Sie öffnet sich über „Galerie“ neben „Häuser verwalten“; das Haus wird im Dialog gewählt. Hochladen, ansehen, umbenennen und löschen können alle Gruppenmitglieder.',
+          'Ein Klick auf ein Bild öffnet die Großansicht mit Vor- und Zurück-Wechsel (Pfeiltasten oder Knöpfe), Zoom (Mausrad, Fingergeste oder Knöpfe) und Verschieben.',
+          'In der Großansicht legt „Auf den Tisch legen“ eine Kopie des Bildes auf die aktuelle Szene des Virtuellen Tisches, wo es sich wie jedes andere Tischbild verschieben und skalieren lässt. Wer Bilder auf dem Tisch ablegen darf, richtet sich nach den Tisch-Rechten. Die Spielleitung kann das Bild verborgen ablegen.',
+        ],
+      },
+      {
+        title: 'Häuser und Räume bei Gegenständen',
+        changed: [
+          'Haus und Raum eines Gegenstands im Gruppeninventar werden jetzt aus einer Liste gewählt statt frei getippt. Über „+ Neues Haus…“ und „+ Neuer Raum…“ lassen sich neue Einträge direkt im Dialog anlegen. Ein getippter Name, der einem vorhandenen bis auf Groß- und Kleinschreibung gleicht, wird auf den vorhandenen gesetzt.',
+          'Bisher nur an Gegenständen getippte Häuser und Räume erscheinen automatisch auch unter „Häuser verwalten“.',
+          'Das Gruppeninventar hat keinen eigenen Bearbeiten-Schalter mehr: „+ Behälter“ und „+ Gegenstand“ stehen immer bereit.',
+        ],
+      },
+      {
+        title: 'Geheime Texte bei Gegenständen',
+        added: [
+          'Gegenstände können geheime Texte tragen, die nach und nach aufgedeckt werden. Aufgedeckte Texte stehen unter der Notiz, die wie bisher frei bearbeitbar bleibt. Ein „???“ an dieser Stelle deutet an, dass es noch etwas herauszufinden gibt.',
+        ],
+        fixed: [
+          'Wird ein Gegenstand mit verdeckten Werten dupliziert oder ein Stück vom Stapel verwendet, behält die Kopie jetzt ihre verdeckten Boni, Rüstungs-, Haltbarkeits- und Waffenwerte. Bisher gingen sie dabei verloren.',
+        ],
+        admin: [
+          '(Spielleiter) Geheime Texte werden im Gegenstands-Dialog unter „Boni & Notiz“ angelegt und dort einzeln in beliebiger Reihenfolge aufgedeckt. Je Text ist wählbar, ob er vorher als „???“ angedeutet wird oder ganz unsichtbar bleibt. Das Aufdecken lässt sich nicht rückgängig machen.',
+        ],
+      },
+      {
+        title: 'Änderungen erscheinen sofort',
+        changed: [
+          'Änderungen anderer erscheinen jetzt überall ohne Neuladen und ohne Wechsel des Fensters: auf dem Charakterbogen, der Gruppenseite, der Karte, im Kalender und im Wiki. Deckt die Spielleitung etwa einen verborgenen Wert auf, sehen ihn alle im selben Moment.',
+          'Eigene Eingaben bleiben dabei erhalten. Bearbeiten mehrere Personen gleichzeitig dieselbe Seite, werden die Änderungen zusammengeführt, statt dass das spätere Speichern das frühere überschreibt. Nur wenn beide genau dasselbe Feld ändern, zählt die spätere Eingabe.',
+        ],
+        admin: [
+          '(Spielleiter) Die Gruppenübersicht und die Seitenleiste am Virtuellen Tisch folgen Änderungen an den Bögen jetzt sofort statt in festen Abständen.',
+          '(Spielleiter) Jede Karte der Gruppenübersicht zeigt, wie viele Trainings- und Lesesitzungen heute eingetragen sind.',
+        ],
+      },
+      {
+        title: 'Bearbeiten-Modus nur noch, wo er nötig ist',
+        changed: [
+          'Den Knopf „Bearbeiten“ gibt es nur noch auf Heldenbrief, Talente, Sprachen und eigenen Reitern, also dort, wo Werte direkt auf der Seite eingetippt werden. Alle anderen Reiter lassen sich jederzeit ändern, ohne ihn einzuschalten.',
+          'Der Bearbeiten-Modus bleibt je Charakter auch nach dem Neuladen eingeschaltet, bis er beendet oder der Browser-Tab geschlossen wird.',
+          'Waffen, Waffenloser Kampf und Kampfstile werden über einen Dialog angelegt und bearbeitet. Die aufgeklappte Karte zeigt nur noch die Werte; der Munitionsbestand lässt sich dort weiterhin direkt ändern.',
+          'Name, Kapazität und Gewichtsreduktion eines Behälters stehen jetzt in dessen Dialog („Bearbeiten“ im Kopf des Behälters), auch im Gruppeninventar. Natürliche Rüstung und Traglast-Bonus haben eigene kleine Dialoge.',
+          'Das Mausrad verstellt keine Zahlenfelder mehr. Bisher konnte Scrollen direkt nach einem Klick in ein Feld unbemerkt den Wert ändern.',
+        ],
+      },
+      {
+        title: 'Eingaben in Dialogen',
+        changed: [
+          'Ein Klick neben einen Dialog, die Escape-Taste oder das ✕ verwirft Eingaben nicht mehr ohne Rückfrage. Ohne Änderungen schließt der Dialog wie bisher sofort.',
+          'Der Wechsel der Währung eines Geldbeutels fragt jetzt nach, wenn sich Münzen darin befinden, und nennt, was dabei verloren geht. Das gilt auch für die Gruppenkasse.',
+          'Beim Anlegen eines Gegenstands steht „Gegenstand anlegen“ bereit, sobald ein Name eingetragen ist. Die übrigen Schritte sind freiwillig.',
+        ],
+        fixed: [
+          '„Duplizieren“, „Verschieben“ und „Ladung verwenden“ im Gegenstands-Dialog übernehmen jetzt vorher eingetippte Änderungen. Bisher gingen sie dabei verloren.',
+        ],
+      },
+      {
+        title: 'Zauber und Fähigkeiten',
+        changed: [
+          'Zauber und Fähigkeiten werden jetzt direkt in den Reitern „Zauber“ und „Fähigkeiten“ angelegt und bearbeitet: „+ Zauber“ bzw. „+ Fähigkeit“ öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten. Über den Griff ⠿ lässt sich die Reihenfolge ändern. Die eigene Seite „Zauber & Fähigkeiten verwalten“ entfällt.',
+          'Element und Kategorie sind freie Felder. Bereits verwendete Werte werden beim Tippen vorgeschlagen; die getrennt gepflegten Listen dafür entfallen.',
+          'Der alte Reiter „Zauber/Fähigkeiten“ wird, wo noch nicht geschehen, automatisch in die neue Liste übernommen. Ein leerer alter Reiter verschwindet. Einer mit Inhalt bleibt als „Zauber/Fähigkeiten (alt)“ erhalten und lässt sich nach dem Vergleichen löschen.',
+        ],
+        fixed: [
+          'Bearbeiten zwei Personen gleichzeitig die Zauber oder Fähigkeiten desselben Charakters (etwa Spielleitung und Spieler), überschreibt das spätere Speichern nicht mehr die Änderungen der anderen Person.',
+          'Der Speichern-Button wurde außerdem weicher gepolstert, damit hektisches Klicken weniger wehtut.',
+        ],
+      },
+      {
+        title: 'Vorteile & Nachteile',
+        added: [
+          'Vorteile, Nachteile, Titel und Professionsboni können Boni tragen, genau wie Gegenstände: etwa +1 KO, +2 auf ein Talent oder −10 kg Traglast. Diese Boni wirken dauerhaft, solange der Eintrag besteht, und fließen in Bogen und Würfe ein.',
+        ],
+        changed: [
+          'Der Reiter „Vorteile & Nachteile“ ist jetzt ein fester Reiter mit vier Tabellen (Professionsboni, Vorteile, Nachteile, Titel / Orden) und funktioniert wie die Reiter „Zauber“ und „Fähigkeiten“: „+ Vorteil“ usw. öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten. Im Dialog lässt sich die Art eines Eintrags auch nachträglich ändern.',
+          'Die bisherigen Einträge wurden übernommen. Spalten, die es im neuen Reiter nicht mehr gibt (etwa GP), stehen in der Notiz des Eintrags. Weitere Tabellen des alten Reiters, etwa „20+ Perks“, bleiben im Reiter „Vorteile (alt)“ erhalten.',
+          'Ob Gruppenmitglieder die Vorteile & Nachteile sehen, wird jetzt wie bei Talenten oder Sprachen in den Einstellungen unter „Sichtbarkeit“ festgelegt.',
+          'Formeln wurden so überarbeitet, dass sie sich subjektiv fairer anfühlen, objektiv aber identisch bleiben.',
+        ],
+      },
+      {
+        title: 'Lernfortschritt und TaW',
+        changed: [
+          'Neben dem Lernfortschritt von Zaubern und Fähigkeiten und neben dem TaW von Talenten erhöhen oder senken kleine Pfeile (▲/▼) den Wert um 1, ohne die Zahl neu zu tippen. In sehr schmalen Spalten werden die Pfeile ausgeblendet; die Pfeiltasten der Tastatur funktionieren dort weiterhin.',
+        ],
+      },
+      {
+        title: 'Körper',
+        added: [
+          'Neuer Reiter „Körper“: eine Körperansicht von vorne und hinten, auf der Wunden, Narben, Brandmale, Tätowierungen, Muttermale und magische Male an der Stelle eingetragen werden, an der sie sitzen. Ein Klick auf die Figur setzt einen Punkt und Ziehen zeichnet einen Strich, etwa für eine lange Narbe. Mit „Verschieben“ lassen sich Markierungen versetzen, und jeder Eintrag hat Bezeichnung, Herkunft und Notiz.',
+          'Zur Wahl stehen die Körperformen schlank, kräftig, klein & stämmig und Vierbeiner (mit Ansicht von links und rechts). Die Körperform lässt sich im Reiter umstellen.',
+          'Da sie jetzt einen Körper hat, bemerkt die App besonders knappe Fehlschläge mit deutlichem Mitgefühl.',
+          'Unter dem Körper stehen zwei Listen: Wunden sowie Narben & Male. Wer einen Bogen ansehen darf, sieht auch dessen Körper. Jede Form eines Gestaltwandlers hat ihren eigenen Körper.',
+        ],
+        changed: [
+          'Die Wundzähler in der Seitenleiste und an der Marke am Tisch zählen jetzt die Wunden aus dem Reiter Körper. „+“ trägt eine Wunde ohne Ort ein, deren Stelle sich später festlegen lässt. „−“ fragt, welche Wunden verheilen, auch mehrere auf einmal, und ob sie Narben hinterlassen. Bereits eingetragene Wunden erscheinen als Wunden ohne Ort.',
+        ],
+      },
+      {
+        title: 'Inventar durchsuchen und sortieren',
+        added: [
+          'Die Lupe in der Kopfleiste oder "Strg+K" öffnet auf jeder Seite eine Suche nach Gegenständen, im Inventar des aktiven Charakters und im Gruppeninventar. Gesucht wird nach Name und Kategorie; jeder Treffer zeigt, wo der Gegenstand liegt.',
+          'Unter „Häuser verwalten“ lassen sich Häuser und Räume des Gruppeninventars aus dieser Suche ausblenden, etwa ein Bankschließfach. Das gilt für die ganze Gruppe. Ein Treffer dort zeigt die Suche als Zahl an und auf Knopfdruck vollständig.',
+          'Jeder Behälter hat im Kopf eine eigene Sortierung für seinen Inhalt: nach Name, Gewicht oder Anzahl, jeweils innerhalb der Kategorien. Die eigene Reihenfolge bleibt dabei erhalten und lässt sich jederzeit wieder wählen.',
+          'Ein Treffer öffnet direkt den Dialog des Gegenstands: bearbeiten, Ladung verwenden, duplizieren, verschieben oder löschen, ohne die Seite zu verlassen.',
+        ],
+      },
+      {
+        title: 'Munition zählt mit',
+        added: [
+          'Munition kann neben Schaden und Probe jetzt auch die Rüstungsdurchdringung (RD) erhöhen. Der „RD-Zusatz“ steht im Dialog der Munition und wird auf die RD der Fernkampfwaffe aufgeschlagen, die sie verwendet.',
+          'Auf der Waffenkarte und beim Schadenswurf im Chat steht, was die Munition zu Schaden und RD beiträgt. Im Chat sehen das nur die würfelnde Person und die Spielleitung.',
+          'Auf Wunsch verbraucht jede Fernkampf-Probe automatisch ein Stück der an der Waffe gewählten Munition, ob getroffen oder nicht. Eingeschaltet wird das in den Einstellungen unter „Automatisch abziehen“, je Konto; ohne Einschalten bleibt alles wie bisher.',
+          'Unter dem Wurf im Chat steht, wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung. „Zurücklegen“ gibt das Stück zurück, falls der Schuss doch nicht stattfand. Auch ohne Munition bleibt der Wurf möglich.',
+        ],
+        fixed: [
+          'Ein Klick auf den Würfel an einer Waffe klappt deren Karte nicht mehr auf oder zu.',
+        ],
+      },
+      {
+        title: 'Geschärfte Waffen',
+        added: [
+          'Nahkampfwaffen mit Haltbarkeit lassen sich im Reiter „Waffen“ mit „Schärfen“ schärfen: 10 % mehr Schaden (aufgerundet) für so viele Schläge, wie die aktuelle Haltbarkeit geteilt durch 20 ergibt (ebenfalls aufgerundet). Jeder Schadenswurf verbraucht einen Schlag, die verbleibenden stehen an der Waffe.',
+        ],
+      },
+      {
+        title: 'Zauber und Fähigkeiten verbrauchen Energie',
+        added: [
+          'Auf Wunsch ziehen Zauber und Fähigkeiten beim Würfeln ihre Kosten selbst ab, auch von Spezialenergien. Bei Erfolg und Patzer sind es die vollen Kosten, bei einem Fehlschlag die Hälfte (aufgerundet). Boni auf die Kosten eines Elements zählen mit. Eingeschaltet wird das in den Einstellungen unter „Automatisch abziehen“, getrennt von der Munition.',
+          'Abgezogen wird erst, wenn das Ergebnis feststeht, also eventuell nach einer Bestätigung. Unter dem Wurf im Chat steht, was abgezogen wurde und wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung. „Erstatten“ macht es rückgängig. Reicht die Energie nicht, bleibt der Wurf möglich, und der Vorrat sinkt höchstens auf 0.',
+          'Abgezogen werden zuerst die eingetragenen Kosten, bei „4 bis X“ das Minimum. Wurde mehr eingesetzt, etwa für eine stärkere Wirkung, lässt sich der volle Einsatz danach unter dem Wurf eintragen; nach einem Fehlschlag wird auch davon nur die Hälfte abgezogen.',
+        ],
+        changed: [
+          'Kosten bestehen im Dialog aus Betrag und Energie, mit „+ Kosten“ auch aus mehreren (z. B. 5 ASP + 2 LP). Bestehende Angaben wie „5 AP“ oder eine reine Zahl bei Zaubern werden als Astralenergie verstanden. Andere Angaben wie „1 AP pro Satz“ bleiben als Text stehen und werden nicht abgezogen, ebenso eine reine Zahl bei Fähigkeiten, bis eine Energie gewählt ist.',
+        ],
+      },
+      {
+        title: 'Tage im Chat',
+        added: [
+          'Eine schmale Linie mit Datum trennt im Chat die Tage voneinander (z. B. „03. März 2026“). So ist erkennbar, welche Würfe zu welcher Session gehören.',
+        ],
+      },
+      {
+        title: 'Navigation und Stabilität',
+        changed: [
+          '„Zurück“ im Browser führt wieder an die Stelle der Seite, an der sie verlassen wurde, statt an den Anfang. Dasselbe gilt beim Neuladen.',
+          'Stürzt eine Seite ab, bleiben Menü und Chat erhalten, und eine verständliche Meldung erscheint. Der Fehler wird automatisch an die Verwaltung gemeldet.',
+        ],
+        admin: [
+          '(Verwaltung) Der Reiter „Wartung“ zeigt Abstürze, die in einem Browser aufgetreten sind, mit Stelle im Code und Häufigkeit.',
+          '(Verwaltung) Vor dem Ausrollen einer neuen Version wird die Datenbank gesichert. Startet die neue Version nicht, wird automatisch auf die vorige zurückgeschaltet; der Reiter „Wartung“ zeigt den Fehlschlag.',
+        ],
+      },
+    ],
+  },
   {
     date: '2026-11-12',
     title: 'Neue Gestalt in neuer Szene',
@@ -830,3 +917,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
 ];
+
+/** What players may see, newest first: an entry without a `version` is a draft. */
+export const veroeffentlichteEintraege = (eintraege: readonly ChangelogEntry[] = CHANGELOG): ChangelogEntry[] =>
+  eintraege.filter((e) => e.version);

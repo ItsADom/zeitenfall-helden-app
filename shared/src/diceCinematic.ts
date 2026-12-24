@@ -331,8 +331,6 @@ export const PHASES = {
   reveal: { start: 8600, end: 9000 },
 } as const;
 
-export type PhaseName = keyof typeof PHASES;
-
 /** A roll without a surviving crit does not earn the full effect beat. */
 export const EFFECT_MS_WITHOUT_CRIT = 700;
 

@@ -1,13 +1,14 @@
-import { Fragment, useState } from 'react';
-import type { Item, ItemLocation, KapazitaetArt } from '@shared/items';
-import { itemGewicht, itemsInContainer } from '@shared/items';
+import { Fragment, useEffect, useState } from 'react';
+import type { Item, ItemLocation } from '@shared/items';
+import { itemGewicht, itemNotizGesamt, itemsInContainer } from '@shared/items';
 import type { MoveTarget } from './itemDialogs';
 import { AddContainerDialog, AddItemDialog } from './itemDialogs';
+import { PoolItemDialog } from './PoolItemDialog';
 import type { SpecialEnergyCatalogRow, TalentCatalogRow } from './charSheet';
-import { ConfirmDeleteButton } from './ConfirmDeleteButton';
-import { useReadOnly } from './displayMode';
 import { Field, NumInput } from './inputs';
+import { ItemTexteAnzeige } from './ItemTexte';
 import { CollapsedText } from './notes';
+import { SortierAuswahl, useItemSortierung } from './itemSortierung';
 import { usePersistedState } from './persist';
 import { useSearchHeight } from './stickyChrome';
 
@@ -29,12 +30,9 @@ import { useSearchHeight } from './stickyChrome';
 // into every item's edit dialog — containers included, since AddItemDialog
 // doesn't care whether the item it's editing happens to hold other items.
 //
-// Read-only aware via useReadOnly(), same as Inventar.tsx (container name is
-// plain text + click-to-collapse when read-only, an editable field only in
-// edit mode) — a caller that never wraps this in a DisplayModeProvider (the
-// GM pool) gets the "no provider = editable" default from displayMode.tsx,
-// so it stays exactly as editable as before; a caller that does (the group
-// pool, gated behind its own Bearbeiten toggle) gets the real read-only view.
+// No edit mode here: only the count is changed in place, everything else goes
+// through the item dialog, a container's own settings included (same as
+// Inventar.tsx).
 
 const kg = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 3 });
 
@@ -65,6 +63,7 @@ export default function PoolInventory({
   categories,
   houses,
   roomsByHaus,
+  onActiveHausChange,
   talents,
   specialEnergies,
   isGm,
@@ -91,29 +90,33 @@ export default function PoolInventory({
   talents: TalentCatalogRow[];
   specialEnergies: SpecialEnergyCatalogRow[];
   isGm: boolean;
+  /** Meldet das gerade betrachtete Haus (null = „Ohne Haus“) nach oben: die
+   * Galerie öffnet Group.tsx neben „Häuser verwalten“ und beginnt bei diesem Haus. */
+  onActiveHausChange?: (haus: string | null) => void;
   moveTargets: MoveTarget[];
   onAdd: (fields: Partial<Item>) => void;
   onSave: (uid: string, patch: Partial<Item>) => void;
-  onDuplicate: (uid: string) => void;
+  /** The dialog's actions come with its unsaved changes (`patch`). */
+  onDuplicate: (uid: string, patch: Partial<Item>) => void;
   onDelete: (uid: string) => void;
   /** Ladung (TODO.md "Potion charges") — reine Array-Funktion beim Aufrufer
    * (siehe verwendeLadung, shared/src/items.ts), hier nur durchgereicht wie
    * onDuplicate/onDelete. */
-  onUseLadung: (uid: string) => void;
+  onUseLadung: (uid: string, patch: Partial<Item>) => void;
   onPatchAnzahl: (uid: string, anzahl: number) => void;
-  onMove: (uid: string, target: MoveTarget) => void;
+  onMove: (uid: string, target: MoveTarget, patch: Partial<Item>) => void;
   /** Ziehen INNERHALB des Pools (Kategorie/Behälter/Reihenfolge) — eigener Weg
    * neben onSave, weil eine Umsortierung (beforeUid) das ganze Array betrifft,
    * nicht nur ein Item; siehe reorderItems/dropHandlers unten. */
   onMoveWithin: (uid: string, patch: Partial<Item>, beforeUid?: string) => void;
 }) {
-  const ro = useReadOnly();
   const byUid = new Map(items.map((it) => [it.uid, it]));
   const [addContainerOpen, setAddContainerOpen] = useState(false);
   const [addLooseOpen, setAddLooseOpen] = useState(false);
   const [addItemFor, setAddItemFor] = useState<string | null>(null);
   const [editUid, setEditUid] = useState<string | null>(null);
   const [collapsed, setCollapsed] = usePersistedState<string[]>(`${storageKey}:collapsed`, []);
+  const sortierung = useItemSortierung(`${storageKey}:sort`);
   const isColl = (k: string) => collapsed.includes(k);
   const toggleColl = (k: string) => setCollapsed((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
   // Suche (Spieler-Feedback, Gruppeninventare werden schnell groß): dasselbe
@@ -122,7 +125,7 @@ export default function PoolInventory({
   const [search, setSearch] = useState('');
   const searchRef = useSearchHeight();
   const q = search.trim().toLowerCase();
-  const matches = (it: Item) => it.name.toLowerCase().includes(q) || it.notiz.toLowerCase().includes(q);
+  const matches = (it: Item) => it.name.toLowerCase().includes(q) || itemNotizGesamt(it).toLowerCase().includes(q);
 
   // Drag-and-drop innerhalb des Pools (Kategorie/Behälter/Reihenfolge) —
   // dieselbe Mechanik wie Inventar.tsx, nur über onMoveWithin statt einem
@@ -192,7 +195,6 @@ export default function PoolInventory({
   );
   const cols = 6;
 
-  const editingItem = editUid !== null ? byUid.get(editUid) : undefined;
 
   // Houses: welches Haus betrachtet wird. Nur
   // relevant, wenn houses gesetzt ist (Gruppenpool). Die frühere separate
@@ -205,10 +207,11 @@ export default function PoolInventory({
   const OHNE_HAUS = ' ohne-haus';
   const [activeHausRaw, setActiveHaus] = usePersistedState<string>(`${storageKey}:activeHaus`, '');
   // Wählbare Häuser sind die verwaltete Liste VEREINIGT mit jedem Haus-Wert,
-  // der schon auf einem Item steht — dieselbe Regel wie catOptions für
-  // Kategorien: ein frisch auf ein Item
-  // getipptes, noch nicht verwaltetes Haus soll sofort umschaltbar sein,
-  // nicht erst nach einem Abstecher in „Häuser verwalten".
+  // der schon auf einem Item steht. Der Server legt zu jedem Haus an einem Item
+  // eine Zeile an, die Liste ist also im Ruhezustand vollständig. Die Vereinigung
+  // fängt das Fenster zwischen „Haus im Dialog neu benannt" und der Antwort des
+  // gedrosselten Speicherns ab (useGeteilt, 1,2 s): ohne sie fiele das neue
+  // Item in dieser Zeit aus jeder Haus-Ansicht heraus.
   const namedHouses = houses
     ? [...new Set([...houses, ...items.map((it) => it.haus).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'de'))
     : undefined;
@@ -227,6 +230,10 @@ export default function PoolInventory({
   // Wie availableHouses: verwaltete Räume (roomsByHaus) VEREINIGT mit
   // tatsächlich benutzten (raeumeVon) — ein frisch angelegter, noch leerer
   // Raum soll sofort anwählbar sein, nicht erst, wenn ein Item darin liegt.
+  const gemeldetesHaus = availableHouses && activeHaus !== OHNE_HAUS ? activeHaus : null;
+  useEffect(() => {
+    onActiveHausChange?.(gemeldetesHaus);
+  }, [gemeldetesHaus, onActiveHausChange]);
   const raumHausKey = activeHaus === OHNE_HAUS ? '' : activeHaus;
   const raumInUse = availableHouses ? raeumeVon([...allLoose, ...allStorageConts], raumHausKey) : [];
   const raumNamed = [...new Set([...(activeHaus === OHNE_HAUS ? [] : (roomsByHaus?.[activeHaus] ?? [])), ...raumInUse.filter(Boolean)])].sort(
@@ -248,13 +255,14 @@ export default function PoolInventory({
   const prefillHaus = availableHouses ? (activeHaus === OHNE_HAUS ? '' : activeHaus) : undefined;
   const prefillRaum = availableHouses && activeRaum !== ALLE_RAEUME ? activeRaum : undefined;
 
-  const row = (it: Item, target: DropTarget, hint?: string) => (
+  // `vor`: drop in front of this row; not while sorted, the own order isn't visible then.
+  const row = (it: Item, target: DropTarget, vor?: string, hint?: string) => (
     <tr
       key={it.uid}
-      className={`inv-row${isOver(target, it.uid) ? ' inv-row-drop-before' : ''}`}
+      className={`inv-row${vor && isOver(target, vor) ? ' inv-row-drop-before' : ''}`}
       title="Klicken für Details — Bearbeiten, Duplizieren, Löschen, Verschieben"
       onClick={() => setEditUid(it.uid)}
-      {...dropHandlers(target, it.uid)}
+      {...dropHandlers(target, vor)}
     >
       <td className="grip-cell" onClick={(e) => e.stopPropagation()}>
         <span
@@ -286,6 +294,7 @@ export default function PoolInventory({
       <td className="computed">{kg(itemGewicht(it))}</td>
       <td>
         <CollapsedText text={it.notiz} className="static-value static-text" />
+        <ItemTexteAnzeige texte={it.texte} />
       </td>
     </tr>
   );
@@ -319,10 +328,10 @@ export default function PoolInventory({
 
   const groupedRows = (list: Item[], base: DropTarget) =>
     catsOf(list).map((cat) => {
-      const rows = list.filter((it) => it.kategorie === cat);
+      const keyBase = base.containerUid || '__loose';
+      const rows = sortierung.sortiert(keyBase, list.filter((it) => it.kategorie === cat));
       const sum = rows.reduce((s, it) => s + itemGewicht(it), 0);
       const target: DropTarget = { ...base, patch: { ...base.patch, kategorie: cat } };
-      const keyBase = base.containerUid || '__loose';
       const catKey = `cat:${keyBase}:${cat}`;
       const open = q !== '' || !isColl(catKey);
       return (
@@ -343,7 +352,7 @@ export default function PoolInventory({
               </button>
             </td>
           </tr>
-          {open && rows.map((it) => row(it, target, ortHinweis(it)))}
+          {open && rows.map((it) => row(it, target, sortierung.art(keyBase) === '' ? it.uid : undefined, ortHinweis(it)))}
         </Fragment>
       );
     });
@@ -389,16 +398,14 @@ export default function PoolInventory({
         </div>
       )}
 
-      {!ro && (
-        <div className="panel inv-toolbar">
-          <button className="small" onClick={() => setAddContainerOpen(true)}>
-            + Behälter
-          </button>
-          <button className="small" onClick={() => setAddLooseOpen(true)}>
-            + Gegenstand
-          </button>
-        </div>
-      )}
+      <div className="panel inv-toolbar">
+        <button className="small" onClick={() => setAddContainerOpen(true)}>
+          + Behälter
+        </button>
+        <button className="small" onClick={() => setAddLooseOpen(true)}>
+          + Gegenstand
+        </button>
+      </div>
 
       {q === '' && storageConts.length === 0 && loose.length === 0 && (
         <p className="muted">{activeRaum === ALLE_RAEUME ? 'Noch nichts abgelegt.' : 'Nichts in diesem Raum.'}</p>
@@ -426,50 +433,18 @@ export default function PoolInventory({
               }}
               title={open ? 'Behälter einklappen' : 'Behälter ausklappen'}
             >
-              {ro ? (
-                <span className="panel-title"> {c.name || '(ohne Name)'}</span>
-              ) : (
-                <span className="panel-title" onClick={(e) => e.stopPropagation()}>
-                  {' '}
-                  <input className="cont-name" value={c.name} onChange={(e) => onSave(c.uid, { name: e.target.value })} placeholder="Behälter" />
-                </span>
-              )}
+              <span className="panel-title"> {c.name || '(ohne Name)'}</span>
               {gebrachtBadge(c)}
               <span className="panel-info">
                 {inside.length} · {stueck ? c.kapazitaet : kg(c.kapazitaet)} {stueck ? 'Stück' : 'kg'}
                 {ortHinweis(c) && <> · {ortHinweis(c)}</>}
               </span>
               <span className="head-rule" aria-hidden />
-              <span className="panel-actions cont-props" onClick={(e) => e.stopPropagation()}>
-                {!ro && (
-                  <>
-                    <label title="Eigengewicht des Behälters selbst (kg).">
-                      Gew.<NumInput value={c.gewicht} min={0} onChange={(v) => onSave(c.uid, { gewicht: v })} />
-                    </label>
-                    <label title="Womit das Fassungsvermögen gemessen wird.">
-                      <select value={c.kapazitaetArt} onChange={(e) => onSave(c.uid, { kapazitaetArt: e.target.value as KapazitaetArt })}>
-                        <option value="gewicht">kg</option>
-                        <option value="stueck">Stück</option>
-                      </select>
-                    </label>
-                    <label title={stueck ? 'Fassungsvermögen (Stück, 0 = ohne Angabe)' : 'Fassungsvermögen (kg, 0 = ohne Angabe)'}>
-                      Kap.<NumInput value={c.kapazitaet} min={0} onChange={(v) => onSave(c.uid, { kapazitaet: v })} />
-                    </label>
-                  </>
-                )}
-                {/* Bleibt erreichbar wie ein Item-Klick auch im Nur-Lesen-Modus
-                    (AddItemDialog bleibt über AlwaysEditable bearbeitbar) —
-                    sonst gäbe es keinen Weg, einen Behälter zu verschieben,
-                    ohne vorher das ganze Blatt aufzuschließen. */}
-                <button
-                  type="button"
-                  className="small"
-                  title="Weitere Details, Duplizieren, Verschieben…"
-                  onClick={() => setEditUid(c.uid)}
-                >
-                  ⇄
+              <span className="panel-actions" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                {open && <SortierAuswahl behaelter={c.uid} name={c.name} sortierung={sortierung} />}
+                <button type="button" className="small" onClick={() => setEditUid(c.uid)}>
+                  Bearbeiten
                 </button>
-                {!ro && <ConfirmDeleteButton title="Behälter entfernen (Inhalt wird lose)" onConfirm={() => onDelete(c.uid)} />}
               </span>
               <span className="chev" aria-hidden>{open ? '▾' : '▸'}</span>
             </h3>
@@ -490,13 +465,11 @@ export default function PoolInventory({
                     </tbody>
                   </table>
                 </div>
-                {!ro && (
-                  <div className="inv-add-trigger">
-                    <button className="small" onClick={() => setAddItemFor(c.uid)}>
-                      + Gegenstand
-                    </button>
-                  </div>
-                )}
+                <div className="inv-add-trigger">
+                  <button className="small" onClick={() => setAddItemFor(c.uid)}>
+                    + Gegenstand
+                  </button>
+                </div>
               </>
             )}
           </div>
@@ -505,6 +478,9 @@ export default function PoolInventory({
 
       {looseFiltered.length > 0 && (
         <div className="panel">
+          <div className="inv-sort-zeile">
+            <SortierAuswahl behaelter="__loose" name="Ohne Behälter" sortierung={sortierung} />
+          </div>
           <div className="table-wrap">
             <table className="sheet inv-table">
               {colgroup}
@@ -553,23 +529,10 @@ export default function PoolInventory({
         isGm={isGm}
         onAdd={(fields) => onAdd({ ...fields, location: 'behaelter', containerUid: addItemFor! })}
       />
-      <AddItemDialog
-        open={editUid !== null}
+      <PoolItemDialog
+        uid={editUid}
         onClose={() => setEditUid(null)}
-        categories={categories}
-        houses={editingItem?.location !== 'behaelter' ? houses : undefined}
-        roomsByHaus={roomsByHaus}
-        item={editingItem}
-        talents={talents}
-        specialEnergies={specialEnergies}
-        elements={[]}
-        isGm={isGm}
-        onSave={(patch) => editUid && onSave(editUid, patch)}
-        onDuplicate={() => editUid && onDuplicate(editUid)}
-        onDelete={() => editUid && onDelete(editUid)}
-        onUseLadung={() => editUid && onUseLadung(editUid)}
-        moveTargets={moveTargets}
-        onMove={(target) => editUid && onMove(editUid, target)}
+        {...{ items, categories, houses, roomsByHaus, talents, specialEnergies, isGm, moveTargets, onSave, onDuplicate, onDelete, onUseLadung, onMove }}
       />
     </>
   );

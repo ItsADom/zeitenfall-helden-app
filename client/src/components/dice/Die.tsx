@@ -19,7 +19,7 @@ interface DieShape {
 // ab w10 — und das sind gerade die breitbauchigen Formen.
 // Alle Pfade auf viewBox „0 0 26 24"; die Tinte ist 1,5 Einheiten eingerückt, damit
 // die runden Ecken der Kontur nicht angeschnitten werden. Die Anzeigegröße steht in
-// styles.css (.feed-die-shape) und ist GRÖSSER als die viewBox — das SVG skaliert
+// styles/* (.feed-die-shape) und ist GRÖSSER als die viewBox — das SVG skaliert
 // gleichmäßig mit, eine Einheit ist also etwas mehr als ein CSS-Pixel. Wer die Größe
 // ändern will, fasst deshalb nur die CSS-Regel an, nicht diese Pfade.
 const SHAPES: Record<number, DieShape> = {
@@ -38,7 +38,7 @@ const SHAPES: Record<number, DieShape> = {
   // für eine zweistellige „10" müsste sie rund 34 px breit werden.
   10: { name: 'crystal', d: 'M13 1.5 23.5 7.5 23.5 16.5 13 22.5 2.5 16.5 2.5 7.5 Z' },
   // Fünfeck, Spitze oben — formverwandt mit dem Amethyst-Sigel (--sigil in
-  // styles.css), hier aber als Kontur mit eigener Einrückung neu gezeichnet.
+  // styles/*), hier aber als Kontur mit eigener Einrückung neu gezeichnet.
   12: { name: 'pentagon', d: 'M13 1.5 24 9 20.5 21.5 5.5 21.5 2 9 Z' },
   // Sechseck mit langer flacher Ober- und Unterkante, bewusst gestaucht: ein
   // regelmäßiges Sechseck verjüngt sich zu schnell und ließe der fetten „20" keinen
@@ -58,7 +58,7 @@ const SHAPES: Record<number, DieShape> = {
 // Ratesache, wessen 1/20 da stehengeblieben ist. Es steht nur an einer natürlichen
 // 1/20, also IMMER am W20 und damit am Sechseck: der breitesten, flachsten Form.
 // Auch dort passt es nicht mehr HINEIN — die „20" füllt sie bereits — und hängt
-// deshalb in einer zweiten Rasterspalte daneben (siehe .feed-die-attr in styles.css).
+// deshalb in einer zweiten Rasterspalte daneben (siehe .feed-die-attr in styles/*).
 export default function Die({
   value,
   sides,

@@ -1,5 +1,5 @@
 // 📌 Favorit fürs Würfel-Dock (ShortcutsFlyout.tsx) — auf Talent-/Ability-
-// Zeilen (Talente.tsx, AbilityTable.tsx, AbilityManager.tsx). ★/☆ war schon
+// Zeilen (Talente.tsx, AbilityTable.tsx). ★/☆ war schon
 // doppelt vergeben (Markenzeichen, 100-TaW-Meisterschaft), deshalb ein
 // eigenes Symbol statt eines dritten Sterns.
 export function FavPin({ active, onClick }: { active: boolean; onClick: () => void }) {

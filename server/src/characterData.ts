@@ -1,5 +1,7 @@
 import {
+  ABILITY_FORTSCHRITT_MAX,
   ABILITY_GRADE_MAX,
+  ABILITY_PATCH_KEYS,
   ATTR_CODES,
   ATTR_LABELS,
   ATTR_ROW_CODES,
@@ -11,6 +13,7 @@ import {
   MAX_SPECIAL_RESOURCES,
   MAX_SPECIAL_RESOURCE_NAME,
   RESOURCE_KEYS,
+  trainingHeute,
   RESOURCE_LABELS,
   VISIBILITY_SECTIONS,
   attrPointsActualTotal,
@@ -23,7 +26,6 @@ import {
   psycheMax,
   dynTabId,
   dynTabKey,
-  erleichterung,
   BODY_ZONES,
   CONTAINER_ARTEN,
   KAPAZITAET_ARTEN,
@@ -41,13 +43,16 @@ import {
   WAFFEN_ARTEN,
   WAFFEN_STAT_FELDER,
   listSectionById,
+  NOTIZ_KEY,
   readSlots,
   normalizeColumns,
   normalizeTabOrder,
   normalizeWidths,
   talentProbeZahl,
   weaponProbes,
-  wornBoni,
+  bogenBoni,
+  isVorteilArt,
+  VORTEIL_PATCH_KEYS,
   attrsMitBoni,
   baseInputsMitBoni,
   resourceInputMitBoni,
@@ -74,8 +79,9 @@ import type {
   ItemBonus,
   ItemBonusKind,
   ItemLocation,
-  ItemOp,
   ItemOwnerType,
+  SucheAus,
+  ItemText,
   ResourceInput,
   Resources,
   SpecialResource,
@@ -85,11 +91,26 @@ import type {
   WaffenArt,
   WaffenStat,
   WaffenStatFeld,
+  Vorteil,
+  VorteilArt,
 } from 'shared';
-import { cleanNaturalArmor, domainOwnerId, sectionDomain } from 'shared';
+import { BEGLEITER_ARTEN, begleiterArt, cleanNaturalArmor, domainOwnerId, sectionDomain, steckbriefTitel, steckbriefZusammenfassung } from 'shared';
+import {
+  KOERPER_PATCH_KEYS,
+  MAX_KOERPER_EINTRAEGE,
+  MAX_WUNDEN,
+  STANDARD_KOERPERFORM,
+  diffKoerper,
+  isKoerperForm,
+  normalizeKoerperEintrag,
+  wundZahlen,
+  wundenAngleichen,
+} from 'shared';
+import type { KoerperEintrag, KoerperForm } from 'shared';
 import type { NaturalArmor } from 'shared';
 import type { DomainMode, SheetDomain } from 'shared';
 import { db, initCharacterRows } from './db.js';
+import { ersetzeZeilen } from './zeilen.js';
 import {
   hatPortrait,
   ladePortrait,
@@ -98,7 +119,7 @@ import {
   speicherePortraitOriginal,
 } from './assets/portraits.js';
 import { hatMarkenBild, ladeMarkenBild, loescheMarkenBild, speichereMarkenBild } from './assets/tokenImage.js';
-import { createDynSection, createTab, loadDynSections, loadDynTabs, saveDynRows, updateDynSection } from './dynSections.js';
+import { createDynSection, createTab, loadDynSections, loadDynTabs, ownSectionCount, saveDynRows, updateDynSection } from './dynSections.js';
 
 // --- Mehrere Bögen pro Charakter (docs/concepts/shapeshifting.md) ---
 //
@@ -156,8 +177,13 @@ export function isForm(characterId: number): boolean {
   return !!db.prepare('SELECT 1 FROM character_forms WHERE character_id = ?').get(characterId);
 }
 
-/** SQL-Fragment: schließt Form-Zeilen aus einer Charakter-Liste aus. `col` ist die id-Spalte. */
-export const NOT_A_FORM = (col = 'id') => `${col} NOT IN (SELECT character_id FROM character_forms)`;
+/**
+ * SQL fragment: drops every row that is not a standalone character — forms
+ * (character_forms) and companions (character_companions) — from a character
+ * list. `col` is the id column. Companions are shown under their owner instead.
+ */
+export const NOT_A_SUB_SHEET = (col = 'id') =>
+  `${col} NOT IN (SELECT character_id FROM character_forms) AND ${col} NOT IN (SELECT companion_id FROM character_companions)`;
 
 // Schicksalspunkte gehören zum Charakter, stehen aber in char_meta (Bogen-Zeile).
 // Eine weitere Form liest sie aus der Grundform und schreibt sie nie selbst.
@@ -297,7 +323,7 @@ export interface CharStats {
 export function loadStats(charId: number): CharStats {
   const meta = loadSingleRow('char_meta', charId) as { psycheBase?: number; psycheBonus?: number; traglastBonus?: number };
   // Gegenstände gehören zur Identität, nicht zum Bogen (siehe oben).
-  const boni = wornBoni(loadItems(identityOf(charId)));
+  const boni = bogenBoni(loadItems(identityOf(charId)), loadVorteile(charId));
   const attrs = attrsMitBoni(loadAttributesRaw(charId), boni);
   const baseInputs = baseInputsMitBoni(loadBaseValueInputsRaw(charId), boni);
   const rawResources = loadResourcesRaw(charId);
@@ -454,33 +480,6 @@ export function saveTabOrder(charId: number, keys: string[]): void {
 // Sprachen sind im Client fest). locked = Pflicht-Tab (nicht löschbar).
 const VORTEILE_TAB = 'Vorteile & Nachteile';
 
-// Alle jemals ausgelieferten Standard-Tabs. Dient HEUTE nur noch der Migration
-// alter Charaktere (migrateCharacterPeriphery überführt darüber ihre Listendaten
-// in Tabs). FRISCHE Charaktere bekommen davon nur NEW_CHARACTER_TABS — die Liste
-// bleibt hier vollständig, damit ein noch nicht migrierter Alt-Charakter beim
-// Migrieren nichts verliert (oberste Regel: kein stiller Datenverlust).
-const STANDARD_TABS: { name: string; locked: boolean; sectionIds: string[] }[] = [
-  { name: VORTEILE_TAB, locked: true, sectionIds: ['professionBoni', 'vorteile', 'nachteile', 'titel', 'perks'] },
-  // „Inventar" und „Ausrüstung" sind seit Cluster 5 eingebaute Reiter auf dem
-  // Gegenstands-Modell (char_items) — keine dynamischen Sektionen mehr. Neue
-  // Charaktere bekommen stattdessen ein paar Standard-Kategorien (seedItemCategories).
-  { name: 'Zauber/Fähigkeiten', locked: true, sectionIds: [] },
-  { name: 'Bibliothek', locked: true, sectionIds: ['bibliothek'] },
-  { name: 'Artefakte', locked: false, sectionIds: ['kraftspeicher', 'artefakte'] },
-  { name: 'Besitz', locked: false, sectionIds: ['waehrungen', 'schulden', 'wertgegenstaende', 'einnahmequellen', 'immobilien', 'besitzSonstiges'] },
-  { name: 'Boni', locked: false, sectionIds: ['boni'] },
-  { name: 'Vorlieben', locked: false, sectionIds: ['vorlieben'] },
-];
-
-// Dynamische Tabs, die ein NEUER Charakter erhält. Bewusst nur „Vorteile &
-// Nachteile" — die übrigen früheren Standard-Tabs (Zauber/Fähigkeiten,
-// Bibliothek, Artefakte, Besitz, Boni, Vorlieben) legt der Spieler bei Bedarf
-// selbst an. Der Rest der Startreiter ist im Client eingebaut (Heldenbrief,
-// Talente, Waffen, Zauber, Fähigkeiten, Inventar, Ausrüstung, Sprachen).
-const NEW_CHARACTER_TABS = STANDARD_TABS.filter((t) => t.name === VORTEILE_TAB);
-
-const ZAUBER_TAB = 'Zauber/Fähigkeiten';
-
 // Einmaliger Nachtrag: „Vorteile & Nachteile" war als einziger der ersten fünf
 // Standard-Reiter löschbar, obwohl er wie die übrigen zum Grundgerüst gehört.
 // Läuft genau einmal über PRAGMA user_version als Migrationszähler (2 = Reiter
@@ -495,91 +494,12 @@ export function lockVorteileTab(): void {
   tx();
 }
 
-// Für die Ausrüstungs-Sektionen: welche Spalte den Gegenstandsnamen trägt.
-// Diese Spalte bekommt beim Anlegen den Typ 'equipment' und schaltet damit die
-// Behälter-Funktion (feste Fächer je Zeile, z. B. Gürtel mit 4 Steckplätzen)
-// direkt frei — ohne dass der Spieler die Spalte erst umstellen muss.
-const EQUIPMENT_NAME_COL: Record<string, string> = {
-  ausruestungSlots: 'beschreibung',
-  behaelter: 'name',
-  proviant: 'name',
-  kleidungen: 'kleidung',
-  tierAusruestung: 'name',
-};
-
-function zauberColumns(): DynColumn[] {
-  return [
-    { key: 'name', label: 'Name', type: 'text', width: 220 },
-    { key: 'stufe', label: 'Stufe', type: 'text', width: 80 },
-    { key: 'kosten', label: 'Kosten', type: 'text', width: 90 },
-    { key: 'probe', label: 'Probe', type: 'text', width: 120 },
-    { key: 'probeZahl', label: 'Probe (Zahl)', type: 'probe', width: 100, probeExprKey: 'probe' },
-    { key: 'probeZahlManuell', label: 'Probe (manuell)', type: 'number', width: 100 },
-    { key: 'effekt', label: 'Effekt', type: 'text', width: 300 },
-    { key: 'fortschritt', label: 'Fortschritt', type: 'number', width: 90 },
-  ];
-}
-
-function toDynColumns(
-  defs: { key: string; label: string; type: string; width?: number }[],
-  equipmentKey?: string,
-): DynColumn[] {
-  return defs
-    .filter((c) => c.key !== 'notiz')
-    .map((c) => {
-      const base = (['text', 'number', 'bool'] as const).includes(c.type as never) ? (c.type as DynColumn['type']) : 'text';
-      // Die Namens-/Gegenstandsspalte einer Ausrüstungs-Sektion als 'equipment'
-      // markieren — verhält sich wie Text, schaltet aber die Behälter-Funktion frei.
-      const type: DynColumn['type'] = c.key === equipmentKey ? 'equipment' : base;
-      const col: DynColumn = { key: c.key, label: c.label, type };
-      if (c.width) col.width = Math.max(90, c.width * 60);
-      return col;
-    });
-}
-
-const stripRowMeta = (row: Record<string, unknown>): Record<string, unknown> => {
-  const { id, character_id, pos, ...rest } = row;
-  void id;
-  void character_id;
-  void pos;
-  return rest;
-};
-
-// Legt die Standard-Tabs samt Sektionen an; getRows liefert die Zeilen je Listen-ID.
-function buildStandardTabs(
-  charId: number,
-  getRows: (sectionId: string) => Record<string, unknown>[],
-  tabDefs: readonly { name: string; locked: boolean; sectionIds: string[] }[] = STANDARD_TABS,
-): number {
-  let created = 0;
-  for (const tabDef of tabDefs) {
-    const tabId = createTab(charId, tabDef.name, tabDef.locked);
-    for (const sid of tabDef.sectionIds) {
-      const def = listSectionById(sid);
-      if (!def) continue;
-      const secId = createDynSection(charId, tabId, def.label, 'table', toDynColumns(def.columns, EQUIPMENT_NAME_COL[sid]));
-      created++;
-      const rows = getRows(sid);
-      if (rows.length) saveDynRows(secId, rows);
-    }
-  }
-  return created;
-}
-
-// Leere Standard-Tabs für einen neuen Charakter anlegen.
+// What a new character starts with besides its rows: item categories. No tabs
+// of its own: all starting tabs are built into the client, further ones the
+// player creates when needed.
 export function instantiateStandardSections(charId: number): void {
-  const tx = db.transaction(() => {
-    buildStandardTabs(charId, () => [], NEW_CHARACTER_TABS);
-    seedItemCategories(charId);
-  });
+  const tx = db.transaction(() => seedItemCategories(charId));
   tx();
-}
-
-// Leere Standard-Tabs für einen weiteren Bogen (character_forms). Anders als
-// instantiateStandardSections ohne Gegenstands-Kategorien: die gehören zum
-// Charakter, nicht zum Bogen.
-export function instantiateBlankSheet(sheetId: number): void {
-  buildStandardTabs(sheetId, () => [], NEW_CHARACTER_TABS);
 }
 
 // Ein paar sinnvolle Ausgangs-Kategorien für einen neuen Owner (Charakter,
@@ -939,7 +859,7 @@ export function migrateAusruestungToItems(): void {
 // restrict the migration to one, the display grouping already stays within
 // its own waffenArt list regardless of what the tag says).
 function legacyWeaponEqualityKey(item: Item): string {
-  const { id, uid, haltbarkeitMax, haltbarkeitAktuell, waffenGruppe, waffenStats, bonusse, ...rest } = item;
+  const { id, uid, haltbarkeitMax, haltbarkeitAktuell, waffenGruppe, waffenStats, bonusse, texte, ...rest } = item;
   void id;
   void uid;
   void haltbarkeitMax;
@@ -947,7 +867,8 @@ function legacyWeaponEqualityKey(item: Item): string {
   void waffenGruppe;
   const statsKey = waffenStats.map((s) => `${s.feld}:${s.wert}:${s.verborgen}`).sort();
   const bonusKey = bonusse.map((b) => `${b.kind}:${b.code}:${b.feld}:${b.wert}:${b.verborgen}`).sort();
-  return JSON.stringify({ ...rest, statsKey, bonusKey });
+  const textKey = texte.map((t) => `${t.text}:${t.verborgen}:${t.andeuten}`);
+  return JSON.stringify({ ...rest, statsKey, bonusKey, textKey });
 }
 
 export function seedWeaponGruppenFromEquality(): void {
@@ -978,39 +899,6 @@ export function seedWeaponGruppenFromEquality(): void {
   tx();
 }
 
-// Bestehende Listendaten in Tabs mit Sektionen überführen (idempotent).
-export function migrateCharacterPeriphery(charId: number): { created: number } {
-  const already = (db.prepare('SELECT COUNT(*) AS n FROM char_tabs WHERE character_id = ?').get(charId) as { n: number }).n;
-  if (already > 0) return { created: 0 };
-  let created = 0;
-  const tx = db.transaction(() => {
-    created += buildStandardTabs(charId, (sid) => loadList(sid, charId).map(stripRowMeta));
-    // Zauber-Sektionen des Charakters in den Zauber/Fähigkeiten-Tab
-    const zTab = db.prepare('SELECT id FROM char_tabs WHERE character_id = ? AND name = ?').get(charId, ZAUBER_TAB) as
-      | { id: number }
-      | undefined;
-    if (zTab) {
-      const zSecs = loadList('zauberSektionen', charId);
-      const zEntries = loadList('zauberEintraege', charId);
-      for (const zs of zSecs) {
-        const name = String(zs.name);
-        const secId = createDynSection(charId, zTab.id, name, 'table', zauberColumns());
-        created++;
-        const rows = zEntries
-          .filter((e) => e.sektion === name)
-          .map((e) => {
-            const r = stripRowMeta(e);
-            delete r.sektion;
-            return r;
-          });
-        saveDynRows(secId, rows);
-      }
-    }
-  });
-  tx();
-  return { created };
-}
-
 // Zeichnet einmalig einen „Migrationskorrektur"-Eintrag in die externen
 // Attributspunkte, wenn ein Charakter (ohne jede externe Quelle) schon mehr
 // Punkte gesetzt hat, als die Stufen-Formel theoretisch hergibt — sonst würde
@@ -1030,6 +918,16 @@ function ensureAttrPointsMigration(charId: number, meta: Record<string, unknown>
   return loadExternalAttrPoints(charId);
 }
 
+/** char_meta of a sheet; a further form shows the base form's Schicksalspunkte. */
+function loadMeta(charId: number): Record<string, unknown> {
+  const meta = loadSingleRow('char_meta', charId);
+  const identityId = identityOf(charId);
+  if (identityId === charId) return meta;
+  const base = loadSingleRow('char_meta', identityId);
+  for (const c of SCHICKSALS_COLS) meta[c] = base[c];
+  return meta;
+}
+
 // `requesterIsGm` gates Hidden/revealable Ausrüstung stats (TODO.md): a
 // character's own owner is NOT exempt — an unrevealed item stays hidden from
 // them too, only the GM sees the real rs/haltbarkeit/bonusse. Called with the
@@ -1037,13 +935,7 @@ function ensureAttrPointsMigration(charId: number, meta: Record<string, unknown>
 // in routes.ts), not always the raw session user.
 export function loadFullCharacter(charId: number, requesterIsGm: boolean) {
   const identityId = identityOf(charId);
-  let meta = loadSingleRow('char_meta', charId);
-  if (identityId !== charId) {
-    // Weitere Form: die Schicksalspunkte kommen aus der Grundform.
-    const base = loadSingleRow('char_meta', identityId);
-    meta = { ...meta };
-    for (const c of SCHICKSALS_COLS) meta[c] = base[c];
-  }
+  const meta = loadMeta(charId);
   const attributes = loadAttributesRaw(charId);
   const items = loadItems(identityId);
   return {
@@ -1068,6 +960,9 @@ export function loadFullCharacter(charId: number, requesterIsGm: boolean) {
     itemCategories: loadItemCategories(identityId),
     abilities: loadAbilities(charId),
     abilityLists: loadAbilityLists(charId),
+    vorteile: loadVorteile(charId),
+    koerper: loadKoerper(charId),
+    koerperform: loadKoerperform(charId),
     pouches: loadPouches(identityId),
     equipmentPresets: loadEquipmentPresets(identityId),
   };
@@ -1080,6 +975,7 @@ const MAX_ITEM_TEXT = 4000;
 const MAX_CATEGORIES = 200;
 const MAX_CATEGORY_LEN = 200;
 const MAX_BONUSSE_PRO_ITEM = 20;
+const MAX_TEXTE_PRO_ITEM = 20;
 // War 64 (genug für talentId/attrCode-artige kurze Codes) — jetzt gleich
 // MAX_CATEGORY_LEN, weil kind === 'element' hier einen vollen Elementnamen
 // speichert (siehe manageAbilityList-Kaskade unten); zwei unterschiedliche
@@ -1106,10 +1002,27 @@ export function loadItems(charId: number): Item[] {
   return loadItemsForOwner('character', charId);
 }
 
+// Text sections (ItemText) of all items of one owner, grouped by item row id.
+function loadItemTexts(ownerType: ItemOwnerType, ownerId: number): Map<number, (ItemText & { dbId: number })[]> {
+  const rows = db
+    .prepare(
+      `SELECT t.id, t.item_id, t.uid, t.text, t.verborgen, t.andeuten FROM char_item_texts t
+       JOIN char_items ci ON ci.id = t.item_id WHERE ci.owner_type = ? AND ci.owner_id = ? ORDER BY t.pos, t.id`,
+    )
+    .all(ownerType, ownerId) as { id: number; item_id: number; uid: string; text: string; verborgen: number; andeuten: number }[];
+  const byItem = new Map<number, (ItemText & { dbId: number })[]>();
+  for (const r of rows) {
+    const list = byItem.get(r.item_id) ?? [];
+    list.push({ dbId: r.id, uid: r.uid, text: r.text, verborgen: !!r.verborgen, andeuten: !!r.andeuten });
+    byItem.set(r.item_id, list);
+  }
+  return byItem;
+}
+
 export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): Item[] {
   const rows = db
     .prepare(
-      'SELECT id, uid, name, anzahl, gewicht, kategorie, haus, raum, mitgebracht_von, location, zone, beidseitig, container_uid, ist_behaelter, container_art, kapazitaet, kapazitaet_art, gewichtsreduktion, rs, haltbarkeit_max, haltbarkeit_aktuell, ladung_max, ladung_aktuell, ladung_portion, notiz, rs_verborgen, haltbarkeit_verborgen, waffen_art, munition_schaden, munition_proben_bonus, waffen_gruppe FROM char_items WHERE owner_type = ? AND owner_id = ? ORDER BY pos, id',
+      'SELECT id, uid, name, anzahl, gewicht, kategorie, haus, raum, mitgebracht_von, location, zone, beidseitig, container_uid, ist_behaelter, container_art, kapazitaet, kapazitaet_art, gewichtsreduktion, rs, haltbarkeit_max, haltbarkeit_aktuell, schaerfe, ladung_max, ladung_aktuell, ladung_portion, notiz, rs_verborgen, haltbarkeit_verborgen, waffen_art, munition_schaden, munition_proben_bonus, munition_rd, waffen_gruppe FROM char_items WHERE owner_type = ? AND owner_id = ? ORDER BY pos, id',
     )
     .all(ownerType, ownerId) as {
     id: number;
@@ -1121,6 +1034,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     haus: string;
     raum: string;
     mitgebracht_von: string;
+    schaerfe: number;
     location: string;
     zone: string;
     beidseitig: number;
@@ -1142,6 +1056,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     waffen_art: string;
     munition_schaden: string;
     munition_proben_bonus: number;
+    munition_rd: string;
     waffen_gruppe: string;
   }[];
   // Zweite Abfrage + Gruppierung in JS statt JOIN, gleiche Form wie loadPouches
@@ -1182,6 +1097,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     list.push({ uid: r.uid || makeUid(), feld: r.feld as WaffenStatFeld, wert: r.wert, verborgen: !!r.verborgen });
     weaponStatsByItem.set(r.item_id, list);
   }
+  const textsByItem = loadItemTexts(ownerType, ownerId);
   return rows.map((r) => ({
     id: r.id,
     uid: r.uid || makeUid(),
@@ -1192,6 +1108,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     haus: r.haus,
     raum: r.raum,
     mitgebrachtVon: r.mitgebracht_von,
+    schaerfe: r.schaerfe,
     location: (ITEM_LOCATIONS as string[]).includes(r.location) ? (r.location as ItemLocation) : 'inventar',
     zone: r.zone,
     beidseitig: !!r.beidseitig,
@@ -1208,6 +1125,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     ladungAktuell: r.ladung_aktuell,
     ladungPortion: r.ladung_portion,
     notiz: r.notiz,
+    texte: (textsByItem.get(r.id) ?? []).map(({ dbId: _dbId, ...t }) => t),
     bonusse: bonusesByItem.get(r.id) ?? [],
     waffenArt: (WAFFEN_ARTEN as string[]).includes(r.waffen_art) ? (r.waffen_art as WaffenArt) : '',
     waffenStats: weaponStatsByItem.get(r.id) ?? [],
@@ -1215,6 +1133,7 @@ export function loadItemsForOwner(ownerType: ItemOwnerType, ownerId: number): It
     haltbarkeitVerborgen: !!r.haltbarkeit_verborgen,
     munitionSchaden: r.munition_schaden,
     munitionProbenBonus: r.munition_proben_bonus,
+    munitionRd: r.munition_rd,
     waffenGruppe: r.waffen_gruppe,
   }));
 }
@@ -1282,16 +1201,17 @@ function normalizedItemRow(o: Record<string, unknown>) {
     waffenArt,
     munitionSchaden: String(o.munitionSchaden ?? '').slice(0, MAX_ITEM_TEXT),
     munitionProbenBonus: Number(o.munitionProbenBonus) || 0,
+    munitionRd: String(o.munitionRd ?? '').slice(0, MAX_ITEM_TEXT),
     waffenGruppe: String(o.waffenGruppe ?? '').slice(0, MAX_ITEM_TEXT),
   };
 }
 
-const ITEM_UPDATE_SQL = `UPDATE char_items SET name=?, anzahl=?, gewicht=?, kategorie=?, haus=?, raum=?, location=?, zone=?, beidseitig=?, container_uid=?, ist_behaelter=?, container_art=?, kapazitaet=?, kapazitaet_art=?, gewichtsreduktion=?, rs=?, haltbarkeit_max=?, haltbarkeit_aktuell=?, ladung_max=?, ladung_aktuell=?, ladung_portion=?, notiz=?, rs_verborgen=?, haltbarkeit_verborgen=?, waffen_art=?, munition_schaden=?, munition_proben_bonus=?, waffen_gruppe=? WHERE id=?`;
+const ITEM_UPDATE_SQL = `UPDATE char_items SET name=?, anzahl=?, gewicht=?, kategorie=?, haus=?, raum=?, location=?, zone=?, beidseitig=?, container_uid=?, ist_behaelter=?, container_art=?, kapazitaet=?, kapazitaet_art=?, gewichtsreduktion=?, rs=?, haltbarkeit_max=?, haltbarkeit_aktuell=?, ladung_max=?, ladung_aktuell=?, ladung_portion=?, notiz=?, rs_verborgen=?, haltbarkeit_verborgen=?, waffen_art=?, munition_schaden=?, munition_proben_bonus=?, munition_rd=?, waffen_gruppe=? WHERE id=?`;
 const itemUpdateParams = (n: ReturnType<typeof normalizedItemRow>, id: number) => [
   n.name, n.anzahl, n.gewicht, n.kategorie, n.haus, n.raum, n.location, n.zone, n.beidseitig, n.containerUid, n.istBehaelter,
   n.containerArt, n.kapazitaet, n.kapazitaetArt, n.gewichtsreduktion, n.rs, n.haltbarkeitMax, n.haltbarkeitAktuell,
   n.ladungMax, n.ladungAktuell, n.ladungPortion,
-  n.notiz, n.rsVerborgen, n.haltbarkeitVerborgen, n.waffenArt, n.munitionSchaden, n.munitionProbenBonus, n.waffenGruppe, id,
+  n.notiz, n.rsVerborgen, n.haltbarkeitVerborgen, n.waffenArt, n.munitionSchaden, n.munitionProbenBonus, n.munitionRd, n.waffenGruppe, id,
 ];
 
 const MAX_ITEM_OPS = 500;
@@ -1317,7 +1237,8 @@ function normalizedBonusFields(kind: ItemBonusKind, o: Record<string, unknown>):
   return { code, feld };
 }
 
-interface WorkingItem extends Omit<Item, 'bonusse' | 'waffenStats'> {
+interface WorkingItem extends Omit<Item, 'bonusse' | 'waffenStats' | 'texte'> {
+  texte: (ItemText & { dbId: number })[];
   bonusse: (ItemBonus & { dbId: number })[];
   waffenStats: (WaffenStat & { dbId: number })[];
 }
@@ -1341,8 +1262,9 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
   // Stand vorheriger Ops, ohne zwischendurch neu aus der DB zu lesen.
   const byUid = new Map<string, WorkingItem>();
   const idToUid = new Map<number, string>();
+  const textsByItem = loadItemTexts(ownerType, ownerId);
   for (const it of loadItemsForOwner(ownerType, ownerId)) {
-    byUid.set(it.uid, { ...it, bonusse: [], waffenStats: [] });
+    byUid.set(it.uid, { ...it, bonusse: [], waffenStats: [], texte: textsByItem.get(it.id) ?? [] });
     idToUid.set(it.id, it.uid);
   }
   {
@@ -1380,8 +1302,8 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
 
   const tx = db.transaction(() => {
     const insItem = db.prepare(
-      `INSERT INTO char_items (owner_type, owner_id, pos, uid, name, anzahl, gewicht, kategorie, haus, raum, location, zone, beidseitig, container_uid, ist_behaelter, container_art, kapazitaet, kapazitaet_art, gewichtsreduktion, rs, haltbarkeit_max, haltbarkeit_aktuell, ladung_max, ladung_aktuell, ladung_portion, notiz, rs_verborgen, haltbarkeit_verborgen, waffen_art, munition_schaden, munition_proben_bonus, waffen_gruppe)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO char_items (owner_type, owner_id, pos, uid, name, anzahl, gewicht, kategorie, haus, raum, location, zone, beidseitig, container_uid, ist_behaelter, container_art, kapazitaet, kapazitaet_art, gewichtsreduktion, rs, haltbarkeit_max, haltbarkeit_aktuell, ladung_max, ladung_aktuell, ladung_portion, notiz, rs_verborgen, haltbarkeit_verborgen, waffen_art, munition_schaden, munition_proben_bonus, munition_rd, waffen_gruppe)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const updItem = db.prepare(ITEM_UPDATE_SQL);
     const delItem = db.prepare('DELETE FROM char_items WHERE id=?');
@@ -1395,6 +1317,28 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
     const updStat = db.prepare('UPDATE char_item_weapon_stats SET feld=?, wert=?, verborgen=? WHERE id=?');
     const delStat = db.prepare('DELETE FROM char_item_weapon_stats WHERE id=?');
     const nextStatPos = db.prepare('SELECT COALESCE(MAX(pos), -1) + 1 AS p FROM char_item_weapon_stats WHERE item_id=?');
+
+    const insText = db.prepare('INSERT INTO char_item_texts (item_id, pos, uid, text, verborgen, andeuten) VALUES (?, ?, ?, ?, ?, ?)');
+    const updText = db.prepare('UPDATE char_item_texts SET text=?, verborgen=?, andeuten=? WHERE id=?');
+    const delText = db.prepare('DELETE FROM char_item_texts WHERE id=?');
+    const nextTextPos = db.prepare('SELECT COALESCE(MAX(pos), -1) + 1 AS p FROM char_item_texts WHERE item_id=?');
+
+    const addText = (item: WorkingItem, raw: Record<string, unknown>): void => {
+      if (item.texte.length >= MAX_TEXTE_PRO_ITEM) return;
+      const uid = String(raw.uid ?? '').slice(0, 64) || makeUid();
+      const text = String(raw.text ?? '').slice(0, MAX_ITEM_TEXT);
+      const verborgen = !!raw.verborgen;
+      const andeuten = !!raw.andeuten;
+      const pos = (nextTextPos.get(item.id) as { p: number }).p;
+      const dbId = Number(insText.run(item.id, pos, uid, text, verborgen ? 1 : 0, andeuten ? 1 : 0).lastInsertRowid);
+      item.texte.push({ dbId, uid, text, verborgen, andeuten });
+    };
+    const patchText = (row: ItemText & { dbId: number }, patch: Record<string, unknown>): void => {
+      if ('text' in patch) row.text = String(patch.text ?? '').slice(0, MAX_ITEM_TEXT);
+      if ('andeuten' in patch) row.andeuten = !!patch.andeuten;
+      row.verborgen = nextVerborgen(row.verborgen, patch.verborgen);
+      updText.run(row.text, row.verborgen ? 1 : 0, row.andeuten ? 1 : 0, row.dbId);
+    };
 
     const applyPatchToItem = (existing: WorkingItem, patch: Record<string, unknown>): void => {
       const p = { ...patch };
@@ -1421,7 +1365,7 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
         haltbarkeitMax: n.haltbarkeitMax, haltbarkeitAktuell: n.haltbarkeitAktuell,
         ladungMax: n.ladungMax, ladungAktuell: n.ladungAktuell, ladungPortion: n.ladungPortion, notiz: n.notiz,
         rsVerborgen: !!n.rsVerborgen, haltbarkeitVerborgen: !!n.haltbarkeitVerborgen, waffenArt: n.waffenArt,
-        munitionSchaden: n.munitionSchaden, munitionProbenBonus: n.munitionProbenBonus, waffenGruppe: n.waffenGruppe,
+        munitionSchaden: n.munitionSchaden, munitionProbenBonus: n.munitionProbenBonus, munitionRd: n.munitionRd, waffenGruppe: n.waffenGruppe,
       });
     };
 
@@ -1442,9 +1386,23 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
         }
         if (byUid.size >= MAX_ITEMS) continue;
         const fields: Record<string, unknown> = { ...item };
+        // A copy made by a player: whatever is hidden from them comes from the
+        // source item, since their client only holds blanks for it (or nothing).
+        // "Hidden" on either side counts: the GM may have revealed the value
+        // after the player's client last loaded it.
+        const quelle = requesterIsGm ? undefined : byUid.get(String(item.kopieVon ?? ''));
         if (!requesterIsGm) {
           fields.rsVerborgen = false;
           fields.haltbarkeitVerborgen = false;
+          if (quelle && (quelle.rsVerborgen || item.rsVerborgen)) {
+            fields.rs = quelle.rs;
+            fields.rsVerborgen = quelle.rsVerborgen;
+          }
+          if (quelle && (quelle.haltbarkeitVerborgen || item.haltbarkeitVerborgen)) {
+            fields.haltbarkeitMax = quelle.haltbarkeitMax;
+            fields.haltbarkeitAktuell = quelle.haltbarkeitAktuell;
+            fields.haltbarkeitVerborgen = quelle.haltbarkeitVerborgen;
+          }
         }
         const n = normalizedItemRow(fields);
         const pos = (nextPos.get(ownerType, ownerId) as { p: number }).p;
@@ -1454,25 +1412,32 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
             n.containerUid, n.istBehaelter, n.containerArt, n.kapazitaet, n.kapazitaetArt, n.gewichtsreduktion,
             n.rs, n.haltbarkeitMax, n.haltbarkeitAktuell, n.ladungMax, n.ladungAktuell, n.ladungPortion,
             n.notiz, n.rsVerborgen, n.haltbarkeitVerborgen, n.waffenArt,
-            n.munitionSchaden, n.munitionProbenBonus, n.waffenGruppe,
+            n.munitionSchaden, n.munitionProbenBonus, n.munitionRd, n.waffenGruppe,
           ).lastInsertRowid,
         );
         const working: WorkingItem = {
           id, uid, name: n.name, anzahl: n.anzahl, gewicht: n.gewicht, kategorie: n.kategorie, haus: n.haus, raum: n.raum,
           // Server-set only via moveItem, never through an op — a freshly added item never arrived via a move.
           mitgebrachtVon: '',
+          schaerfe: 0,
           location: n.location as ItemLocation, zone: n.zone, beidseitig: !!n.beidseitig, containerUid: n.containerUid,
           istBehaelter: !!fields.istBehaelter, containerArt: n.containerArt as ContainerArt, kapazitaet: n.kapazitaet,
           kapazitaetArt: n.kapazitaetArt as KapazitaetArt, gewichtsreduktion: n.gewichtsreduktion, rs: n.rs,
           haltbarkeitMax: n.haltbarkeitMax, haltbarkeitAktuell: n.haltbarkeitAktuell,
           ladungMax: n.ladungMax, ladungAktuell: n.ladungAktuell, ladungPortion: n.ladungPortion, notiz: n.notiz,
           rsVerborgen: !!n.rsVerborgen, haltbarkeitVerborgen: !!n.haltbarkeitVerborgen, waffenArt: n.waffenArt,
-          munitionSchaden: n.munitionSchaden, munitionProbenBonus: n.munitionProbenBonus, waffenGruppe: n.waffenGruppe,
-          bonusse: [], waffenStats: [],
+          munitionSchaden: n.munitionSchaden, munitionProbenBonus: n.munitionProbenBonus, munitionRd: n.munitionRd, waffenGruppe: n.waffenGruppe,
+          bonusse: [], waffenStats: [], texte: [],
         };
         byUid.set(uid, working);
+        // Texts are GM-only, so a player's copy takes all of them from the source.
+        const textRows = requesterIsGm
+          ? (Array.isArray(item.texte) ? (item.texte as unknown[]) : [])
+          : (quelle?.texte ?? []).map((t) => ({ ...t, uid: makeUid() }));
+        for (const t of textRows) addText(working, (t ?? {}) as Record<string, unknown>);
         const initialBonusse = Array.isArray(item.bonusse) ? (item.bonusse as unknown[]).slice(0, MAX_BONUSSE_PRO_ITEM) : [];
-        initialBonusse.forEach((b, bi) => {
+        const versteckteBoni = (quelle?.bonusse ?? []).filter((b) => b.verborgen).map((b) => ({ ...b, uid: makeUid() }));
+        [...initialBonusse, ...versteckteBoni].forEach((b, bi) => {
           const bo = (b ?? {}) as Record<string, unknown>;
           const kindRaw = String(bo.kind ?? '');
           if (!(ITEM_BONUS_KINDS as string[]).includes(kindRaw)) return;
@@ -1480,7 +1445,7 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
           const { code, feld } = normalizedBonusFields(kind, bo);
           const wert = Number(bo.wert);
           if (!Number.isFinite(wert)) return;
-          const verborgen = requesterIsGm ? !!bo.verborgen : false;
+          const verborgen = requesterIsGm || bi >= initialBonusse.length ? !!bo.verborgen : false;
           let bUid = String(bo.uid ?? '').slice(0, 64);
           if (!bUid) bUid = makeUid();
           const bId = Number(insBonus.run(id, bi, bUid, kind, code, feld, wert, verborgen ? 1 : 0).lastInsertRowid);
@@ -1492,8 +1457,10 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
           const feldRaw = String(so.feld ?? '');
           if (!(WAFFEN_STAT_FELDER as string[]).includes(feldRaw)) return;
           const feld = feldRaw as WaffenStatFeld;
-          const wert = String(so.wert ?? '').slice(0, MAX_WEAPON_STAT_WERT);
-          const verborgen = requesterIsGm ? !!so.verborgen : false;
+          const original = quelle?.waffenStats.find((x) => x.feld === feld);
+          const ausQuelle = original && (original.verborgen || so.verborgen) ? original : undefined;
+          const wert = ausQuelle?.wert ?? String(so.wert ?? '').slice(0, MAX_WEAPON_STAT_WERT);
+          const verborgen = requesterIsGm ? !!so.verborgen : !!ausQuelle?.verborgen;
           let sUid = String(so.uid ?? '').slice(0, 64);
           if (!sUid) sUid = makeUid();
           const sId = Number(insStat.run(id, si, sUid, feld, wert, verborgen ? 1 : 0).lastInsertRowid);
@@ -1613,10 +1580,30 @@ export function applyItemOpsForOwner(ownerType: ItemOwnerType, ownerId: number, 
         if (!requesterIsGm && stat.verborgen) continue;
         delStat.run(stat.dbId);
         item.waffenStats.splice(idx, 1);
+      } else if (kindOfOp === 'addText' || kindOfOp === 'patchText' || kindOfOp === 'removeText') {
+        // GM-only, revealed or not. A player's stale dialog can thus never
+        // remove a text that was revealed while it was open.
+        const item = byUid.get(String(o.itemUid ?? ''));
+        if (!requesterIsGm || !item) continue;
+        const neu = (o.text ?? {}) as Record<string, unknown>;
+        const textUid = String((kindOfOp === 'addText' ? neu.uid : o.textUid) ?? '');
+        const row = item.texte.find((t) => t.uid === textUid);
+        if (kindOfOp === 'addText') {
+          if (row) patchText(row, neu); // retried add
+          else addText(item, neu);
+        } else if (row && kindOfOp === 'patchText') {
+          patchText(row, (o.patch ?? {}) as Record<string, unknown>);
+        } else if (row) {
+          delText.run(row.dbId);
+          item.texte.splice(item.texte.indexOf(row), 1);
+        }
       }
     }
   });
   tx();
+  // Ein im Dialog neu genanntes Haus/Raum bekommt hier seine Zeile (siehe
+  // registriereHaeuserUndRaeume), nachdem die Items gespeichert sind.
+  if (ownerType === 'group') registriereFuerGruppe(ownerId);
 }
 
 export function saveItemCategories(charId: number, raw: unknown): void {
@@ -1636,9 +1623,16 @@ export function saveItemCategoriesForOwner(ownerType: ItemOwnerType, ownerId: nu
     if (clean.length >= MAX_CATEGORIES) break;
   }
   const tx = db.transaction(() => {
-    db.prepare('DELETE FROM char_item_categories WHERE owner_type = ? AND owner_id = ?').run(ownerType, ownerId);
-    const ins = db.prepare('INSERT INTO char_item_categories (owner_type, owner_id, pos, name) VALUES (?, ?, ?, ?)');
-    clean.forEach((name, i) => ins.run(ownerType, ownerId, i, name));
+    // A category keeps its row, so an open „Kategorien verwalten" still knows it.
+    const ids = new Map(
+      (
+        db.prepare('SELECT id, name FROM char_item_categories WHERE owner_type = ? AND owner_id = ?').all(ownerType, ownerId) as {
+          id: number;
+          name: string;
+        }[]
+      ).map((r) => [r.name, r.id]),
+    );
+    ersetzeZeilen('char_item_categories', { owner_type: ownerType, owner_id: ownerId }, clean.map((name) => ({ id: ids.get(name), werte: { name } })));
   });
   tx();
 }
@@ -1678,6 +1672,22 @@ export function loadPouches(charId: number): CoinPouch[] {
   return loadPouchesForOwner('character', charId);
 }
 
+// Ids that exist in the currency catalogs RIGHT NOW. Deliberately re-read on every
+// call and never cached: a GM can delete a currency at any moment, and a pouch
+// save must be checked against the live catalog (see the foreign-key note in
+// savePouches). Only the prepared statements are reused.
+type IdStatement = ReturnType<typeof db.prepare<[], { id: number }>>;
+let currencySystemIdsStmt: IdStatement | undefined;
+let currencyDenomIdsStmt: IdStatement | undefined;
+function currentCurrencyIds(): { validSystemIds: Set<number>; validDenomIds: Set<number> } {
+  currencySystemIdsStmt ??= db.prepare<[], { id: number }>('SELECT id FROM currency_systems');
+  currencyDenomIdsStmt ??= db.prepare<[], { id: number }>('SELECT id FROM currency_denominations');
+  return {
+    validSystemIds: new Set(currencySystemIdsStmt.all().map((r) => r.id)),
+    validDenomIds: new Set(currencyDenomIdsStmt.all().map((r) => r.id)),
+  };
+}
+
 // Ganze Liste ersetzen (wie saveItems): Delete+Insert, serverseitig gedeckelt.
 // Der Bank-Beutel (CoinPouch.bank) ist eine erzwungene Ausnahme: genau einer,
 // Name fest „Bank", Kapazität immer unbegrenzt — unabhängig davon, was der
@@ -1689,28 +1699,19 @@ export function savePouches(charId: number, raw: unknown): void {
   // Spielleiter gelöschte Währung/Münzsorte darf nicht als Fremdschlüssel-
   // Verletzung den ganzen Speichervorgang zum Absturz bringen — solche
   // Verweise werden hier still ausgelassen (das Feld erscheint dann leer/„—").
-  const validSystemIds = new Set((db.prepare('SELECT id FROM currency_systems').all() as { id: number }[]).map((r) => r.id));
-  const validDenomIds = new Set((db.prepare('SELECT id FROM currency_denominations').all() as { id: number }[]).map((r) => r.id));
+  const { validSystemIds, validDenomIds } = currentCurrencyIds();
   const tx = db.transaction(() => {
-    db.prepare("DELETE FROM char_pouches WHERE owner_type = 'character' AND owner_id = ?").run(charId);
-    const insPouch = db.prepare(
-      "INSERT INTO char_pouches (owner_type, owner_id, pos, name, system_id, kapazitaet, is_bank) VALUES ('character', ?, ?, ?, ?, ?, ?)",
-    );
     const insCoin = db.prepare('INSERT INTO char_pouch_coins (pouch_id, denomination_id, anzahl) VALUES (?, ?, ?)');
-    let pos = 0;
+    const zeilen: { id?: unknown; werte: Record<string, string | number | null> }[] = [];
+    const muenzen: Record<string, unknown>[] = [];
     let bankSeen = false;
     const insertOne = (o: Record<string, unknown>, isBank: boolean) => {
       const systemIdRaw = o.systemId == null || o.systemId === '' ? null : Math.trunc(Number(o.systemId));
       const systemId = systemIdRaw != null && validSystemIds.has(systemIdRaw) ? systemIdRaw : null;
       const name = isBank ? 'Bank' : String(o.name ?? '').slice(0, MAX_POUCH_NAME);
       const kapazitaet = isBank ? 0 : clampMin(o.kapazitaet);
-      const pouchId = Number(insPouch.run(charId, pos++, name, systemId, kapazitaet, isBank ? 1 : 0).lastInsertRowid);
-      const coins = (o.coins ?? {}) as Record<string, unknown>;
-      for (const [key, value] of Object.entries(coins)) {
-        const denomId = Math.trunc(Number(key));
-        const anzahl = clampMin(value);
-        if (validDenomIds.has(denomId) && anzahl > 0) insCoin.run(pouchId, denomId, anzahl);
-      }
+      zeilen.push({ id: o.id, werte: { name, system_id: systemId, kapazitaet, is_bank: isBank ? 1 : 0 } });
+      muenzen.push((o.coins ?? {}) as Record<string, unknown>);
     };
     arr.forEach((raw) => {
       const o = (raw ?? {}) as Record<string, unknown>;
@@ -1724,6 +1725,14 @@ export function savePouches(charId: number, raw: unknown): void {
         | undefined;
       insertOne({ systemId: firstSystem?.id ?? null, coins: {} }, true);
     }
+    ersetzeZeilen('char_pouches', { owner_type: 'character', owner_id: charId }, zeilen).forEach((pouchId, i) => {
+      db.prepare('DELETE FROM char_pouch_coins WHERE pouch_id = ?').run(pouchId);
+      for (const [key, value] of Object.entries(muenzen[i])) {
+        const denomId = Math.trunc(Number(key));
+        const anzahl = clampMin(value);
+        if (validDenomIds.has(denomId) && anzahl > 0) insCoin.run(pouchId, denomId, anzahl);
+      }
+    });
   });
   tx();
 }
@@ -1764,15 +1773,18 @@ export function loadEquipmentPresets(charId: number): EquipmentPreset[] {
 export function saveEquipmentPresets(charId: number, raw: unknown): void {
   const arr = Array.isArray(raw) ? (raw as Record<string, unknown>[]).slice(0, MAX_EQUIPMENT_PRESETS) : [];
   const tx = db.transaction(() => {
-    db.prepare('DELETE FROM char_equipment_presets WHERE character_id = ?').run(charId);
-    const insPreset = db.prepare('INSERT INTO char_equipment_presets (character_id, pos, name) VALUES (?, ?, ?)');
+    const presetIds = ersetzeZeilen(
+      'char_equipment_presets',
+      { character_id: charId },
+      arr.map((r) => ({ id: r?.id, werte: { name: String(r?.name ?? '').slice(0, MAX_PRESET_NAME) } })),
+    );
+    for (const id of presetIds) db.prepare('DELETE FROM char_equipment_preset_items WHERE preset_id = ?').run(id);
     const insItem = db.prepare(
       'INSERT INTO char_equipment_preset_items (preset_id, pos, item_uid, item_name, zone, beidseitig) VALUES (?, ?, ?, ?, ?, ?)',
     );
     arr.forEach((rawPreset, pos) => {
       const o = (rawPreset ?? {}) as Record<string, unknown>;
-      const name = String(o.name ?? '').slice(0, MAX_PRESET_NAME);
-      const presetId = Number(insPreset.run(charId, pos, name).lastInsertRowid);
+      const presetId = presetIds[pos];
       const rawItems = Array.isArray(o.items) ? (o.items as Record<string, unknown>[]).slice(0, MAX_EQUIPMENT_PRESET_ITEMS) : [];
       rawItems.forEach((rawItem, ipos) => {
         const io = (rawItem ?? {}) as Record<string, unknown>;
@@ -1820,8 +1832,7 @@ export function loadGroupPouch(groupId: number): CoinPouch {
 export function saveGroupPouch(groupId: number, raw: unknown): CoinPouch {
   ensureGroupPouch(groupId);
   const o = (raw ?? {}) as Record<string, unknown>;
-  const validSystemIds = new Set((db.prepare('SELECT id FROM currency_systems').all() as { id: number }[]).map((r) => r.id));
-  const validDenomIds = new Set((db.prepare('SELECT id FROM currency_denominations').all() as { id: number }[]).map((r) => r.id));
+  const { validSystemIds, validDenomIds } = currentCurrencyIds();
   const systemIdRaw = o.systemId == null || o.systemId === '' ? null : Math.trunc(Number(o.systemId));
   const systemId = systemIdRaw != null && validSystemIds.has(systemIdRaw) ? systemIdRaw : null;
   const name = String(o.name ?? '').slice(0, MAX_POUCH_NAME) || 'Gruppenkasse';
@@ -1853,47 +1864,6 @@ export function loeschePouchenFuer(ownerType: ItemOwnerType, ownerId: number): v
   db.prepare('DELETE FROM char_pouches WHERE owner_type = ? AND owner_id = ?').run(ownerType, ownerId);
 }
 
-// Kategorien verwalten MIT Kaskade auf die Gegenstände (für die Einstellungen-
-// Seite): Umbenennen zieht die betroffenen char_items mit, Entfernen setzt deren
-// Kategorie auf '' (ohne). Danach wird die Liste in der neuen Reihenfolge gesetzt.
-export function manageItemCategories(charId: number, raw: unknown): string[] {
-  return manageItemCategoriesForOwner('character', charId, raw);
-}
-
-export function manageItemCategoriesForOwner(ownerType: ItemOwnerType, ownerId: number, raw: unknown): string[] {
-  const body = (raw ?? {}) as { order?: unknown; renames?: unknown; removes?: unknown };
-  const renames = Array.isArray(body.renames) ? body.renames : [];
-  const removes = Array.isArray(body.removes) ? body.removes : [];
-  const orderArr = Array.isArray(body.order) ? body.order : [];
-  const clean: string[] = [];
-  const seen = new Set<string>();
-  for (const v of orderArr) {
-    const name = String(v ?? '').trim().slice(0, MAX_CATEGORY_LEN);
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      clean.push(name);
-    }
-    if (clean.length >= MAX_CATEGORIES) break;
-  }
-  const tx = db.transaction(() => {
-    const up = db.prepare('UPDATE char_items SET kategorie = ? WHERE owner_type = ? AND owner_id = ? AND kategorie = ?');
-    for (const r of renames) {
-      const from = String((r as { from?: unknown })?.from ?? '').trim().slice(0, MAX_CATEGORY_LEN);
-      const to = String((r as { to?: unknown })?.to ?? '').trim().slice(0, MAX_CATEGORY_LEN);
-      if (from && to && from !== to) up.run(to, ownerType, ownerId, from);
-    }
-    for (const name of removes) {
-      const n = String(name ?? '').trim().slice(0, MAX_CATEGORY_LEN);
-      if (n) up.run('', ownerType, ownerId, n);
-    }
-    db.prepare('DELETE FROM char_item_categories WHERE owner_type = ? AND owner_id = ?').run(ownerType, ownerId);
-    const ins = db.prepare('INSERT INTO char_item_categories (owner_type, owner_id, pos, name) VALUES (?, ?, ?, ?)');
-    clean.forEach((name, i) => ins.run(ownerType, ownerId, i, name));
-  });
-  tx();
-  return loadItemCategoriesForOwner(ownerType, ownerId);
-}
-
 // --- Houses: group-only location tags ---
 //
 // haus/raum on char_items are freeform strings — same role as kategorie, no
@@ -1905,13 +1875,22 @@ export function manageItemCategoriesForOwner(ownerType: ItemOwnerType, ownerId: 
 // populate haus/raum, so there is no ownerType parameter here.
 
 const MAX_HOUSE_LEN = 200;
-const MAX_HOUSES = 200;
-const MAX_ROOMS_PER_HOUSE = 200;
 
 export function loadHouses(groupId: number): string[] {
   return (
     db.prepare('SELECT name FROM group_houses WHERE group_id = ? ORDER BY pos, id').all(groupId) as { name: string }[]
   ).map((r) => r.name);
+}
+
+/** name -> group_houses.id. Ids are stable (see namenslisten.ts), so a gallery can hang off one. */
+export function loadHouseIds(groupId: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  const rows = db.prepare('SELECT id, name FROM group_houses WHERE group_id = ? ORDER BY pos, id').all(groupId) as {
+    id: number;
+    name: string;
+  }[];
+  for (const r of rows) if (!(r.name in out)) out[r.name] = r.id;
+  return out;
 }
 
 export function loadRoomsForGroup(groupId: number): Record<string, string[]> {
@@ -1927,91 +1906,119 @@ export function loadRoomsForGroup(groupId: number): Record<string, string[]> {
   return out;
 }
 
-// Häuser verwalten MIT Kaskade — wie manageItemCategoriesForOwner, nur eine
-// Ebene tiefer: eine Umbenennung/Entfernung trifft auch group_rooms.haus
-// (Räume dieses Hauses) und char_items (owner_type='group'). Entfernen setzt
-// BEIDE Felder (haus UND raum) auf '' zurück — ohne sein Haus bedeutet ein
-// Raum-Name nichts mehr.
-export function manageHouses(groupId: number, raw: unknown): { houses: string[]; roomsByHaus: Record<string, string[]> } {
-  const body = (raw ?? {}) as { order?: unknown; renames?: unknown; removes?: unknown };
-  const renames = Array.isArray(body.renames) ? body.renames : [];
-  const removes = Array.isArray(body.removes) ? body.removes : [];
-  const orderArr = Array.isArray(body.order) ? body.order : [];
-  const clean: string[] = [];
-  const seen = new Set<string>();
-  for (const v of orderArr) {
-    const name = String(v ?? '').trim().slice(0, MAX_HOUSE_LEN);
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      clean.push(name);
-    }
-    if (clean.length >= MAX_HOUSES) break;
-  }
-  const tx = db.transaction(() => {
-    const upRooms = db.prepare('UPDATE group_rooms SET haus = ? WHERE group_id = ? AND haus = ?');
-    const upItemsHaus = db.prepare("UPDATE char_items SET haus = ? WHERE owner_type = 'group' AND owner_id = ? AND haus = ?");
-    for (const r of renames) {
-      const from = String((r as { from?: unknown })?.from ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      const to = String((r as { to?: unknown })?.to ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      if (from && to && from !== to) {
-        upRooms.run(to, groupId, from);
-        upItemsHaus.run(to, groupId, from);
-      }
-    }
-    const delRooms = db.prepare('DELETE FROM group_rooms WHERE group_id = ? AND haus = ?');
-    const clearItems = db.prepare(
-      "UPDATE char_items SET haus = '', raum = '' WHERE owner_type = 'group' AND owner_id = ? AND haus = ?",
-    );
-    for (const name of removes) {
-      const n = String(name ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      if (n) {
-        delRooms.run(groupId, n);
-        clearItems.run(groupId, n);
-      }
-    }
-    db.prepare('DELETE FROM group_houses WHERE group_id = ?').run(groupId);
-    const ins = db.prepare('INSERT INTO group_houses (group_id, pos, name) VALUES (?, ?, ?)');
-    clean.forEach((name, i) => ins.run(groupId, i, name));
-  });
-  tx();
-  return { houses: loadHouses(groupId), roomsByHaus: loadRoomsForGroup(groupId) };
+/** Houses (raum '') and rooms that the inventory search leaves out. */
+export function loadSucheAus(groupId: number): SucheAus[] {
+  return db
+    .prepare(
+      `SELECT name AS haus, '' AS raum FROM group_houses WHERE group_id = ? AND suche_aus = 1
+       UNION ALL SELECT haus, name AS raum FROM group_rooms WHERE group_id = ? AND suche_aus = 1`,
+    )
+    .all(groupId, groupId) as SucheAus[];
 }
 
-// Räume EINES Hauses verwalten — exakt wie manageItemCategoriesForOwner, nur
-// zusätzlich auf `haus` gefiltert (sowohl bei group_rooms als auch beim
-// char_items-Kaskade-UPDATE).
-export function manageRoomsForHouse(groupId: number, haus: string, raw: unknown): string[] {
-  const body = (raw ?? {}) as { order?: unknown; renames?: unknown; removes?: unknown };
-  const renames = Array.isArray(body.renames) ? body.renames : [];
-  const removes = Array.isArray(body.removes) ? body.removes : [];
-  const orderArr = Array.isArray(body.order) ? body.order : [];
-  const clean: string[] = [];
-  const seen = new Set<string>();
-  for (const v of orderArr) {
-    const name = String(v ?? '').trim().slice(0, MAX_HOUSE_LEN);
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      clean.push(name);
-    }
-    if (clean.length >= MAX_ROOMS_PER_HOUSE) break;
-  }
+// Legt für einen Hausnamen, der bisher nur als Text an Gegenständen steht, die
+// Zeile in group_houses an (und liefert die vorhandene, wenn es sie schon gibt).
+// Nötig, weil die Galerie an der Zeilen-id hängt: ein nur getipptes Haus hat
+// keine. Idempotent und rein additiv, an den Gegenständen ändert sich nichts.
+function ensureHouse(groupId: number, rawName: unknown): number | null {
+  const name = String(rawName ?? '').trim().slice(0, MAX_HOUSE_LEN);
+  if (!name) return null;
   const tx = db.transaction(() => {
-    const up = db.prepare("UPDATE char_items SET raum = ? WHERE owner_type = 'group' AND owner_id = ? AND haus = ? AND raum = ?");
-    for (const r of renames) {
-      const from = String((r as { from?: unknown })?.from ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      const to = String((r as { to?: unknown })?.to ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      if (from && to && from !== to) up.run(to, groupId, haus, from);
+    const row = db.prepare('SELECT id FROM group_houses WHERE group_id = ? AND name = ? ORDER BY id LIMIT 1').get(groupId, name) as
+      | { id: number }
+      | undefined;
+    if (row) return row.id;
+    const pos = (db.prepare('SELECT COALESCE(MAX(pos), -1) + 1 AS n FROM group_houses WHERE group_id = ?').get(groupId) as { n: number }).n;
+    return Number(db.prepare('INSERT INTO group_houses (group_id, pos, name) VALUES (?, ?, ?)').run(groupId, pos, name).lastInsertRowid);
+  });
+  return tx();
+}
+
+// Legt für einen Raumnamen eines Hauses die Zeile in group_rooms an (oder liefert
+// die vorhandene id). Räume hängen am Haus-NAMEN, nicht an einer Haus-id; das
+// Haus selbst legt der Aufrufer bei Bedarf über ensureHouse an. Additiv und
+// idempotent, an den Gegenständen ändert sich nichts.
+function ensureRoom(groupId: number, rawHaus: unknown, rawName: unknown): number | null {
+  const haus = String(rawHaus ?? '').trim().slice(0, MAX_HOUSE_LEN);
+  const name = String(rawName ?? '').trim().slice(0, MAX_HOUSE_LEN);
+  if (!haus || !name) return null;
+  const tx = db.transaction(() => {
+    const row = db
+      .prepare('SELECT id FROM group_rooms WHERE group_id = ? AND haus = ? AND name = ? ORDER BY id LIMIT 1')
+      .get(groupId, haus, name) as { id: number } | undefined;
+    if (row) return row.id;
+    const pos = (
+      db.prepare('SELECT COALESCE(MAX(pos), -1) + 1 AS n FROM group_rooms WHERE group_id = ? AND haus = ?').get(groupId, haus) as { n: number }
+    ).n;
+    return Number(db.prepare('INSERT INTO group_rooms (group_id, haus, pos, name) VALUES (?, ?, ?, ?)').run(groupId, haus, pos, name).lastInsertRowid);
+  });
+  return tx();
+}
+
+/**
+ * Registriert beim Start jedes Haus und jeden Raum, der an einem Gruppen-Item
+ * steht, aber noch keine Zeile in group_houses/group_rooms hat (bisher reiner
+ * Freitext). Danach gilt: jedes Haus an einem Item hat eine Zeile und damit eine
+ * stabile id (Galerie, Verwaltung).
+ *
+ * Läuft bei JEDEM Start und nicht hinter einem Versionszähler, wie
+ * namensraeumeNachziehen(): ein Rücksprung auf ältere Programmversion oder eine
+ * ältere Sicherung kann ungeführte Namen wieder einführen. Rein additiv, an den
+ * Gegenständen ändert sich nichts. Beinahe-Dubletten („taverne" / „Taverne")
+ * werden getrennte Häuser; zusammenführen geht über Umbenennen in „Häuser
+ * verwalten".
+ */
+export function haeuserNachziehen(): void {
+  const n = registriereHaeuserUndRaeume(null);
+  if (n.haeuser || n.raeume) console.log(`[haeuser] ${n.haeuser} Haus/Häuser und ${n.raeume} Raum/Räume aus Gegenständen registriert`);
+}
+
+/**
+ * Der gemeinsame Kern: registriert alle Häuser/Räume, die an Items der Gruppe
+ * (oder aller Gruppen bei `groupId === null`) stehen, aber noch keine Zeile
+ * haben. Beim Speichern von Gruppen-Items läuft er nur für DIESE Gruppe
+ * (applyItemOpsForOwner): so entsteht ein im Dialog neu benanntes Haus/Raum
+ * serverseitig, und kein Speichern verliert je ein Etikett. Bekannter Preis: ein
+ * veralteter Client, der ein soeben entferntes Haus noch nennt, legt es neu an.
+ */
+function registriereHaeuserUndRaeume(groupId: number | null): { haeuser: number; raeume: number } {
+  const nurGruppe = groupId === null ? '' : ' AND i.owner_id = ?';
+  const args = groupId === null ? [] : [groupId];
+  const haeuser = db
+    .prepare(
+      `SELECT DISTINCT i.owner_id AS groupId, i.haus AS haus FROM char_items i
+         JOIN groups g ON g.id = i.owner_id
+        WHERE i.owner_type = 'group' AND i.haus <> ''${nurGruppe}
+        ORDER BY i.owner_id, i.haus`,
+    )
+    .all(...args) as { groupId: number; haus: string }[];
+  const raeume = db
+    .prepare(
+      `SELECT DISTINCT i.owner_id AS groupId, i.haus AS haus, i.raum AS raum FROM char_items i
+         JOIN groups g ON g.id = i.owner_id
+        WHERE i.owner_type = 'group' AND i.haus <> '' AND i.raum <> ''${nurGruppe}
+        ORDER BY i.owner_id, i.haus, i.raum`,
+    )
+    .all(...args) as { groupId: number; haus: string; raum: string }[];
+  const hatHaus = db.prepare('SELECT 1 FROM group_houses WHERE group_id = ? AND name = ?');
+  const hatRaum = db.prepare('SELECT 1 FROM group_rooms WHERE group_id = ? AND haus = ? AND name = ?');
+  let neuHaeuser = 0;
+  let neuRaeume = 0;
+  const tx = db.transaction(() => {
+    for (const h of haeuser) {
+      if (!hatHaus.get(h.groupId, h.haus.trim()) && ensureHouse(h.groupId, h.haus) !== null) neuHaeuser++;
     }
-    for (const name of removes) {
-      const n = String(name ?? '').trim().slice(0, MAX_HOUSE_LEN);
-      if (n) up.run('', groupId, haus, n);
+    for (const r of raeume) {
+      if (!hatRaum.get(r.groupId, r.haus.trim(), r.raum.trim()) && ensureRoom(r.groupId, r.haus, r.raum) !== null) neuRaeume++;
     }
-    db.prepare('DELETE FROM group_rooms WHERE group_id = ? AND haus = ?').run(groupId, haus);
-    const ins = db.prepare('INSERT INTO group_rooms (group_id, haus, pos, name) VALUES (?, ?, ?, ?)');
-    clean.forEach((name, i) => ins.run(groupId, haus, i, name));
   });
   tx();
-  return loadRoomsForGroup(groupId)[haus] ?? [];
+  return { haeuser: neuHaeuser, raeume: neuRaeume };
+}
+
+/** Nach dem Speichern von Gruppen-Items: fehlende Haus-/Raum-Zeilen dieser Gruppe anlegen. */
+function registriereFuerGruppe(groupId: number): void {
+  registriereHaeuserUndRaeume(groupId);
 }
 
 // --- Shared inventories: cross-owner move ---
@@ -2261,18 +2268,40 @@ export function loadAbilities(sheetId: number): Ability[] {
   }));
 }
 
-// Ganze Liste ersetzen (wie saveItems): serverseitig gedeckelt, uids eindeutig.
-export function saveAbilities(sheetId: number, raw: unknown): void {
-  const charId = dataOwner(sheetId, 'faehigkeiten');
-  const arr = Array.isArray(raw) ? raw.slice(0, MAX_ABILITIES) : [];
+// One normalized row as it goes into char_abilities.
+interface AbilityRow {
+  uid: string;
+  magisch: number;
+  passiv: number;
+  signatur: number;
+  name: string;
+  element: string;
+  kategorien: string;
+  stufe: number;
+  komplexitaet: number;
+  kosten: string;
+  probe: string;
+  effekt: string;
+  fortschritt: number;
+  notiz: string;
+  favorit: number;
+  derivedFrom: string;
+}
+
+// Validates a WHOLE list (in its final order) and returns the rows to store.
+// Shared by the whole-list path for fresh characters (saveAbilities) and the
+// incremental path (applyAbilityOps), so both enforce the same rules:
+// unique uids, derivedFrom chains without cycles/unknown targets/spell-vs-
+// ability mixing/grade over ABILITY_GRADE_MAX, and at most ONE Markenzeichen
+// per character. `preferredSignatur` is the uid that most recently got the
+// Markenzeichen; it wins over an older one (otherwise the first in list order).
+function normalizeAbilityList(arr: readonly unknown[], preferredSignatur = ''): AbilityRow[] {
   const seenUids = new Set<string>();
 
-  // Erste Runde: uid je Eintrag endgültig festlegen (Dedupe wie bisher), BEVOR
-  // derivedFrom aufgelöst wird — die Kettenprüfung unten braucht einen
-  // stabilen uid→(magisch, roher derivedFrom)-Schnappschuss über das GANZE
-  // Array, unabhängig davon, in welcher Reihenfolge die Einträge stehen (ein
-  // Eintrag darf auf einen SPÄTEREN im selben Array verweisen).
-  const prepared = arr.map((it) => {
+  // First pass: settle each uid (dedupe) BEFORE resolving derivedFrom — the
+  // chain check needs a stable uid→(magisch, raw derivedFrom) snapshot over the
+  // WHOLE array (an entry may point at a LATER one).
+  const prepared = arr.slice(0, MAX_ABILITIES).map((it) => {
     const o = (it ?? {}) as Record<string, unknown>;
     let uid = String(o.uid ?? '').slice(0, 64);
     if (!uid || seenUids.has(uid)) uid = makeUid();
@@ -2282,12 +2311,9 @@ export function saveAbilities(sheetId: number, raw: unknown): void {
   const magischByUid = new Map(prepared.map((p) => [p.uid, !!p.o.magisch]));
   const rawDerivedByUid = new Map(prepared.map((p) => [p.uid, String(p.o.derivedFrom ?? '').slice(0, 64)]));
 
-  // Grad EINES Eintrags über seine eigene (rohe) Kette laufen: Zyklus, eine
-  // unbekannte uid, ein magisch-Wechsel (Zauber leitet sich nur von Zauber ab,
-  // Fähigkeit nur von Fähigkeit — dieselbe Trennung wie zauberOf/
-  // faehigkeitenOf) oder ein Grad über ABILITY_GRADE_MAX hinaus macht die
-  // Kette ab dort ungültig. Reiner Lesevorgang auf den Snapshots oben, daher
-  // unabhängig von der Bearbeitungsreihenfolge der Einträge unten sicher.
+  // Walk ONE entry's own (raw) chain: a cycle, an unknown uid, a spell/ability
+  // switch (spells derive only from spells, same split as zauberOf/
+  // faehigkeitenOf) or a grade above ABILITY_GRADE_MAX invalidates it.
   const chainValid = (startUid: string): boolean => {
     let grade = 1;
     let cur = startUid;
@@ -2295,55 +2321,293 @@ export function saveAbilities(sheetId: number, raw: unknown): void {
     for (;;) {
       const next = rawDerivedByUid.get(cur) ?? '';
       if (!next) return true;
-      if (seenChain.has(next)) return false; // Zyklus
-      if (!magischByUid.has(next)) return false; // Ziel existiert nicht (mehr)
-      if (magischByUid.get(next) !== magischByUid.get(cur)) return false; // Zauber/Fähigkeit gemischt
+      if (seenChain.has(next)) return false;
+      if (!magischByUid.has(next)) return false;
+      if (magischByUid.get(next) !== magischByUid.get(cur)) return false;
       seenChain.add(next);
       grade++;
       if (grade > ABILITY_GRADE_MAX) return false;
       cur = next;
     }
   };
-  const resolvedDerivedByUid = new Map<string, string>();
-  for (const uid of magischByUid.keys()) {
-    const raw = rawDerivedByUid.get(uid) ?? '';
-    resolvedDerivedByUid.set(uid, raw && chainValid(uid) ? raw : '');
-  }
 
-  // Nur EIN Markenzeichen je Charakter: der erste markierte gewinnt.
+  const preferredValid = !!preferredSignatur && prepared.some((p) => p.uid === preferredSignatur && p.o.signatur);
   let signaturVergeben = false;
+  return prepared.map(({ o, uid }) => {
+    const wantsSig = !!o.signatur;
+    const signatur = preferredValid ? uid === preferredSignatur : wantsSig && !signaturVergeben;
+    if (signatur) signaturVergeben = true;
+    const kategorien = Array.isArray(o.kategorien)
+      ? [...new Set(o.kategorien.map((k) => String(k).trim().slice(0, MAX_CATEGORY_LEN)).filter(Boolean))].slice(0, 50)
+      : [];
+    const rawDerived = rawDerivedByUid.get(uid) ?? '';
+    return {
+      uid,
+      magisch: o.magisch ? 1 : 0,
+      passiv: o.passiv ? 1 : 0,
+      signatur: signatur ? 1 : 0,
+      name: String(o.name ?? '').slice(0, MAX_ABILITY_TEXT),
+      element: String(o.element ?? '').slice(0, MAX_ABILITY_TEXT),
+      kategorien: JSON.stringify(kategorien),
+      stufe: clampMin(o.stufe),
+      komplexitaet: clampMin(o.komplexitaet),
+      kosten: String(o.kosten ?? '').slice(0, MAX_ABILITY_TEXT),
+      probe: String(o.probe ?? '').slice(0, MAX_ABILITY_TEXT),
+      effekt: String(o.effekt ?? '').slice(0, MAX_ABILITY_TEXT),
+      fortschritt: Math.min(ABILITY_FORTSCHRITT_MAX, clampMin(o.fortschritt)),
+      notiz: String(o.notiz ?? '').slice(0, MAX_ABILITY_TEXT),
+      favorit: o.favorit ? 1 : 0,
+      derivedFrom: rawDerived && chainValid(uid) ? rawDerived : '',
+    };
+  });
+}
+
+const ABILITY_INSERT_SQL = `INSERT INTO char_abilities (character_id, pos, uid, magisch, passiv, signatur, name, element, kategorien, stufe, komplexitaet, kosten, probe, effekt, fortschritt, notiz, favorit, derived_from)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+const ABILITY_UPDATE_SQL = `UPDATE char_abilities SET pos=?, magisch=?, passiv=?, signatur=?, name=?, element=?, kategorien=?, stufe=?, komplexitaet=?, kosten=?, probe=?, effekt=?, fortschritt=?, notiz=?, favorit=?, derived_from=? WHERE id=?`;
+
+const abilityFields = (r: AbilityRow) =>
+  [r.magisch, r.passiv, r.signatur, r.name, r.element, r.kategorien, r.stufe, r.komplexitaet, r.kosten, r.probe, r.effekt, r.fortschritt, r.notiz, r.favorit, r.derivedFrom] as const;
+
+// Whole-list replace. ONLY for a sheet whose list is being created from
+// scratch (import, a form's carry-over copy) — the sheet saves through
+// applyAbilityOps, never through this (see AbilityOp for why).
+export function saveAbilities(sheetId: number, raw: unknown): void {
+  const charId = dataOwner(sheetId, 'faehigkeiten');
+  const rows = normalizeAbilityList(Array.isArray(raw) ? raw : []);
   const tx = db.transaction(() => {
     db.prepare('DELETE FROM char_abilities WHERE character_id = ?').run(charId);
-    const ins = db.prepare(
-      `INSERT INTO char_abilities (character_id, pos, uid, magisch, passiv, signatur, name, element, kategorien, stufe, komplexitaet, kosten, probe, effekt, fortschritt, notiz, favorit, derived_from)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    prepared.forEach(({ o, uid }, i) => {
-      const signatur = o.signatur && !signaturVergeben ? 1 : 0;
-      if (signatur) signaturVergeben = true;
-      const kategorien = Array.isArray(o.kategorien)
-        ? [...new Set(o.kategorien.map((k) => String(k).trim().slice(0, MAX_CATEGORY_LEN)).filter(Boolean))].slice(0, 50)
-        : [];
-      ins.run(
-        charId,
-        i,
-        uid,
-        o.magisch ? 1 : 0,
-        o.passiv ? 1 : 0,
-        signatur,
-        String(o.name ?? '').slice(0, MAX_ABILITY_TEXT),
-        String(o.element ?? '').slice(0, MAX_ABILITY_TEXT),
-        JSON.stringify(kategorien),
-        clampMin(o.stufe),
-        clampMin(o.komplexitaet),
-        String(o.kosten ?? '').slice(0, MAX_ABILITY_TEXT),
-        String(o.probe ?? '').slice(0, MAX_ABILITY_TEXT),
-        String(o.effekt ?? '').slice(0, MAX_ABILITY_TEXT),
-        clampMin(o.fortschritt),
-        String(o.notiz ?? '').slice(0, MAX_ABILITY_TEXT),
-        o.favorit ? 1 : 0,
-        resolvedDerivedByUid.get(uid) ?? '',
-      );
+    const ins = db.prepare(ABILITY_INSERT_SQL);
+    rows.forEach((r, i) => ins.run(charId, i, r.uid, ...abilityFields(r)));
+  });
+  tx();
+}
+
+const MAX_ABILITY_OPS = 4000;
+
+// Applies a batch of AbilityOps (shared/src/abilities.ts) to the CURRENT
+// stored list, then re-validates the whole result with normalizeAbilityList
+// and writes it back: existing rows are UPDATEd in place (their `id` stays
+// stable — dice requests address an ability by id), new ones INSERTed,
+// removed ones DELETEd. An entry no op names keeps its stored values; only the
+// list-wide rules (a derivedFrom whose target was just removed, a second
+// Markenzeichen) can touch it.
+export function applyAbilityOps(sheetId: number, raw: unknown): void {
+  const ops = (Array.isArray(raw) ? raw.slice(0, MAX_ABILITY_OPS) : []) as Record<string, unknown>[];
+  if (ops.length === 0) return;
+  const charId = dataOwner(sheetId, 'faehigkeiten');
+
+  const tx = db.transaction(() => {
+    const stored = loadAbilities(sheetId);
+    const idByUid = new Map(stored.map((a) => [a.uid, a.id]));
+    // Working list in order; entries are plain objects, patched in place.
+    let list: Record<string, unknown>[] = stored.map((a) => ({ ...a }));
+    let preferredSignatur = '';
+
+    for (const o of ops) {
+      const kind = String(o?.op ?? '');
+      if (kind === 'add') {
+        const ab = (o.ability ?? {}) as Record<string, unknown>;
+        const uid = String(ab.uid ?? '').slice(0, 64) || makeUid();
+        const existing = list.find((a) => a.uid === uid);
+        if (existing) {
+          // A repeated add (network retry) — treat as a patch, no second row.
+          for (const k of ABILITY_PATCH_KEYS) if (k in ab) existing[k] = ab[k];
+        } else {
+          if (list.length >= MAX_ABILITIES) continue;
+          list.push({ ...ab, uid });
+        }
+        if (ab.signatur) preferredSignatur = uid;
+      } else if (kind === 'patch') {
+        const existing = list.find((a) => a.uid === String(o.uid ?? ''));
+        if (!existing) continue; // deleted meanwhile by someone else — nothing to patch
+        const patch = (o.patch ?? {}) as Record<string, unknown>;
+        for (const k of ABILITY_PATCH_KEYS) if (k in patch) existing[k] = patch[k];
+        if (patch.signatur) preferredSignatur = String(existing.uid);
+      } else if (kind === 'remove') {
+        const uid = String(o.uid ?? '');
+        list = list.filter((a) => a.uid !== uid);
+      } else if (kind === 'reorder') {
+        const uids = Array.isArray(o.uids) ? (o.uids as unknown[]).map(String) : [];
+        const byUid = new Map(list.map((a) => [String(a.uid), a]));
+        const named = uids.map((u) => byUid.get(u)).filter((a): a is Record<string, unknown> => !!a);
+        const namedSet = new Set(named);
+        // Entries the client did not name (added by someone else meanwhile)
+        // keep their relative order after the named ones.
+        list = [...new Set([...named, ...list.filter((a) => !namedSet.has(a))])];
+      }
+    }
+
+    const rows = normalizeAbilityList(list, preferredSignatur);
+    const keep = new Set(rows.map((r) => r.uid));
+    const del = db.prepare('DELETE FROM char_abilities WHERE id = ?');
+    for (const [uid, id] of idByUid) if (!keep.has(uid)) del.run(id);
+    const ins = db.prepare(ABILITY_INSERT_SQL);
+    const upd = db.prepare(ABILITY_UPDATE_SQL);
+    rows.forEach((r, i) => {
+      const id = idByUid.get(r.uid);
+      if (id !== undefined) upd.run(i, ...abilityFields(r), id);
+      else ins.run(charId, i, r.uid, ...abilityFields(r));
+    });
+  });
+  tx();
+}
+
+// --- Vorteile & Nachteile (built-in tab, shared/src/vorteile.ts) ---
+//
+// One list per sheet (domain 'vorteile', so a form can share it with the base
+// form). Saved incrementally through applyVorteilOps; saveVorteile replaces the
+// whole list and is only for a list created from scratch (import, form copy).
+
+const MAX_VORTEILE = 1000;
+const MAX_VORTEIL_TEXT = 8000;
+const MAX_VORTEIL_OPS = 2000;
+
+// A bonus row as it may be stored on an entry: known kind, whitelisted feld,
+// finite value, never hidden. Anything else is dropped (same rules as items).
+function normalizeVorteilBoni(raw: unknown): ItemBonus[] {
+  const out: ItemBonus[] = [];
+  for (const b of Array.isArray(raw) ? raw.slice(0, MAX_BONUSSE_PRO_ITEM) : []) {
+    const bo = (b ?? {}) as Record<string, unknown>;
+    const kindRaw = String(bo.kind ?? '');
+    if (!(ITEM_BONUS_KINDS as string[]).includes(kindRaw)) continue;
+    const kind = kindRaw as ItemBonusKind;
+    const { code, feld } = normalizedBonusFields(kind, bo);
+    const wert = Number(bo.wert);
+    if (!Number.isFinite(wert)) continue;
+    out.push({ uid: String(bo.uid ?? '').slice(0, 64) || makeUid(), kind, code, feld, wert, verborgen: false });
+  }
+  return out;
+}
+
+function parseVorteilBoni(raw: string): ItemBonus[] {
+  try {
+    return normalizeVorteilBoni(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+interface VorteilRow {
+  uid: string;
+  art: VorteilArt;
+  name: string;
+  wert: string;
+  beschreibung: string;
+  notiz: string;
+  boni: ItemBonus[];
+}
+
+function normalizeVorteil(raw: unknown): VorteilRow {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const text = (v: unknown) => String(v ?? '').slice(0, MAX_VORTEIL_TEXT);
+  return {
+    uid: String(o.uid ?? '').slice(0, 64) || makeUid(),
+    art: isVorteilArt(o.art) ? o.art : 'vorteil',
+    name: text(o.name),
+    wert: text(o.wert),
+    beschreibung: text(o.beschreibung),
+    notiz: text(o.notiz),
+    boni: normalizeVorteilBoni(o.boni),
+  };
+}
+
+export function loadVorteile(sheetId: number): Vorteil[] {
+  const rows = db
+    .prepare('SELECT id, uid, art, name, wert, beschreibung, notiz, boni FROM char_vorteile WHERE character_id = ? ORDER BY pos, id')
+    .all(dataOwner(sheetId, 'vorteile')) as {
+    id: number;
+    uid: string;
+    art: string;
+    name: string;
+    wert: string;
+    beschreibung: string;
+    notiz: string;
+    boni: string;
+  }[];
+  return rows.map((r) => ({
+    id: r.id,
+    uid: r.uid || makeUid(),
+    art: isVorteilArt(r.art) ? r.art : 'vorteil',
+    name: r.name,
+    wert: r.wert,
+    beschreibung: r.beschreibung,
+    notiz: r.notiz,
+    boni: parseVorteilBoni(r.boni),
+  }));
+}
+
+const VORTEIL_INSERT_SQL =
+  'INSERT INTO char_vorteile (character_id, pos, uid, art, name, wert, beschreibung, notiz, boni) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+const VORTEIL_UPDATE_SQL = 'UPDATE char_vorteile SET pos=?, art=?, name=?, wert=?, beschreibung=?, notiz=?, boni=? WHERE id=?';
+const vorteilFields = (r: VorteilRow) => [r.art, r.name, r.wert, r.beschreibung, r.notiz, JSON.stringify(r.boni)] as const;
+
+// Whole-list replace: only for a list created from scratch (import, form copy).
+export function saveVorteile(sheetId: number, raw: unknown): void {
+  const charId = dataOwner(sheetId, 'vorteile');
+  const rows = (Array.isArray(raw) ? raw.slice(0, MAX_VORTEILE) : []).map(normalizeVorteil);
+  const tx = db.transaction(() => {
+    db.prepare('DELETE FROM char_vorteile WHERE character_id = ?').run(charId);
+    const ins = db.prepare(VORTEIL_INSERT_SQL);
+    rows.forEach((r, i) => ins.run(charId, i, r.uid, ...vorteilFields(r)));
+  });
+  tx();
+}
+
+// Applies a batch of VorteilOps to the CURRENT stored list: rows are updated
+// in place (ids stay stable), new ones inserted, removed ones deleted. An entry
+// no op names keeps its stored values.
+export function applyVorteilOps(sheetId: number, raw: unknown): void {
+  const ops = (Array.isArray(raw) ? raw.slice(0, MAX_VORTEIL_OPS) : []) as Record<string, unknown>[];
+  if (ops.length === 0) return;
+  const charId = dataOwner(sheetId, 'vorteile');
+
+  const tx = db.transaction(() => {
+    const stored = loadVorteile(sheetId);
+    const idByUid = new Map(stored.map((v) => [v.uid, v.id]));
+    let list: Record<string, unknown>[] = stored.map((v) => ({ ...v }));
+
+    for (const o of ops) {
+      const kind = String(o?.op ?? '');
+      if (kind === 'add') {
+        const v = (o.vorteil ?? {}) as Record<string, unknown>;
+        const uid = String(v.uid ?? '').slice(0, 64) || makeUid();
+        const existing = list.find((x) => x.uid === uid);
+        if (existing) {
+          // A repeated add (network retry): treat as a patch, no second row.
+          for (const k of VORTEIL_PATCH_KEYS) if (k in v) existing[k] = v[k];
+        } else if (list.length < MAX_VORTEILE) {
+          list.push({ ...v, uid });
+        }
+      } else if (kind === 'patch') {
+        const existing = list.find((x) => x.uid === String(o.uid ?? ''));
+        if (!existing) continue; // deleted meanwhile by someone else
+        const patch = (o.patch ?? {}) as Record<string, unknown>;
+        for (const k of VORTEIL_PATCH_KEYS) if (k in patch) existing[k] = patch[k];
+      } else if (kind === 'remove') {
+        const uid = String(o.uid ?? '');
+        list = list.filter((x) => x.uid !== uid);
+      } else if (kind === 'reorder') {
+        const uids = Array.isArray(o.uids) ? (o.uids as unknown[]).map(String) : [];
+        const byUid = new Map(list.map((x) => [String(x.uid), x]));
+        const named = uids.map((u) => byUid.get(u)).filter((x): x is Record<string, unknown> => !!x);
+        const namedSet = new Set(named);
+        // Entries the client did not name (added by someone else meanwhile)
+        // keep their relative order after the named ones.
+        list = [...new Set([...named, ...list.filter((x) => !namedSet.has(x))])];
+      }
+    }
+
+    const rows = list.map(normalizeVorteil);
+    const keep = new Set(rows.map((r) => r.uid));
+    const del = db.prepare('DELETE FROM char_vorteile WHERE id = ?');
+    for (const [uid, id] of idByUid) if (!keep.has(uid)) del.run(id);
+    const ins = db.prepare(VORTEIL_INSERT_SQL);
+    const upd = db.prepare(VORTEIL_UPDATE_SQL);
+    rows.forEach((r, i) => {
+      const id = idByUid.get(r.uid);
+      if (id !== undefined) upd.run(i, ...vorteilFields(r), id);
+      else ins.run(charId, i, r.uid, ...vorteilFields(r));
     });
   });
   tx();
@@ -2354,17 +2618,28 @@ export interface AbilityLists {
   kategorie: string[];
 }
 
+// Auto-complete suggestions for the freeform Element/Kategorie fields (and the
+// element picker of item bonuses): every value the character's entries use,
+// plus whatever is still stored in char_ability_lists from the time these
+// lists were managed by hand — kept as suggestions so nothing a player once
+// typed there disappears, but no longer edited anywhere.
 export function loadAbilityLists(sheetId: number): AbilityLists {
   const charId = dataOwner(sheetId, 'faehigkeiten');
   const rows = db
     .prepare('SELECT kind, name FROM char_ability_lists WHERE character_id = ? ORDER BY kind, pos, id')
     .all(charId) as { kind: string; name: string }[];
-  const out: AbilityLists = { element: [], kategorie: [] };
+  const element = new Set<string>();
+  const kategorie = new Set<string>();
   for (const r of rows) {
-    if (r.kind === 'element') out.element.push(r.name);
-    else if (r.kind === 'kategorie') out.kategorie.push(r.name);
+    if (r.kind === 'element') element.add(r.name);
+    else if (r.kind === 'kategorie') kategorie.add(r.name);
   }
-  return out;
+  for (const a of loadAbilities(sheetId)) {
+    if (a.element.trim()) element.add(a.element.trim());
+    for (const k of a.kategorien) if (k.trim()) kategorie.add(k.trim());
+  }
+  const sorted = (set: Set<string>) => [...set].filter(Boolean).sort((a, b) => a.localeCompare(b, 'de'));
+  return { element: sorted(element), kategorie: sorted(kategorie) };
 }
 
 // Eine der beiden Listen (element/kategorie) verwalten, MIT Kaskade auf die
@@ -2567,7 +2842,8 @@ export function seedAbilitiesFromZauber(charId: number): AbilitySeedResult {
           const val = v == null ? '' : String(v).trim();
           const field = fieldOfKey.get(k);
           if (field) {
-            if (field === 'stufe' || field === 'komplexitaet' || field === 'fortschritt') a[field] = numText(v);
+            if (field === 'fortschritt') a[field] = Math.min(ABILITY_FORTSCHRITT_MAX, numText(v));
+            else if (field === 'stufe' || field === 'komplexitaet') a[field] = numText(v);
             else a[field] = val;
           } else if (k === 'notiz') {
             if (val) extras.unshift(val); // vorhandene Notiz zuerst
@@ -2619,39 +2895,248 @@ export function seedAbilitiesFromZauber(charId: number): AbilitySeedResult {
   return { skipped: false, zauber, faehigkeiten: faehig };
 }
 
-// Legt den alten dynamischen „Zauber/Fähigkeiten"-Reiter still: er wird samt
-// Sektionen/Zeilen gelöscht, sobald der Spieler seine Daten in die neue
-// Stammliste übernommen und geprüft hat. Einweg — die kuratierten Daten leben
-// in char_abilities weiter, die rohe alte Tabelle ist danach weg.
-export function retireOldZauberTab(charId: number): { retired: boolean } {
-  const tab = db.prepare('SELECT id FROM char_tabs WHERE character_id = ? AND name = ?').get(charId, ZAUBER_IMPORT_TAB) as
-    | { id: number }
-    | undefined;
-  if (!tab) return { retired: false };
-  // Sicherheit: nicht entfernen, solange die neue Stammliste leer ist — sonst
-  // ginge die einzige Kopie der Daten verloren.
-  const have = (db.prepare('SELECT COUNT(*) AS n FROM char_abilities WHERE character_id = ?').get(charId) as { n: number }).n;
-  if (have === 0) return { retired: false };
-  const tx = db.transaction(() => {
-    // Reiter samt Sektionen/Zeilen entfernen (ON DELETE CASCADE).
-    db.prepare('DELETE FROM char_tabs WHERE id = ?').run(tab.id);
-    // Den alten Schlüssel aus der gemerkten Reiter-Reihenfolge streichen (die
-    // eingebauten Zauber-/Fähigkeiten-Reiter stehen dort ohnehin schon).
-    const ord = db.prepare('SELECT keys FROM character_tab_order WHERE character_id = ?').get(charId) as { keys: string } | undefined;
-    if (ord) {
-      let keys: string[] = [];
-      try {
-        keys = JSON.parse(ord.keys) as string[];
-      } catch {
-        keys = [];
+// Old tabs that still hold rows after the boot pass below get this name and
+// lose their lock (the old tab was a Pflicht-Tab, so a player could not delete
+// it). The new name is also what makes the pass run once per tab: it only ever
+// matches ZAUBER_IMPORT_TAB exactly.
+const ZAUBER_ALT_TAB = 'Zauber/Fähigkeiten (alt)';
+
+function removeTab(charId: number, tabId: number): void {
+  // Sections and rows go with it (ON DELETE CASCADE).
+  db.prepare('DELETE FROM char_tabs WHERE id = ?').run(tabId);
+  // Drop its key from the stored tab order.
+  const ord = db.prepare('SELECT keys FROM character_tab_order WHERE character_id = ?').get(charId) as { keys: string } | undefined;
+  if (!ord) return;
+  let keys: string[] = [];
+  try {
+    keys = JSON.parse(ord.keys) as string[];
+  } catch {
+    keys = [];
+  }
+  const oldKey = dynTabKey(tabId);
+  db.prepare('UPDATE character_tab_order SET keys = ? WHERE character_id = ?').run(JSON.stringify(keys.filter((k) => k !== oldKey)), charId);
+}
+
+// Boot-time successor of the former manual "Aus der alten Tabelle übernehmen"
+// / "Alten Reiter entfernen" buttons, for every character (not forms) that
+// still has the old dynamic „Zauber/Fähigkeiten" tab:
+//  - empty new list → copy the old tab in (seedAbilitiesFromZauber: only
+//    adds, unmappable columns go into the note);
+//  - old tab without a single row → removed, nothing to lose;
+//  - otherwise the tab stays, renamed to ZAUBER_ALT_TAB and unlocked, so the
+//    player can compare and delete it. It is NEVER deleted automatically while
+//    it has rows: a character that already had entries before (seed skipped)
+//    may hold rows in it that exist nowhere else.
+// Forms are skipped: their abilities may follow the base form, and an old tab
+// on a form is a copy of the base's, which this pass already handles.
+export function zauberAltReiterNachziehen(): void {
+  const tabs = db
+    .prepare(`SELECT id, character_id AS charId FROM char_tabs WHERE name = ? AND ${NOT_A_SUB_SHEET('character_id')}`)
+    .all(ZAUBER_IMPORT_TAB) as { id: number; charId: number }[];
+  for (const t of tabs) {
+    const rows = (
+      db
+        .prepare('SELECT COUNT(*) AS n FROM char_sections s JOIN char_section_rows r ON r.section_id = s.id WHERE s.tab_id = ?')
+        .get(t.id) as { n: number }
+    ).n;
+    const tx = db.transaction(() => {
+      if (rows === 0) {
+        removeTab(t.charId, t.id);
+        return;
       }
-      const oldKey = dynTabKey(tab.id);
-      keys = keys.filter((k) => k !== oldKey);
-      db.prepare('UPDATE character_tab_order SET keys = ? WHERE character_id = ?').run(JSON.stringify(keys), charId);
+      seedAbilitiesFromZauber(t.charId); // skips by itself when the list is not empty
+      db.prepare('UPDATE char_tabs SET name = ?, locked = 0 WHERE id = ?').run(ZAUBER_ALT_TAB, t.id);
+    });
+    tx();
+  }
+}
+
+// --- Vorteile & Nachteile: from the old dynamic tab to the built-in one ---
+//
+// The old locked tab „Vorteile & Nachteile" held free tables; its four topic
+// sections (plus a companion's „Unarten", which become Nachteile) move into
+// char_vorteile. Columns map by key or label; every other column and the row
+// note go into the entry's notiz as „Label: value" (no data loss). Moved
+// sections are deleted in the same transaction. Whatever is left (20+ Perks,
+// renamed or self-made sections) stays in the tab, renamed VORTEILE_ALT_TAB and
+// unlocked; a tab left without a single row is removed.
+
+const VORTEILE_ALT_TAB = 'Vorteile (alt)';
+
+const VORTEIL_SECTION_ART = new Map<string, VorteilArt>([
+  [abNorm('Professionsboni'), 'profession'],
+  [abNorm('Vorteile'), 'vorteil'],
+  [abNorm('Nachteile'), 'nachteil'],
+  [abNorm('Titel / Orden'), 'titel'],
+  [abNorm('Titel/Orden'), 'titel'],
+  [abNorm('Unarten'), 'nachteil'],
+]);
+const VORTEIL_NAME_KEYS = new Set(['name', 'bezeichnung']);
+const VORTEIL_NAME_LABELS = new Set(['name', 'profession', 'vorteil', 'nachteil', 'titel/orden', 'titel', 'unart'].map(abNorm));
+const VORTEIL_TEXT_KEYS = new Set(['beschreibung', 'effekt']);
+const VORTEIL_TEXT_LABELS = new Set(['beschreibung', 'effekt', 'wirkung'].map(abNorm));
+
+// One old row as a new entry, or null for an empty row.
+function vorteilAusAlterZeile(art: VorteilArt, cols: DynColumn[], row: Record<string, unknown>): VorteilRow | null {
+  const cell = (v: unknown): string => (v === undefined || v === null || v === false ? '' : String(v).trim());
+  let name = '';
+  let wert = '';
+  const texte: string[] = [];
+  const extras: string[] = [];
+  const seen = new Set<string>(['id', NOTIZ_KEY]);
+  for (const c of cols) {
+    if (c.key === NOTIZ_KEY) continue; // the row note, appended below
+    seen.add(c.key);
+    const val = cell(row[c.key]);
+    if (!val) continue;
+    const lbl = abNorm(c.label);
+    if (!name && (VORTEIL_NAME_KEYS.has(c.key) || VORTEIL_NAME_LABELS.has(lbl))) name = val;
+    else if (!wert && (c.key === 'wert' || lbl === 'wert')) wert = val;
+    else if (VORTEIL_TEXT_KEYS.has(c.key) || VORTEIL_TEXT_LABELS.has(lbl)) texte.push(val);
+    else extras.push(`${c.label || c.key}: ${val}`);
+  }
+  // Keys no column names any more (a deleted column) still carry text.
+  for (const [k, v] of Object.entries(row)) {
+    if (seen.has(k)) continue;
+    const val = cell(v);
+    if (val && val !== '0') extras.push(`(${k}): ${val}`);
+  }
+  const alteNotiz = cell(row[NOTIZ_KEY]);
+  const notiz = [...extras, alteNotiz].filter(Boolean).join('\n');
+  const beschreibung = texte.join('\n');
+  if (!name && !wert && !beschreibung && !notiz) return null;
+  return normalizeVorteil({ art, name, wert, beschreibung, notiz, boni: [] });
+}
+
+// Puts „Vorteile" into a stored tab order where the old tab's key stands
+// (before it, if the old tab stays). No stored order: nothing to do.
+function vorteileInReiterfolge(charId: number, oldTabId: number, oldTabStays: boolean): void {
+  const ord = db.prepare('SELECT keys FROM character_tab_order WHERE character_id = ?').get(charId) as { keys: string } | undefined;
+  if (!ord) return;
+  let keys: string[] = [];
+  try {
+    keys = JSON.parse(ord.keys) as string[];
+  } catch {
+    return;
+  }
+  if (keys.includes('Vorteile')) return;
+  const oldKey = dynTabKey(oldTabId);
+  const i = keys.indexOf(oldKey);
+  if (i < 0) return; // the client puts a missing key at the end
+  keys.splice(i, oldTabStays ? 0 : 1, 'Vorteile');
+  db.prepare('UPDATE character_tab_order SET keys = ? WHERE character_id = ?').run(JSON.stringify(keys), charId);
+}
+
+export interface VorteileUmzug {
+  eintraege: number;
+  reiterBleibt: boolean;
+}
+
+// Moves one old tab's topic sections into the list of the sheet that owns the
+// tab. Runs inside the caller's transaction. For a tab a form follows (linked),
+// only that form's own, dormant sections are read; the shared rows belong to
+// the base form's tab, which is moved on its own.
+function vorteileReiterUmziehen(tabId: number): VorteileUmzug {
+  const tab = db.prepare('SELECT character_id AS charId, linked, source_tab_id AS source FROM char_tabs WHERE id = ?').get(tabId) as
+    | { charId: number; linked: number; source: number | null }
+    | undefined;
+  if (!tab) return { eintraege: 0, reiterBleibt: false };
+  const sections = db.prepare('SELECT id, name, columns, visible FROM char_sections WHERE tab_id = ? ORDER BY pos, id').all(tabId) as {
+    id: number;
+    name: string;
+    columns: string;
+    visible: number;
+  }[];
+  const rowsOf = db.prepare('SELECT data FROM char_section_rows WHERE section_id = ? ORDER BY pos, id');
+  const neu: VorteilRow[] = [];
+  let sichtbar = false;
+  for (const sec of sections) {
+    const art = VORTEIL_SECTION_ART.get(abNorm(sec.name));
+    if (!art) continue;
+    let cols: DynColumn[] = [];
+    try {
+      cols = normalizeColumns(JSON.parse(sec.columns || '[]'));
+    } catch {
+      cols = [];
     }
+    for (const r of rowsOf.all(sec.id) as { data: string }[]) {
+      let data: Record<string, unknown> = {};
+      try {
+        data = JSON.parse(r.data) as Record<string, unknown>;
+      } catch {
+        data = {};
+      }
+      const v = vorteilAusAlterZeile(art, cols, data);
+      if (v) neu.push(v);
+    }
+    if (sec.visible) sichtbar = true;
+    db.prepare('DELETE FROM char_sections WHERE id = ?').run(sec.id);
+  }
+
+  // Appended to the sheet's OWN rows (for a linked form that is its dormant
+  // copy), after whatever is there already.
+  if (neu.length) {
+    const start = (db.prepare('SELECT COALESCE(MAX(pos), -1) + 1 AS p FROM char_vorteile WHERE character_id = ?').get(tab.charId) as { p: number }).p;
+    const ins = db.prepare(VORTEIL_INSERT_SQL);
+    neu.forEach((r, i) => ins.run(tab.charId, start + i, r.uid, ...vorteilFields(r)));
+  }
+  if (sichtbar) {
+    db.prepare(
+      "INSERT INTO character_visibility (character_id, section, visible) VALUES (?, 'vorteile', 1) ON CONFLICT (character_id, section) DO UPDATE SET visible = 1",
+    ).run(tab.charId);
+  }
+  // A followed tab whose base tab was just removed has lost its source (ON
+  // DELETE SET NULL) but still marks a form that shared this part.
+  const follows = !!tab.linked;
+  if (follows) {
+    db.prepare("INSERT INTO sheet_domain_mode (character_id, domain, mode) VALUES (?, 'vorteile', 'linked') ON CONFLICT (character_id, domain) DO NOTHING").run(
+      tab.charId,
+    );
+  }
+
+  // What stays: rows of the remaining sections; for a followed tab also the
+  // base form's tab, as long as that one still exists.
+  const restRows = (
+    db
+      .prepare('SELECT COUNT(*) AS n FROM char_sections s JOIN char_section_rows r ON r.section_id = s.id WHERE s.tab_id = ?')
+      .get(follows ? (tab.source ?? -1) : tabId) as { n: number }
+  ).n;
+  const ownLeft = ownSectionCount(tabId) > 0;
+  const bleibt = restRows > 0 || (follows && ownLeft);
+  vorteileInReiterfolge(tab.charId, tabId, bleibt);
+  if (bleibt) db.prepare('UPDATE char_tabs SET name = ?, locked = 0 WHERE id = ?').run(VORTEILE_ALT_TAB, tabId);
+  else removeTab(tab.charId, tabId);
+  return { eintraege: neu.length, reiterBleibt: bleibt };
+}
+
+// Old tabs of one sheet (after an import of an older export file). Own tabs
+// first, so a followed tab sees whether its base tab is still there.
+export function vorteileAltReiterFuer(sheetId: number): number {
+  const tabs = db
+    .prepare('SELECT id FROM char_tabs WHERE character_id = ? AND name = ? AND locked = 1 ORDER BY linked, id')
+    .all(sheetId, VORTEILE_TAB) as { id: number }[];
+  let n = 0;
+  const tx = db.transaction(() => {
+    for (const t of tabs) n += vorteileReiterUmziehen(t.id).eintraege;
   });
   tx();
-  return { retired: true };
+  return n;
+}
+
+// Boot pass over every sheet (characters, forms, companions). Only LOCKED tabs
+// of that name: the old tab was a Pflicht-Tab, so a tab a player names that
+// way later is left alone. Own tabs before followed ones (see above).
+export function vorteileAltReiterNachziehen(): void {
+  const tabs = db
+    .prepare('SELECT id, character_id AS charId FROM char_tabs WHERE name = ? AND locked = 1 ORDER BY linked, id')
+    .all(VORTEILE_TAB) as { id: number; charId: number }[];
+  let eintraege = 0;
+  for (const t of tabs) {
+    const tx = db.transaction(() => vorteileReiterUmziehen(t.id));
+    const r = tx();
+    eintraege += r.eintraege;
+  }
+  if (tabs.length) console.log(`Vorteile & Nachteile: ${tabs.length} alte Reiter umgezogen, ${eintraege} Einträge übernommen`);
 }
 
 // --- Porträt ---
@@ -2699,17 +3184,137 @@ export function deleteTokenImage(charId: number): void {
   loescheMarkenBild(charId);
 }
 
-// --- VTT-Wundverfolgung ---
+// --- Körper: wounds, scars and marks (shared/src/koerper.ts) ---
 //
-// Hausregel-Mechanik neben der LE-Ressource (TODO.md "Wound tracking /
-// count-display on VTT tokens") — kein Bogen-Bezug, nur die zwei rohen
-// Zähler in char_meta, rein manuell von der VTT-Marke aus gepflegt (siehe
-// board.ts's woundsVisibleTo/setTokenWounds).
+// One list per sheet (form), never shared with the base form: a new form
+// starts with an unmarked body (shapeshifting proposal in the mockup notes).
+// Saved incrementally through applyKoerperOps; saveKoerper replaces the whole
+// list and is only for a list created from scratch (import).
+//
+// The wound counters (sidebar, VTT token) are derived from this list. The two
+// char_meta columns small_wounds/big_wounds are a CACHE of wundZahlen(),
+// written by wundSpaltenSetzen() after every change of the list, so board.ts
+// and the VTT keep reading two integers. A counter set from outside the tab
+// (VTT, PUT .../wounds) goes through saveWounds, which changes the LIST
+// (wundenAngleichen) and then the cache. The boot pass wundenNachziehen()
+// repairs a cache that drifted (first upgrade, rollback, restore).
+
+const MAX_KOERPER_OPS = 1000;
+
 export interface Wounds {
   small: number;
   big: number;
 }
 
+const KOERPER_COLS = 'uid, art, schwere, zustand, ansicht, teil, u, v, u2, v2, titel, herkunft, notiz';
+
+export function loadKoerper(sheetId: number): KoerperEintrag[] {
+  const rows = db
+    .prepare(`SELECT id, ${KOERPER_COLS} FROM char_koerper WHERE character_id = ? ORDER BY pos, id`)
+    .all(sheetId) as Record<string, unknown>[];
+  return rows.map((r) => ({ id: Number(r.id), ...normalizeKoerperEintrag(r) }));
+}
+
+const KOERPER_INSERT_SQL = `INSERT INTO char_koerper (character_id, pos, ${KOERPER_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+const KOERPER_UPDATE_SQL =
+  'UPDATE char_koerper SET pos=?, art=?, schwere=?, zustand=?, ansicht=?, teil=?, u=?, v=?, u2=?, v2=?, titel=?, herkunft=?, notiz=? WHERE id=?';
+type KoerperRow = ReturnType<typeof normalizeKoerperEintrag>;
+const koerperFields = (r: KoerperRow) =>
+  [r.art, r.schwere, r.zustand, r.ansicht, r.teil, r.u, r.v, r.u2, r.v2, r.titel, r.herkunft, r.notiz] as const;
+
+/** Writes the cache columns from the list; returns the counts. Runs in the caller's transaction. */
+function wundSpaltenSetzen(sheetId: number): Wounds {
+  const z = wundZahlen(loadKoerper(sheetId));
+  db.prepare('UPDATE char_meta SET small_wounds = ?, big_wounds = ? WHERE character_id = ?').run(z.small, z.big, sheetId);
+  return z;
+}
+
+// Whole-list replace: only for a list created from scratch (import).
+export function saveKoerper(sheetId: number, raw: unknown): void {
+  const rows = (Array.isArray(raw) ? raw.slice(0, MAX_KOERPER_EINTRAEGE) : []).map(normalizeKoerperEintrag);
+  const tx = db.transaction(() => {
+    db.prepare('DELETE FROM char_koerper WHERE character_id = ?').run(sheetId);
+    const ins = db.prepare(KOERPER_INSERT_SQL);
+    rows.forEach((r, i) => ins.run(sheetId, i, r.uid, ...koerperFields(r)));
+    wundSpaltenSetzen(sheetId);
+  });
+  tx();
+}
+
+/**
+ * Applies a batch of KoerperOps to the CURRENT stored list (same model as
+ * applyVorteilOps: rows updated in place, ids stable, an entry no op names
+ * keeps its stored values) and brings the wound cache in step. Returns
+ * whether the wound counts changed, so the caller can refresh open VTT views.
+ */
+export function applyKoerperOps(sheetId: number, raw: unknown): boolean {
+  const ops = (Array.isArray(raw) ? raw.slice(0, MAX_KOERPER_OPS) : []) as Record<string, unknown>[];
+  if (ops.length === 0) return false;
+  const tx = db.transaction(() => {
+    const vorher = loadWounds(sheetId);
+    const stored = loadKoerper(sheetId);
+    const idByUid = new Map(stored.map((e) => [e.uid, e.id]));
+    let list: Record<string, unknown>[] = stored.map((e) => ({ ...e }));
+
+    for (const o of ops) {
+      const kind = String(o?.op ?? '');
+      if (kind === 'add') {
+        const e = (o.eintrag ?? {}) as Record<string, unknown>;
+        const uid = String(e.uid ?? '').slice(0, 64) || makeUid();
+        const existing = list.find((x) => x.uid === uid);
+        if (existing) {
+          for (const k of KOERPER_PATCH_KEYS) if (k in e) existing[k] = e[k];
+        } else if (list.length < MAX_KOERPER_EINTRAEGE) {
+          list.push({ ...e, uid });
+        }
+      } else if (kind === 'patch') {
+        const existing = list.find((x) => x.uid === String(o.uid ?? ''));
+        if (!existing) continue; // deleted meanwhile by someone else
+        const patch = (o.patch ?? {}) as Record<string, unknown>;
+        for (const k of KOERPER_PATCH_KEYS) if (k in patch) existing[k] = patch[k];
+      } else if (kind === 'remove') {
+        const uid = String(o.uid ?? '');
+        list = list.filter((x) => x.uid !== uid);
+      } else if (kind === 'reorder') {
+        const uids = Array.isArray(o.uids) ? (o.uids as unknown[]).map(String) : [];
+        const byUid = new Map(list.map((x) => [String(x.uid), x]));
+        const named = uids.map((u) => byUid.get(u)).filter((x): x is Record<string, unknown> => !!x);
+        const namedSet = new Set(named);
+        list = [...new Set([...named, ...list.filter((x) => !namedSet.has(x))])];
+      }
+    }
+
+    const rows = list.map(normalizeKoerperEintrag);
+    const keep = new Set(rows.map((r) => r.uid));
+    const del = db.prepare('DELETE FROM char_koerper WHERE id = ?');
+    for (const [uid, id] of idByUid) if (!keep.has(uid)) del.run(id);
+    const ins = db.prepare(KOERPER_INSERT_SQL);
+    const upd = db.prepare(KOERPER_UPDATE_SQL);
+    rows.forEach((r, i) => {
+      const id = idByUid.get(r.uid);
+      if (id !== undefined) upd.run(i, ...koerperFields(r), id);
+      else ins.run(sheetId, i, r.uid, ...koerperFields(r));
+    });
+    const nachher = wundSpaltenSetzen(sheetId);
+    return nachher.small !== vorher.small || nachher.big !== vorher.big;
+  });
+  return tx();
+}
+
+export function loadKoerperform(sheetId: number): KoerperForm {
+  const row = db.prepare('SELECT form FROM char_koerperform WHERE character_id = ?').get(sheetId) as { form: string } | undefined;
+  return row && isKoerperForm(row.form) ? row.form : STANDARD_KOERPERFORM;
+}
+
+export function saveKoerperform(sheetId: number, raw: unknown): KoerperForm {
+  const form = isKoerperForm(raw) ? raw : STANDARD_KOERPERFORM;
+  db.prepare(
+    'INSERT INTO char_koerperform (character_id, form) VALUES (?, ?) ON CONFLICT (character_id) DO UPDATE SET form = excluded.form',
+  ).run(sheetId, form);
+  return form;
+}
+
+/** The cache (char_meta), kept equal to wundZahlen(loadKoerper(sheetId)). */
 export function loadWounds(charId: number): Wounds {
   const row = db.prepare('SELECT small_wounds AS small, big_wounds AS big FROM char_meta WHERE character_id = ?').get(charId) as
     | Wounds
@@ -2717,7 +3322,7 @@ export function loadWounds(charId: number): Wounds {
   return row ?? { small: 0, big: 0 };
 }
 
-/** Clamped to [0, 20] — a hand-crafted WS message shouldn't be able to plant garbage; floors at 0 like the round tracker, no auto-removal at any count. */
+/** Clamped to [0, 20] — a hand-crafted WS message shouldn't be able to plant garbage. Marker (monster) tokens only; a sheet's counters go through saveWounds. */
 export function clampWounds(wounds: Wounds): Wounds {
   return {
     small: Math.max(0, Math.min(20, Math.round(wounds.small))),
@@ -2725,10 +3330,53 @@ export function clampWounds(wounds: Wounds): Wounds {
   };
 }
 
-export function saveWounds(charId: number, wounds: Wounds): Wounds {
-  const { small, big } = clampWounds(wounds);
-  db.prepare('UPDATE char_meta SET small_wounds = ?, big_wounds = ? WHERE character_id = ?').run(small, big, charId);
-  return { small, big };
+/**
+ * Sets a sheet's wound counters from outside the Körper tab (VTT token,
+ * PUT .../wounds): the LIST is brought to the counts (wundenAngleichen — more
+ * adds wounds without a place, fewer heals the newest, keeping anything with
+ * a place or text as a scar), then the cache. Returns the new counts.
+ */
+export function saveWounds(sheetId: number, wounds: Wounds): Wounds {
+  const ziel = {
+    small: Math.max(0, Math.min(MAX_WUNDEN, Math.round(Number(wounds.small) || 0))),
+    big: Math.max(0, Math.min(MAX_WUNDEN, Math.round(Number(wounds.big) || 0))),
+  };
+  const tx = db.transaction(() => {
+    const list = loadKoerper(sheetId);
+    const ops = diffKoerper(list, wundenAngleichen(list, ziel));
+    if (ops.length) applyKoerperOps(sheetId, ops);
+    return wundSpaltenSetzen(sheetId);
+  });
+  return tx();
+}
+
+/**
+ * Boot pass (nachziehen.ts): brings every sheet's cache and list together.
+ * Cache higher than the list (first upgrade: the old counters had no
+ * entries; or a rollback where old code raised the counter) → the list is
+ * brought to the cache's counts, i.e. wounds without a place are added. Cache
+ * lower (old code lowered it) → the same, healing the newest as described at
+ * saveWounds. Either way the counter a player last saw wins and no entry text
+ * is lost. Costs one grouped query when everything already matches.
+ */
+export function wundenNachziehen(): number {
+  const rows = db
+    .prepare(
+      `SELECT m.character_id AS id, m.small_wounds AS small, m.big_wounds AS big,
+              COALESCE(SUM(CASE WHEN k.art = 'wunde' AND k.schwere <> 'schwer' THEN 1 ELSE 0 END), 0) AS ls,
+              COALESCE(SUM(CASE WHEN k.art = 'wunde' AND k.schwere = 'schwer' THEN 1 ELSE 0 END), 0) AS lb
+         FROM char_meta m LEFT JOIN char_koerper k ON k.character_id = m.character_id
+        GROUP BY m.character_id`,
+    )
+    .all() as { id: number; small: number; big: number; ls: number; lb: number }[];
+  let n = 0;
+  for (const r of rows) {
+    if (r.small === r.ls && r.big === r.lb) continue;
+    saveWounds(r.id, { small: r.small, big: r.big });
+    n++;
+  }
+  if (n) console.log(`Wunden: ${n} Bögen zwischen Zähler und Körper-Liste angeglichen`);
+  return n;
 }
 
 export function deletePortrait(charId: number): void {
@@ -2748,6 +3396,34 @@ const str = (v: unknown): string => (v == null ? '' : String(v));
 const sameRows = (a: unknown[][], b: unknown[][]): boolean =>
   a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
 
+/** One section as the client holds it: the state a block save is merged into. */
+export function loadSection(sheetId: number, section: string): unknown {
+  switch (section) {
+    case 'bio':
+      return loadSingleRow('char_bio', sheetId);
+    case 'meta':
+      return loadMeta(sheetId);
+    case 'attributes':
+      return loadAttributesRaw(sheetId);
+    case 'baseValues':
+      return loadBaseValueInputsRaw(sheetId);
+    case 'resources':
+      return loadResourcesRaw(sheetId);
+    case 'special':
+      return loadSpecialResources(sheetId);
+    case 'attrExtern':
+      return loadExternalAttrPoints(sheetId);
+    case 'talents':
+      return loadTalents(sheetId);
+    case 'languages':
+      return loadLanguages(sheetId);
+    case 'naturalArmor':
+      return loadNaturalArmor(sheetId);
+    default:
+      return loadList(section, sheetId);
+  }
+}
+
 export function saveSection(sheetId: number, section: string, data: unknown): void {
   // Teilt die Form diesen Teil mit der Grundform, geht der Schreibzugriff dorthin.
   const domain = sectionDomain(section);
@@ -2763,10 +3439,14 @@ export function saveSection(sheetId: number, section: string, data: unknown): vo
       // würde ein normales Meta-Speichern sie auf 0 zurücksetzen, weil `body`
       // diese Schlüssel gar nicht mehr enthält).
       const LEGACY_GELD_COLS = new Set(['geldD', 'geldS', 'geldH', 'geldK', 'bank']);
+      // The wound counters are a cache of the Körper list (wundSpaltenSetzen)
+      // with their own write paths; a meta save carries the client's possibly
+      // stale snapshot of them and must not write them back.
+      const OWN_ROUTE_COLS = new Set(['small_wounds', 'big_wounds']);
       // Eine weitere Form schreibt die Schicksalspunkte nie (sie gehören zur Grundform).
       const formRow = section === 'meta' && isForm(charId);
       const cols = Object.keys(existing).filter(
-        (k) => k !== 'character_id' && !LEGACY_GELD_COLS.has(k) && !(formRow && SCHICKSALS_COLS.has(k)),
+        (k) => k !== 'character_id' && !LEGACY_GELD_COLS.has(k) && !OWN_ROUTE_COLS.has(k) && !(formRow && SCHICKSALS_COLS.has(k)),
       );
       const assignments = cols.map((c) => `${c} = ?`).join(', ');
       // rasseId ist die einzige nicht-textuelle char_bio-Spalte (Verweis in
@@ -2776,6 +3456,8 @@ export function saveSection(sheetId: number, section: string, data: unknown): vo
           const v = body[c];
           return v == null || v === '' ? null : Math.trunc(num(v));
         }
+        if (c === 'begleiterArt') return BEGLEITER_ARTEN.find((a) => a === body[c]) ?? '';
+        if (c === 'bindungsgrad') return /^\d+$/.test(str(body[c]).trim()) ? String(Math.min(100, Number(body[c]))) : '';
         return section === 'meta' ? num(body[c]) : str(body[c]);
       });
       db.prepare(`UPDATE ${table} SET ${assignments} WHERE character_id = ?`).run(...values, charId);
@@ -2941,11 +3623,11 @@ export function saveSection(sheetId: number, section: string, data: unknown): vo
     const cur = (db.prepare(`SELECT ${cols.join(', ')} FROM sec_${section} WHERE character_id = ? ORDER BY pos, id`).all(charId) as Record<string, unknown>[])
       .map((r) => cols.map((k) => r[k]));
     if (sameRows(cur, next)) return;
-    db.prepare(`DELETE FROM sec_${section} WHERE character_id = ?`).run(charId);
-    const stmt = db.prepare(
-      `INSERT INTO sec_${section} (character_id, pos, ${cols.join(', ')}) VALUES (?, ?, ${cols.map(() => '?').join(', ')})`,
+    ersetzeZeilen(
+      `sec_${section}`,
+      { character_id: charId },
+      next.map((values, i) => ({ id: rows[i].id, werte: Object.fromEntries(cols.map((k, j) => [k, values[j]])) })),
     );
-    next.forEach((values, i) => stmt.run(charId, i, ...values));
   });
   tx();
 }
@@ -3032,7 +3714,19 @@ export function writeSheetData(
       manageAbilityList(charId, 'element', { order: data.abilityLists.element ?? [] });
       manageAbilityList(charId, 'kategorie', { order: data.abilityLists.kategorie ?? [] });
     }
+    if (data.vorteile) saveVorteile(charId, data.vorteile);
     if (includeIdentity && data.pouches) savePouches(charId, data.pouches);
+    if (data.koerperform) saveKoerperform(charId, data.koerperform);
+    // The Körper list carries the wounds. An export from before the tab has
+    // only the two counters in meta (which saveSection no longer writes):
+    // they become wounds without a place.
+    if (Array.isArray(data.koerper)) saveKoerper(charId, data.koerper);
+    else if (data.meta) {
+      const m = data.meta as Record<string, unknown>;
+      if (Number(m.small_wounds) > 0 || Number(m.big_wounds) > 0) {
+        saveWounds(charId, { small: Number(m.small_wounds) || 0, big: Number(m.big_wounds) || 0 });
+      }
+    }
 
     // Beim Import bekommen die Reiter neue IDs. Die Zuordnung alt→neu wird
     // mitgeschrieben, damit die gespeicherte Reihenfolge (die Reiter über ihre
@@ -3069,6 +3763,11 @@ export function writeSheetData(
       })
       .filter((key) => key !== '');
     if (order.length) saveTabOrder(charId, order);
+
+    // An export from before the built-in Vorteile tab brings the old dynamic
+    // one: move it right away, like the boot pass does for existing sheets.
+    // After the tab order, so „Vorteile" takes the old tab's place in it.
+    if (!data.vorteile) vorteileAltReiterFuer(charId);
     return tabIdMap;
   }
 }
@@ -3171,10 +3870,16 @@ export function buildSummary(identityId: number) {
       .map((l) => ({ ...byId.get(l.languageId), taw: l.taw, muttersprache: l.muttersprache }));
   }
 
+  if (visibility.vorteile) sections.vorteile = loadVorteile(charId);
+
   // Sichtbar geschaltete generische Sektionen (Probe-Spalten rechnet der Client)
   const dynSections = loadDynSections(charId).filter((s) => s.visible);
 
-  return { bio, sections, dynSections, attributes, visibility, portrait: hasPortrait(charId) };
+  // Only what the page shows: the bio row also holds the private sidebar notes.
+  const istBegleiter = !!db.prepare('SELECT 1 FROM character_companions WHERE companion_id = ?').get(identityId);
+  const art = istBegleiter ? begleiterArt(bio.begleiterArt, loadKoerperform(charId)) : null;
+  const steckbrief = { titel: steckbriefTitel(art), felder: steckbriefZusammenfassung(bio, art) };
+  return { steckbrief, sections, dynSections, attributes, visibility, portrait: hasPortrait(charId) };
 }
 
 // Spielleiter-Übersicht einer Gruppe: je Charakter die wichtigsten Kennwerte für
@@ -3201,11 +3906,49 @@ export function buildGroupOverview(groupId: number) {
        WHERE tgm.temp_group_id = ?
        ORDER BY name`,
     )
-    .all(groupId, groupId) as { id: number; name: string; ownerUserId: number; ownerName: string }[];
-  return overviewForChars(chars);
+    .all(groupId, groupId) as OverviewRow[];
+  // Companions (docs/concepts/companions.md) are no group members, but the GM
+  // plays them here: each right after its owner, then those handed to the GM
+  // that last played in this group.
+  const companionSql = `SELECT c.id, c.name AS name, c.owner_user_id AS ownerUserId, u.display_name AS ownerName,
+       cc.owner_id AS companionOwnerId, COALESCE(o.name, '') AS companionOwnerName, cc.rolls_by AS rollsBy
+     FROM character_companions cc
+     JOIN characters c ON c.id = cc.companion_id
+     JOIN users u ON u.id = c.owner_user_id
+     LEFT JOIN characters o ON o.id = cc.owner_id`;
+  const companionsOf = db.prepare(`${companionSql} WHERE cc.owner_id = ? ORDER BY cc.position, c.id`);
+  const toRow = (r: CompanionOverviewSql): OverviewRow => ({
+    id: r.id,
+    name: r.name,
+    ownerUserId: r.ownerUserId,
+    ownerName: r.ownerName,
+    companion: { ownerId: r.companionOwnerId, ownerName: r.companionOwnerName, rollsBy: r.rollsBy },
+  });
+  const withCompanions = chars.flatMap((c) => [c, ...(companionsOf.all(c.id) as CompanionOverviewSql[]).map(toRow)]);
+  const orphans = (db.prepare(`${companionSql} WHERE cc.owner_id IS NULL AND cc.group_id = ? ORDER BY c.name`).all(groupId) as CompanionOverviewSql[]).map(
+    toRow,
+  );
+  return overviewForChars([...withCompanions, ...orphans]);
 }
 
-function overviewForChars(chars: { id: number; name: string; ownerUserId: number; ownerName: string }[]) {
+interface OverviewRow {
+  id: number;
+  name: string;
+  ownerUserId: number;
+  ownerName: string;
+  companion?: { ownerId: number | null; ownerName: string; rollsBy: string };
+}
+interface CompanionOverviewSql {
+  id: number;
+  name: string;
+  ownerUserId: number;
+  ownerName: string;
+  companionOwnerId: number | null;
+  companionOwnerName: string;
+  rollsBy: string;
+}
+
+function overviewForChars(chars: OverviewRow[]) {
   return chars.map((c) => {
     // c.id ist die Identität; angezeigt wird der aktive Bogen. Schicksalspunkte
     // gehören zum Charakter und kommen immer aus der Grundform.
@@ -3226,6 +3969,7 @@ function overviewForChars(chars: { id: number; name: string; ownerUserId: number
       schicksalspunkteMax?: number;
       filterBonusMax?: number;
       gefiltert?: number;
+      trainingLeseHeute?: number;
     };
 
     // Vitale Pools als Chips „aktuell/max". AsE nur, wenn der Charakter sie
@@ -3260,12 +4004,14 @@ function overviewForChars(chars: { id: number; name: string; ownerUserId: number
     // Schicksalspunkte: erlauben eine komplette Probe neu zu würfeln, wenn die
     // Spielleitung zustimmt (siehe DicePanel — Spieler verwalten sie dort selbst).
     // Chip hier ist reine Anzeige, damit die Übersicht den Stand jedes Charakters
-    // zeigt, ohne dessen Bogen zu öffnen.
-    vitals.push({
-      key: 'schicksalspunkte',
-      aktuell: meta.schicksalspunkteAktuell ?? 0,
-      max: meta.schicksalspunkteMax ?? 0,
-    });
+    // zeigt, ohne dessen Bogen zu öffnen. Companions have none.
+    if (!c.companion) {
+      vitals.push({
+        key: 'schicksalspunkte',
+        aktuell: meta.schicksalspunkteAktuell ?? 0,
+        max: meta.schicksalspunkteMax ?? 0,
+      });
+    }
 
     return {
       id: c.id,
@@ -3273,11 +4019,13 @@ function overviewForChars(chars: { id: number; name: string; ownerUserId: number
       // Für „Probe anfordern" auf der Übersicht: die Anfrage geht an den Besitzer.
       ownerUserId: c.ownerUserId,
       ownerName: c.ownerName,
+      ...(c.companion ? { companion: c.companion } : {}),
       // Abgeleitet wie auf dem Bogen (Heldenbrief), nicht aus der gespeicherten
       // Spalte stufe, die nichts mehr beschreibt.
       stufe: levelForAp(Number(meta.ap) || 0),
       portrait: hasPortrait(sheet),
       vitals,
+      training: trainingHeute(meta.trainingLeseHeute),
       thresholds: { wund: baseValues.wundschwelle.ergebnis, tod: baseValues.todesschwelle.ergebnis },
       attributes: ATTR_CODES.map((code) => ({ code, value: attributes[code].akt + attributes[code].mod })),
       // Nur AUSGEBILDETE Talente (TaW ≠ 0), je Talent-ID auf den TaW verdichtet.

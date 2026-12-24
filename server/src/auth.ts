@@ -44,12 +44,29 @@ export function createSession(userId: number): string {
   return token;
 }
 
+// Short-lived cache of resolved sessions: attachUser runs on every API call and
+// would otherwise do a sessions JOIN users lookup each time. Only valid tokens
+// are cached (so junk tokens can't grow it). Everything that changes a cached
+// fact must call invalidateSessionCache(): logout/expiry (handled here), and
+// any UPDATE/DELETE on users (display_name, is_gm, is_admin, account delete,
+// see routes.ts). The TTL is only the safety net for writes made outside this
+// process, not the mechanism.
+const SESSION_CACHE_TTL_MS = 15_000;
+const SESSION_CACHE_MAX = 500;
+const sessionCache = new Map<string, { user: SessionUser; createdAt: number; until: number }>();
+
+export function invalidateSessionCache(): void {
+  sessionCache.clear();
+}
+
 export function destroySession(token: string): void {
+  sessionCache.delete(token);
   db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
 }
 
 // Abgelaufene Sitzungen entfernen (beim Start und periodisch aufgerufen)
 export function cleanupSessions(): void {
+  sessionCache.clear();
   db.prepare('DELETE FROM sessions WHERE created_at < ?').run(Date.now() - SESSION_TTL_MS);
 }
 
@@ -64,6 +81,19 @@ export function getSessionToken(req: Request): string | null {
 }
 
 export function userForToken(token: string): SessionUser | null {
+  const now = Date.now();
+  const hit = sessionCache.get(token);
+  if (hit) {
+    if (now < hit.until) {
+      // The session's own expiry is still checked on every call.
+      if (now - hit.createdAt > SESSION_TTL_MS) {
+        destroySession(token);
+        return null;
+      }
+      return hit.user;
+    }
+    sessionCache.delete(token);
+  }
   const row = db
     .prepare(
       `SELECT u.id, u.username, u.display_name AS displayName, u.is_gm AS isGm, u.is_admin AS isAdmin, s.created_at AS createdAt
@@ -77,7 +107,16 @@ export function userForToken(token: string): SessionUser | null {
     destroySession(token);
     return null;
   }
-  return { id: row.id, username: row.username, displayName: row.displayName, isGm: !!row.isGm, isAdmin: !!row.isAdmin };
+  const user: SessionUser = {
+    id: row.id,
+    username: row.username,
+    displayName: row.displayName,
+    isGm: !!row.isGm,
+    isAdmin: !!row.isAdmin,
+  };
+  if (sessionCache.size >= SESSION_CACHE_MAX) sessionCache.clear();
+  sessionCache.set(token, { user, createdAt: row.createdAt, until: now + SESSION_CACHE_TTL_MS });
+  return user;
 }
 
 export function attachUser(req: Request, _res: Response, next: NextFunction): void {

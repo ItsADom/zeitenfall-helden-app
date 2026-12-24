@@ -1,0 +1,302 @@
+/* ---------- Farbthemen ----------
+   Jedes Theme überschreibt nur die nötigen Token; 'rot' = Standard (:root, ohne
+   Block). Die hellen Themes tauschen v. a. die Akzent-Familie und behalten die
+   warme Pergament-Fläche; 'nacht' definiert zusätzlich Flächen/Text/Ränder um.
+   Funktionale Toene (warn, crit, computed) bleiben bewusst lesbar. */
+:root[data-theme='wald'] {
+  --accent: #2f5d3a;
+  --accent-dark: #244a2d;
+  --accent-soft: #eaf1ea;
+  --header-grad-a: #133019;
+  --header-grad-mid: #4a9160;
+  --header-grad-b: #285232;
+  --accent-disabled: #b9c4b3;
+  --bg-wash: rgba(47, 93, 58, 0.06);
+  --computed-bg: #eef3ea;
+  --computed-text: #46583a;
+  --sigil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2C6 7 5 16 12 22 19 16 18 7 12 2Z'/%3E%3C/svg%3E"); /* Bornland: Blatt */
+  --banner-motif: none; /* Bornland: Effekt kommt aus dem Canvas (BannerFx) */
+  --banner-drift: 38s;
+}
+:root[data-theme='koenigsblau'] {
+  --accent: #2f4a7a;
+  --accent-dark: #243a61;
+  --accent-soft: #e9eef6;
+  --header-grad-a: #142748;
+  --header-grad-mid: #4f74c0;
+  --header-grad-b: #26406b;
+  --accent-disabled: #b6bccb;
+  --bg-wash: rgba(47, 74, 122, 0.06);
+  --computed-bg: #e9eef6;
+  --computed-text: #3d4a63;
+  --sigil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2C12 2 5 11 5 15.5 5 19.6 8.1 22 12 22 15.9 22 19 19.6 19 15.5 19 11 12 2 12 2Z'/%3E%3C/svg%3E"); /* Thorwal: Tropfen */
+  --banner-motif: none; /* Thorwal: Wellen kommen aus der animierten Effekt-Ebene (.banner-fx) */
+}
+:root[data-theme='amethyst'] {
+  --accent: #5e3a78;
+  --accent-dark: #4a2d61;
+  --accent-soft: #f0eaf5;
+  --header-grad-a: #2f2144;
+  --header-grad-mid: #8a5aad;
+  --header-grad-b: #4a2d68;
+  --accent-disabled: #c2b6cb;
+  --bg-wash: rgba(94, 58, 120, 0.06);
+  --computed-bg: #f0ecf6;
+  --computed-text: #574a66;
+  --sigil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3 21.5 20.5 2.5 20.5Z'/%3E%3C/svg%3E"); /* Drachensteine: Schuppe/Dreieck */
+  --banner-motif: none; /* Drachensteine: Effekt kommt aus dem Canvas (BannerFx) */
+  --banner-drift: 30s;
+}
+:root[data-theme='bronze'] {
+  --accent: #8a5a2b;
+  --accent-dark: #6f4720;
+  --accent-soft: #f6efe3;
+  --header-grad-a: #472d13;
+  --header-grad-mid: #b8842f;
+  --header-grad-b: #6f4720;
+  --accent-disabled: #cabfa8;
+  --bg-wash: rgba(138, 90, 43, 0.06);
+  --computed-bg: #f5efe0;
+  --computed-text: #6d5a2e;
+  --sigil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 14.6 8.6 21.8 9.2 16.2 13.9 18 21 12 17.1 6 21 7.8 13.9 2.2 9.2 9.4 8.6Z'/%3E%3C/svg%3E"); /* Gareth: Stern */
+  --banner-motif: none; /* Gareth: Effekt kommt aus dem Canvas (BannerFx) */
+  --banner-drift: 40s;
+}
+
+/* ---------- Dunkelmodus ----------
+   Zwei Ebenen, damit jede Farbwelt dunkel werden kann, ohne ihre Identität zu
+   verlieren:
+     1. Ein gemeinsamer dunkler Rahmen (Flächen, Text, Ränder, Schatten,
+        funktionale Töne) — theme-unabhängig, aus den neutralen Tokens der
+        Schattenlande abgeleitet.
+     2. Je Farbwelt ein dunkel abgestimmter Akzent (heller/klarer als im Hellen,
+        damit er auf dunklem Grund trägt) plus Kopfleisten-Verlauf und Schimmer.
+   Reihenfolge zählt: der gemeinsame Block steht NACH den hellen Akzent-Blöcken
+   (gleiche Spezifität → späterer gewinnt bei Flächen/computed), die
+   Akzent-Blöcke sind spezifischer (data-theme + data-mode) und gewinnen beim
+   Akzent. Die Schattenlande stehen bewusst danach und sind dunkel-only. */
+:root[data-mode='dark'] {
+  color-scheme: dark;
+  /* Würfel-Pigmente im Dunkeln: heller und etwas stiller, wie --crit-line
+     #9a2f22 → #e0705f. Die Rangfolge der Auffälligkeit bleibt erhalten — auf
+     dunklem Grund trägt Helligkeit den Kontrast, im Hellen die Dunkelheit. */
+  --die-w4: #509595;
+  --die-w6: #5799ba;
+  --die-w8: #d394ac;
+  --die-w10: #b9a7db;
+  --die-w12: #a97baa;
+  --bg: #17140f;
+  --panel: #221d16;
+  --panel-hi: #2a241b;
+  --border: #3a3226;
+  --border-strong: #4a4030;
+  --border-soft: #322b20;
+  --border-hover: #5a4f3b;
+  --text: #ece3d2;
+  --muted: #a99e86;
+  --input-bg: #1c1811;
+  --surface-head: #262019;
+  --surface-hover: #2b2519;
+  --surface-hover-strong: #332a1c;
+  --surface-sunken: #201b14;
+  --computed-bg: #2e2717;
+  --computed-text: #d8c48c;
+  --accent-disabled: #4a4236;
+  --on-accent: #ffffff; /* bleibt weiß: die Kopfleiste ist auch im Dunkeln dunkel */
+  --on-accent-fill: #17140f; /* dunkle Tinte auf hellen Akzent-Flächen (Buttons) */
+  --warn-soft: #3a2f1c;
+  --warn-line: #d69a4a;
+  --crit-soft: #3a221c;
+  --crit-line: #e0705f;
+  --over-soft: #1b2740;
+  --over-line: #6b90cf;
+  --mastery: #e0a63a;
+  --error-text: #e0705f;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.35);
+  --shadow-soft: 0 1px 1px rgba(0, 0, 0, 0.35);
+  --body-fill: #3a3226;
+  --body-hi: #4d4232;
+  --body-lo: #2a241b;
+  --body-line: #b9ab90;
+  --body-detail: #7d705b;
+  --body-far: #2f291f;
+  --mk-outline: #17140f;
+  --mk-wunde: #f0565c;
+  --mk-narbe: #d6a682;
+  --mk-brand: #f2a04a;
+  --mk-tattoo: #6b9bd8;
+  --mk-mutter: #c49a74;
+  --mk-mal: #b9a7db;
+  --mk-sonst: #a99e86;
+}
+/* Khôm dunkel — sonnenverbranntes Rot, bewusst wärmer/heller als die
+   Schattenlande, damit die beiden dunklen Rottöne unterscheidbar bleiben. */
+:root[data-theme='rot'][data-mode='dark'] {
+  --accent: #d06a48;
+  /* Im Dunkeln ist accent-dark die HELLERE Betonung (Text, Hover), nicht die
+     dunklere — auf dunklem Grund geht Betonung nach oben. Gilt für alle
+     Dunkel-Themes. */
+  --accent-dark: #e0855f;
+  --accent-soft: #35221a;
+  --header-grad-a: #4a1d16;
+  --header-grad-mid: #cf6247;
+  --header-grad-b: #6f2a20;
+  --bg-wash: rgba(208, 106, 72, 0.07);
+}
+/* Bornland dunkel — Waldgrün */
+:root[data-theme='wald'][data-mode='dark'] {
+  --accent: #5aa06b;
+  --accent-dark: #74b985;
+  --accent-soft: #1d2a20;
+  --header-grad-a: #16301c;
+  --header-grad-mid: #4f9160;
+  --header-grad-b: #24502f;
+  --bg-wash: rgba(90, 160, 107, 0.07);
+}
+/* Thorwal dunkel — Seeblau */
+:root[data-theme='koenigsblau'][data-mode='dark'] {
+  --accent: #6b90cf; /* nachgeschärft für lesbare Link-Farbe (AA) */
+  --accent-dark: #86a6da;
+  --accent-soft: #1c2536;
+  --header-grad-a: #142a4a;
+  --header-grad-mid: #4f74c0;
+  --header-grad-b: #26406b;
+  --bg-wash: rgba(107, 144, 207, 0.07);
+}
+/* Drachensteine dunkel — Amethyst-Violett */
+:root[data-theme='amethyst'][data-mode='dark'] {
+  --accent: #a87fce; /* nachgeschärft für lesbare Link-Farbe (AA) */
+  --accent-dark: #bd9adb;
+  --accent-soft: #281f34;
+  --header-grad-a: #2f2144;
+  --header-grad-mid: #8a5aad;
+  --header-grad-b: #4a2d68;
+  --bg-wash: rgba(168, 127, 206, 0.07);
+}
+/* Gareth dunkel — Bronze-Gold */
+:root[data-theme='bronze'][data-mode='dark'] {
+  --accent: #c68f48;
+  --accent-dark: #d9a863;
+  --accent-soft: #322817;
+  --header-grad-a: #472d13;
+  --header-grad-mid: #b8842f;
+  --header-grad-b: #6f4720;
+  --bg-wash: rgba(198, 143, 72, 0.07);
+}
+
+/* Schattenlande — eigene dunkle Farbwelt, dunkel-only: erzwingt Dunkel
+   unabhängig von data-mode und steht deshalb nach den Modus-Blöcken. */
+:root[data-theme='nacht'] {
+  color-scheme: dark;
+  /* Würfel-Pigmente im Dunkeln: heller und etwas stiller, wie --crit-line
+     #9a2f22 → #e0705f. Die Rangfolge der Auffälligkeit bleibt erhalten — auf
+     dunklem Grund trägt Helligkeit den Kontrast, im Hellen die Dunkelheit. */
+  --die-w4: #509595;
+  --die-w6: #5799ba;
+  --die-w8: #d394ac;
+  --die-w10: #b9a7db;
+  --die-w12: #a97baa;
+  --bg: #17140f;
+  --panel: #221d16;
+  --panel-hi: #2a241b;
+  --border: #3a3226;
+  --border-strong: #4a4030;
+  --border-soft: #322b20;
+  --border-hover: #5a4f3b;
+  --text: #ece3d2;
+  --muted: #a99e86;
+  --input-bg: #1c1811;
+  --surface-head: #262019;
+  --surface-hover: #2b2519;
+  --surface-hover-strong: #332a1c;
+  --surface-sunken: #201b14;
+  --computed-bg: #2e2717;
+  --computed-text: #d8c48c;
+  --accent: #d06a5c; /* nachgeschärft für lesbare Link-Farbe (AA) */
+  --accent-dark: #dd8578;
+  --accent-soft: #33231f;
+  --accent-disabled: #4a4236;
+  --header-grad-a: #3f171c;
+  --header-grad-mid: #7a343b;
+  --header-grad-b: #55232a;
+  --on-accent: #ffffff;
+  --on-accent-fill: #17140f; /* dunkel-only: eigener Wert, da der Modus-Block hier evtl. nicht greift */
+  --warn-soft: #3a2f1c;
+  --warn-line: #d69a4a;
+  --crit-soft: #3a221c;
+  --crit-line: #e0705f;
+  --over-soft: #1b2740;
+  --over-line: #6b90cf;
+  --mastery: #e0a63a;
+  --error-text: #e0705f;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.35);
+  --shadow-soft: 0 1px 1px rgba(0, 0, 0, 0.35);
+  --bg-wash: rgba(208, 106, 92, 0.06);
+  --sigil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15.5 3A9 9 0 1 0 21 16.5 7.2 7.2 0 1 1 15.5 3Z'/%3E%3C/svg%3E"); /* Schattenlande: Mondsichel */
+  --banner-motif: none; /* Schattenlande: Nebel kommt aus dem Canvas (BannerFx) */
+  --body-fill: #3a3226;
+  --body-hi: #4d4232;
+  --body-lo: #2a241b;
+  --body-line: #b9ab90;
+  --body-detail: #7d705b;
+  --body-far: #2f291f;
+  --mk-outline: #17140f;
+  --mk-wunde: #f0565c;
+  --mk-narbe: #d6a682;
+  --mk-brand: #f2a04a;
+  --mk-tattoo: #6b9bd8;
+  --mk-mutter: #c49a74;
+  --mk-mal: #b9a7db;
+  --mk-sonst: #a99e86;
+}
+
+/* "Chaos"-Modus — geheimes Easter Egg (TODO.md), KEIN Eintrag in THEMES: nicht
+   wählbar, nicht gespeichert, wird nur kurzzeitig über data-theme='chaos'
+   gesetzt (App.tsx) und läuft nach ein paar Sekunden von selbst wieder ab.
+   Absichtlich schrill/unstimmig — dark-only wie Schattenlande, ignoriert also
+   data-mode, deshalb ganz am Ende der Farbwelten-Blöcke. */
+:root[data-theme='chaos'] {
+  color-scheme: dark;
+  --bg: #1a0033;
+  --panel: #ff00c8;
+  --panel-hi: #ff66e0;
+  --border: #00fff2;
+  --border-strong: #eaff00;
+  --border-soft: #00fff2;
+  --border-hover: #ff6a00;
+  --text: #eaff00;
+  --muted: #ffd1f5;
+  --input-bg: #2a0044;
+  --accent: #ff6a00;
+  --accent-dark: #cc3300;
+  --accent-soft: #ffe66d;
+  --accent-disabled: #663399;
+  --on-accent: #1a0033;
+  --on-accent-fill: #1a0033;
+  --header-grad-a: #ff00c8;
+  --header-grad-mid: #00fff2;
+  --header-grad-b: #ff6a00;
+  --surface-head: #2a0044;
+  --surface-hover: #3a0066;
+  --surface-hover-strong: #4a0088;
+  --surface-sunken: #220038;
+  --computed-bg: #00fff2;
+  --computed-text: #ff00c8;
+  --warn-soft: #ff6a00;
+  --warn-line: #1a0033;
+  --crit-soft: #00fff2;
+  --crit-line: #ff00c8;
+  --over-soft: #eaff00;
+  --over-line: #1a0033;
+  --mastery: #39ff14;
+  --error-text: #ff003c;
+  --bg-wash: rgba(255, 0, 200, 0.15);
+  --die-w4: #ff00c8;
+  --die-w6: #00fff2;
+  --die-w8: #eaff00;
+  --die-w10: #ff6a00;
+  --die-w12: #39ff14;
+  --sigil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 15 9 22 9 16.5 13.5 18.5 21 12 16.5 5.5 21 7.5 13.5 2 9 9 9Z'/%3E%3C/svg%3E"); /* Chaos: Stern, absichtlich unpassend zum Rest */
+  --banner-motif: none;
+  --banner-drift: 6s;
+}

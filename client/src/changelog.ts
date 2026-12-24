@@ -1,5 +1,24 @@
-// Die kuratierten Changelog-Daten liegen jetzt in `shared`, damit sowohl die
-// Changelog-Seite als auch der Server (Discord-Spiegel) dieselbe Quelle nutzen.
-// Zum Pflegen der Einträge → shared/src/changelog.ts bearbeiten.
-export type { ChangelogEntry, ChangelogGroup, KnownBug } from 'shared';
-export { CHANGELOG, COMING_SOON, KNOWN_BUGS, changelogGroups } from 'shared';
+// The released changelog entries, from the server: importing the texts
+// (shared/src/changelog.ts) would put them, drafts included, into the public
+// script. shared/test/clientChangelog.test.ts guards that.
+import { useEffect, useState } from 'react';
+import type { ChangelogAntwort } from '@shared/changelogFormat';
+import { apiGet } from './api';
+
+export { changelogGroups } from '@shared/changelogFormat';
+
+/** `nurNeueste`: just the latest entry, for the start page. */
+export function useChangelog(nurNeueste = false): { daten: ChangelogAntwort | null; fehler: boolean } {
+  const [daten, setDaten] = useState<ChangelogAntwort | null>(null);
+  const [fehler, setFehler] = useState(false);
+  useEffect(() => {
+    let aktuell = true;
+    apiGet<ChangelogAntwort>(`/api/changelog${nurNeueste ? '?neueste=1' : ''}`)
+      .then((d) => aktuell && setDaten(d))
+      .catch(() => aktuell && setFehler(true));
+    return () => {
+      aktuell = false;
+    };
+  }, [nurNeueste]);
+  return { daten, fehler };
+}

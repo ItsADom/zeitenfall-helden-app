@@ -1,5 +1,5 @@
 /* ---------- Wiki ----------
-   Eigene Datei, weil styles.css schon 4336 Zeilen hat. Jede Regel ist mit
+   Eigene Datei, statt weiterer Zeilen in styles/*. Jede Regel ist mit
    .wiki- benannt, damit nichts in den Rest der App ausstrahlt.
 
    Ausschließlich Token, nie feste Farben: die Farbwelten laufen über zwei
@@ -256,7 +256,7 @@
   background: var(--over-line);
 }
 /* Ungelesene Karte: derselbe „Streifen plus Tönung"-Mechanismus wie die
-   Zehrungs- und Überladungszellen im Bogen (styles.css), mit denselben zwei
+   Zehrungs- und Überladungszellen im Bogen (styles/*), mit denselben zwei
    Tokens — die sind genau einmal hell und einmal dunkel definiert und gelten
    quer über alle Farbwelten.
 
@@ -961,7 +961,7 @@
 /* --- Druck ---
    Das Wiki baut KEINE eigene Druckansicht: eine Wiki-Seite ist bereits ein
    Dokument, kein Formular. Die Bedienelemente tragen `screen-only` und
-   verschwinden über die vorhandene Regel in styles.css; hier bleiben nur die
+   verschwinden über die vorhandene Regel in styles/*; hier bleiben nur die
    zwei Dinge übrig, die dort an `.print-root` hängen und deshalb nicht
    greifen. */
 @media print {

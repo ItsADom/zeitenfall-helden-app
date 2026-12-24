@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { RESOURCE_COLUMN_LABELS as RC, VISIBILITY_LABELS } from '@shared/types';
 import type { Attributes } from '@shared/types';
+import type { Vorteil } from '@shared/vorteile';
+import { VORTEIL_ART_LABELS, VORTEIL_ARTEN } from '@shared/vorteile';
 import { computeProbeCell, DYN_NOTIZ_KEY } from '@shared/dynamicSections';
 import { PortraitView } from '../components/PortraitView';
 import type { DynColumn, DynRow, DynSection } from '@shared/dynamicSections';
@@ -14,29 +16,12 @@ interface Info {
   groupName: string;
 }
 interface Summary {
-  bio: Record<string, string>;
+  steckbrief: { titel: string; felder: { label: string; wert: string }[] };
   sections: Record<string, unknown>;
   dynSections: DynSection[];
   attributes: Attributes;
   portrait?: boolean;
 }
-
-const BIO_LABELS: [string, string][] = [
-  ['alterGeburtstag', 'Alter/Geburtstag'],
-  ['geschlecht', 'Geschlecht'],
-  ['groesse', 'Größe'],
-  ['gewicht', 'Gewicht'],
-  ['augenfarbe', 'Augenfarbe'],
-  ['haarfarbe', 'Haarfarbe'],
-  ['hautfarbe', 'Hautfarbe'],
-  ['familienstand', 'Familienstand'],
-  ['anrede', 'Anrede'],
-  ['rasse', 'Rasse'],
-  ['kultur', 'Kultur'],
-  ['profession', 'Profession'],
-  ['zweitprofession', 'Zweitprofession'],
-  ['gottheit', 'Gottheit'],
-];
 
 // Schreibgeschützte Darstellung einer generischen Sektion
 function DynSectionView({ section, attributes }: { section: DynSection; attributes: Attributes }) {
@@ -101,7 +86,7 @@ export default function SummaryView({ info, summary }: { info: Info; summary: Su
         (freigegebene Bereiche)
       </p>
       <div className="panel">
-        <h3>Person</h3>
+        <h3>{summary.steckbrief.titel}</h3>
         <div className="person-layout">
           {summary.portrait && (
             <div className="portrait">
@@ -109,10 +94,10 @@ export default function SummaryView({ info, summary }: { info: Info; summary: Su
             </div>
           )}
           <div className="grid3 person-fields">
-            {BIO_LABELS.filter(([k]) => summary.bio[k]).map(([k, label]) => (
-              <div className="field" key={k}>
+            {summary.steckbrief.felder.map(({ label, wert }) => (
+              <div className="field" key={label}>
                 <label>{label}</label>
-                <span>{summary.bio[k]}</span>
+                <span>{wert}</span>
               </div>
             ))}
           </div>
@@ -255,6 +240,38 @@ export default function SummaryView({ info, summary }: { info: Info; summary: Su
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {Array.isArray(s.vorteile) && (s.vorteile as Vorteil[]).length > 0 && (
+        <div className="panel">
+          <h3>{VISIBILITY_LABELS.vorteile}</h3>
+          {VORTEIL_ARTEN.map((art) => {
+            const rows = (s.vorteile as Vorteil[]).filter((v) => v.art === art);
+            if (rows.length === 0) return null;
+            return (
+              <div className="table-wrap" key={art}>
+                <table className="sheet">
+                  <thead>
+                    <tr>
+                      <th>{VORTEIL_ART_LABELS[art]}</th>
+                      <th>Wert</th>
+                      <th>Beschreibung</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((v) => (
+                      <tr key={v.uid}>
+                        <td>{v.name}</td>
+                        <td>{v.wert}</td>
+                        <td>{v.beschreibung}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })}
         </div>
       )}
 

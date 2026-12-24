@@ -3,7 +3,11 @@ import { ApiError, apiPost } from '../api';
 import { useThemeControls } from '../App';
 import { Dialog } from './Dialog';
 import { HoldButton } from './HoldButton';
+import { SicherungenStatus } from './SicherungenStatus';
+import { BilderAufraeumen } from './BilderAufraeumen';
+import { ClientFehlerListe } from './ClientFehlerListe';
 import { useWartung } from './wartung';
+import type { DeployStatus } from 'shared';
 
 // The "Wartung" tab of the Verwaltung: the one place from which an admin can
 // put a pushed commit onto this instance without an SSH session.
@@ -22,19 +26,28 @@ export function WartungPanel() {
   const [verfuegbar, setVerfuegbar] = useState<boolean | null>(null);
   const [schritt, setSchritt] = useState<Schritt>('aus');
   const [fehler, setFehler] = useState('');
+  const [letztes, setLetztes] = useState<DeployStatus | null>(null);
 
   useEffect(() => {
     let aktuell = true;
-    fetch('/api/admin/deploy/status', { credentials: 'same-origin' })
+    let timer: number | undefined;
+    const frage = () => fetch('/api/admin/deploy/status', { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d: { verfuegbar?: boolean }) => {
-        if (aktuell) setVerfuegbar(d.verfuegbar === true);
+      .then((d: { verfuegbar?: boolean; status?: DeployStatus | null }) => {
+        if (!aktuell) return;
+        setVerfuegbar(d.verfuegbar === true);
+        setLetztes(d.status ?? null);
+        // After a rollback the page reloads as soon as the old version is back,
+        // a few seconds before the script has written its verdict.
+        if (d.status && ['pruefe', 'baue', 'starte'].includes(d.status.phase)) timer = window.setTimeout(frage, 5000);
       })
       .catch(() => {
         if (aktuell) setVerfuegbar(false);
       });
+    void frage();
     return () => {
       aktuell = false;
+      window.clearTimeout(timer);
     };
   }, []);
 
@@ -64,6 +77,9 @@ export function WartungPanel() {
           Normalfall auf einem Entwicklungsrechner — auf dem Server fehlt dann die Einstellung
           <code> HELDEN_DEPLOY_DIR</code>.
         </p>
+        <ClientFehlerListe />
+        <SicherungenStatus />
+        <BilderAufraeumen />
       </>
     );
   }
@@ -84,6 +100,14 @@ export function WartungPanel() {
       <p>Gibt es nichts Neues auszurollen, passiert nichts und es wird auch nicht neu gestartet.</p>
 
       {fehler && <p className="error">{fehler}</p>}
+      {letztes?.phase === 'fehlgeschlagen' && (
+        <>
+          <p className="error">
+            ✗ Das letzte Ausrollen am {new Date(letztes.zeit * 1000).toLocaleString('de-DE')} ist fehlgeschlagen. Es läuft der vorige Stand.
+          </p>
+          {letztes.fehler && <pre className="wartung-fehler">{letztes.fehler}</pre>}
+        </>
+      )}
 
       {schritt === 'halten' ? (
         <div className="wartung-halten">
@@ -124,7 +148,8 @@ export function WartungPanel() {
           <li>Der neueste Stand des zugeordneten Branches wird von GitHub geholt und gebaut.</li>
           <li>Danach startet die Anwendung neu — alle Verbindungen reißen für ein paar Sekunden ab.</li>
           <li>Alle angemeldeten Spieler sehen währenddessen einen Wartebildschirm.</li>
-          <li>Scheitert der Bau, bleibt der bisherige Stand unangetastet in Betrieb.</li>
+          <li>Vor dem Neustart wird die Datenbank gesichert.</li>
+          <li>Scheitert der Bau, bleibt der bisherige Stand unangetastet in Betrieb. Startet die neue Version nicht, wird auf ihn zurückgeschaltet.</li>
         </ul>
       </Dialog>
 
@@ -148,6 +173,10 @@ export function WartungPanel() {
           unterbricht sie kurz und alle offenen, ungespeicherten Eingaben gehen verloren.
         </p>
       </Dialog>
+
+      <ClientFehlerListe />
+      <SicherungenStatus />
+      <BilderAufraeumen />
     </>
   );
 }

@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
 import type { ResourceKey } from '@shared/types';
-import { apiPut } from '../api';
 import { depletionClass, overfilled } from './energie';
 
 // Geteilte Bausteine zwischen GroupOverview.tsx (die volle SL-Übersichtsseite)
@@ -21,26 +19,8 @@ export function vitalClass(key: string, aktuell: number, max: number): string {
   return '';
 }
 
-/**
- * Freitext-GM-Notiz je Charakter: eigene, kleine Save-Debounce-Logik statt der
- * TextInput/NumInput-Displaymode-Kopplung, weil das hier GM-only und außerhalb
- * des normalen section-save-Wegs ist. `initial` wird nur beim ersten Rendern
- * übernommen, damit ein stiller Poll währenddessen nicht mittippt.
- */
-export function GmNoteField({ charId, initial }: { charId: number; initial: string }) {
-  const [value, setValue] = useState(initial);
-  const timer = useRef<number | undefined>(undefined);
-
-  const onChange = (v: string) => {
-    setValue(v);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      void apiPut(`/api/characters/${charId}/gm-notiz`, { notiz: v });
-    }, 1200);
-  };
-
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
+/** Freitext-GM-Notiz je Charakter; gespeichert über gmNotizTeil (live/teile.ts). */
+export function GmNoteField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <textarea
       className="gm-note"

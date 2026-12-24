@@ -4,7 +4,7 @@ import { usePersistedState } from './components/persist';
 // Farbthemen und Anzeige stehen auf DREI unabhängigen Achsen, alle als
 // Attribute am <html> — reines CSS, kein React-Rerender:
 //
-//   data-theme   Farbwelt (Region Aventuriens). Overrides in styles.css.
+//   data-theme   Farbwelt (Region Aventuriens). Overrides in styles/*.
 //   data-mode    hell/dunkel. Jede Farbwelt hat beide Varianten …
 //   data-anim    Kopfleisten-Animation an/aus.
 //   data-dice-icons  Würfelformen im Chat an/aus.

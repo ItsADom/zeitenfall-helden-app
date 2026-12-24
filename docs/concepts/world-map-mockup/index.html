@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weltkarte – Mockup</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  /* Tokens copied from client/src/styles/base/tokens.css (light) and
+     themes.css (dark, Khôm/rot). Group colours are mockup-only. */
+  :root {
+    color-scheme: light;
+    --bg: #f6f3ec; --panel: #ffffff; --panel-hi: #fffdf8;
+    --border: #e4ddce; --border-strong: #d3c9b4; --border-soft: #f0ebdf;
+    --text: #292018; --muted: #8a7d68;
+    --accent: #8b2635; --accent-dark: #6f1d2a; --accent-soft: #faf1ee;
+    --on-accent: #fff; --on-accent-fill: #fff;
+    --input-bg: #fff; --surface-sunken: #fbf8ee; --surface-hover: #fcfaf5;
+    --warn-soft: #f6e7cf; --warn-line: #b06a1f;
+    --over-soft: #dfe9fb; --over-line: #2f5db0;
+    --good: #3f7d3f;
+    --header-grad-a: #6a1a1c; --header-grad-mid: #e0644f; --header-grad-b: #9a2f2c;
+    --shadow: 0 1px 2px rgba(41,32,24,.06), 0 4px 16px rgba(41,32,24,.05);
+    --radius-lg: 10px; --radius-md: 8px; --radius-sm: 6px;
+    --g1: #2f6db0; --g1-soft: #dfe9fb;
+    --g2: #3f7d3f; --g2-soft: #e1eedb;
+    --secret: #6b5a8c; --secret-soft: #ebe5f4;
+  }
+  :root[data-mode='dark'] {
+    color-scheme: dark;
+    --bg: #17140f; --panel: #221d16; --panel-hi: #2a241b;
+    --border: #3a3226; --border-strong: #4a4030; --border-soft: #322b20;
+    --text: #ece3d2; --muted: #a99e86;
+    --accent: #d06a48; --accent-dark: #e0855f; --accent-soft: #35221a;
+    --on-accent-fill: #17140f;
+    --input-bg: #1c1811; --surface-sunken: #201b14; --surface-hover: #2b2519;
+    --warn-soft: #3a2f1c; --warn-line: #d69a4a;
+    --over-soft: #1b2740; --over-line: #6b90cf;
+    --header-grad-a: #4a1d16; --header-grad-mid: #cf6247; --header-grad-b: #6f2a20;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.35);
+    --g1: #6b9bd8; --g1-soft: #1b2740;
+    --g2: #7fb071; --g2-soft: #1e2b1a;
+    --secret: #b9a7db; --secret-soft: #2a2238;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 0.9375rem/1.45 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+
+  /* ---------- top bar (app look) ---------- */
+  .topbar {
+    display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap;
+    padding: 0.5rem 1rem; color: var(--on-accent);
+    background: linear-gradient(90deg, var(--header-grad-a), var(--header-grad-mid) 50%, var(--header-grad-b));
+  }
+  .brand { font-family: Georgia, serif; font-weight: 700; font-size: 1.125rem; letter-spacing: .02em; }
+  .nav { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+  .nav a { color: var(--on-accent); text-decoration: none; padding: 0.3rem 0.65rem; border-radius: var(--radius-sm); opacity: .85; }
+  .nav a.active { background: rgba(255,255,255,.18); opacity: 1; font-weight: 600; }
+  .mock-ctl { margin-left: auto; display: flex; gap: 0.5rem; align-items: center; font-size: 0.8125rem; }
+  .mock-ctl .tag { opacity: .75; }
+  .seg { display: inline-flex; border: 1px solid rgba(255,255,255,.45); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg button { background: transparent; border: 0; color: var(--on-accent); padding: 0.2rem 0.6rem; cursor: pointer; }
+  .seg button.on { background: rgba(255,255,255,.25); font-weight: 600; }
+
+  /* ---------- layout ---------- */
+  .wrap { flex: 1; display: flex; min-height: 0; position: relative; }
+  .side {
+    width: min(18.5rem, 85vw); flex: none; display: flex; flex-direction: column;
+    background: var(--panel); border-right: 1px solid var(--border); min-height: 0;
+  }
+  .side-head { padding: 0.85rem 0.9rem 0.6rem; border-bottom: 1px solid var(--border-soft); display: flex; flex-direction: column; gap: 0.55rem; }
+  .side-head h1 { font-family: Georgia, serif; font-size: 1.25rem; margin: 0; }
+  .lbl { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  select, input[type=text], input[type=number], textarea {
+    background: var(--input-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    padding: 0.35rem 0.5rem; width: 100%;
+  }
+  .group-select { font-weight: 600; }
+  .preview-hint { font-size: 0.8125rem; background: var(--warn-soft); border-left: 3px solid var(--warn-line); padding: 0.35rem 0.5rem; border-radius: 4px; }
+  .chips { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+  .chip {
+    border: 1px solid var(--border-strong); background: var(--panel); border-radius: 999px;
+    padding: 0.1rem 0.6rem; font-size: 0.8125rem; cursor: pointer;
+  }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent-fill); }
+  .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .chip svg { width: 0.85rem; height: 0.85rem; fill: currentColor; flex: none; }
+  .chip .cnt { font-size: 0.6875rem; opacity: .7; }
+  .chip .sw { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--c); flex: none; }
+  .chip.on .sw { box-shadow: 0 0 0 1.5px var(--on-accent-fill); }
+  /* Collapsible sidebar sections (filters, place list). */
+  .sect { border-bottom: 1px solid var(--border-soft); display: flex; flex-direction: column; min-height: 0; flex: none; }
+  .sect--list { flex: 1; border-bottom: 0; }
+  .sect-label { cursor: default; }
+  .sect-label:hover { color: var(--muted); }
+  .side-title { display: flex; align-items: center; justify-content: space-between; }
+  .side-collapse {
+    border: 1px solid var(--border); background: var(--panel); color: var(--muted); border-radius: var(--radius-sm);
+    width: 1.9rem; height: 1.9rem; cursor: pointer; font-size: 1rem; line-height: 1;
+  }
+  .side-collapse:hover { color: var(--text); border-color: var(--border-strong); }
+  /* The sidebar lies ON the map and slides; the map itself never resizes, so
+     folding can't make it jump and the slide stays smooth (transform only). */
+  .side {
+    position: absolute; top: 0; bottom: 0; left: 0; z-index: 650;
+    transition: transform .22s ease, visibility 0s linear 0s, box-shadow .22s;
+    box-shadow: 2px 0 10px rgba(0,0,0,.12);
+  }
+  .wrap.side-collapsed .side {
+    transform: translateX(-100%); box-shadow: none;
+    visibility: hidden; /* out of the tab order once folded */
+    transition: transform .22s ease, visibility 0s linear .22s, box-shadow .22s;
+  }
+  /* Map overlays on the left follow the sidebar's edge. */
+  .scale, .side-handle { transition: left .22s ease, opacity .15s; }
+  .wrap:not(.side-collapsed) .scale { left: calc(min(18.5rem, 85vw) + 0.75rem); }
+  @media (prefers-reduced-motion: reduce) {
+    .side, .wrap.side-collapsed .side, .scale, .side-handle { transition: none; }
+  }
+  /* No slide while restoring the remembered state on page load. */
+  .wrap.no-anim .side, .wrap.no-anim .scale, .wrap.no-anim .side-handle { transition: none !important; }
+  .sect-h { display: flex; align-items: center; justify-content: space-between; padding: 0 0.9rem; }
+  .sect-toggle {
+    flex: 1; display: flex; align-items: center; gap: 0.4rem; border: 0; background: none; cursor: pointer;
+    padding: 0.55rem 0; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600;
+    text-align: left;
+  }
+  .sect-toggle:hover { color: var(--text); }
+  .sect-toggle .chev { display: inline-block; transition: transform .15s; font-size: 0.7rem; }
+  .sect.closed .chev { transform: rotate(-90deg); }
+  .sect-toggle .badge {
+    background: var(--accent); color: var(--on-accent-fill); border-radius: 999px; padding: 0 0.45rem;
+    font-size: 0.6875rem; letter-spacing: 0; text-transform: none;
+  }
+  .sect-toggle .badge:empty { display: none; }
+  .sect-toggle .cnt { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .sect-body { display: flex; flex-direction: column; gap: 0.55rem; padding: 0 0.9rem 0.75rem; overflow-y: auto; max-height: 45vh; }
+  .sect.closed .sect-body, .sect.closed .list { display: none; }
+  #fClearAll { visibility: hidden; }
+  #fClearAll.show { visibility: visible; }
+  .filter-blk { display: flex; flex-direction: column; gap: 0.3rem; }
+  .filter-lbl { display: flex; justify-content: space-between; align-items: baseline; }
+  .filter-lbl .linkbtn { text-transform: none; letter-spacing: 0; visibility: hidden; }
+  .filter-lbl .linkbtn.show { visibility: visible; }
+  .item .ic { width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--c); display: grid; place-items: center; flex: none; }
+  .item .ic svg { width: 0.85rem; height: 0.85rem; fill: #fff; }
+  .item .ic.secret { background: color-mix(in srgb, var(--c) 25%, var(--panel)); border: 1.5px dashed var(--c); }
+  .item .ic.secret svg { fill: var(--c); }
+  .ecat, .ecat-sel {
+    display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; color: var(--muted);
+    margin-bottom: 0.2rem;
+  }
+  .ecat svg, .ecat-sel svg { width: 0.8rem; height: 0.8rem; fill: currentColor; }
+  .ecat-sel select {
+    width: auto; border: 1px solid transparent; background: transparent; color: var(--muted);
+    padding: 0 0.15rem; font-size: 0.75rem; cursor: pointer;
+  }
+  .ecat-sel select:hover, .ecat-sel select:focus { border-color: var(--border-strong); background: var(--input-bg); color: var(--text); }
+  .d-head .kind { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+  .d-head .kind .ecat, .d-head .kind .ecat-sel { margin: 0; font-size: 0.8125rem; }
+  .d-head .kind .ecat-sel select { font-size: 0.8125rem; }
+  #dChips .chip { font-size: 0.75rem; }
+  .list { overflow-y: auto; flex: 1; padding: 0.35rem 0; }
+  .item { display: flex; gap: 0.6rem; align-items: center; padding: 0.4rem 0.9rem; cursor: pointer; }
+  .item:hover { background: var(--surface-hover); }
+  .item.sel { background: var(--accent-soft); }
+  .item .nm { font-weight: 600; }
+  .item .sub { font-size: 0.75rem; color: var(--muted); }
+  .dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; flex: none; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--border-strong); }
+
+  .mapbox { flex: 1; position: relative; min-width: 0; }
+  #map { position: absolute; inset: 0; background: #8db6cf; }
+  .leaflet-container { font: inherit; }
+
+  /* map toolbar */
+  .tools {
+    position: absolute; top: 0.75rem; left: 50%; transform: translateX(-50%); z-index: 500;
+    display: flex; gap: 0.25rem; background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius-md); box-shadow: var(--shadow); padding: 0.25rem;
+  }
+  .tools button {
+    border: 0; background: transparent; padding: 0.35rem 0.7rem; border-radius: var(--radius-sm); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 0.35rem;
+  }
+  .tools button:hover { background: var(--surface-hover); }
+  .tools button.on { background: var(--accent); color: var(--on-accent-fill); }
+  .tools .sep { width: 1px; background: var(--border); margin: 0.2rem 0.15rem; }
+  .hint {
+    position: absolute; top: 3.6rem; left: 50%; transform: translateX(-50%); z-index: 500;
+    background: var(--text); color: var(--bg); font-size: 0.8125rem; padding: 0.3rem 0.7rem; border-radius: var(--radius-sm);
+    display: none; white-space: nowrap;
+  }
+
+  /* scale bar */
+  .scale {
+    position: absolute; left: 0.75rem; bottom: 0.75rem; z-index: 500;
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 0.3rem 0.55rem; font-size: 0.75rem; box-shadow: var(--shadow);
+  }
+  .scale .bar { height: 0.35rem; border: 2px solid var(--text); border-top: 0; margin-top: 0.15rem; }
+
+  /* ---------- detail panel ---------- */
+  .detail {
+    position: absolute; top: 0.75rem; right: 0.75rem; bottom: 0.75rem; z-index: 600;
+    width: min(23rem, calc(100% - 1.5rem)); background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); box-shadow: var(--shadow); display: none; flex-direction: column; min-height: 0;
+  }
+  .detail.open { display: flex; }
+  .d-head { padding: 0.9rem 1rem 0.7rem; border-bottom: 1px solid var(--border-soft); background: var(--panel-hi); border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .d-head h2 { margin: 0; font-family: Georgia, serif; font-size: 1.375rem; }
+  .d-head .kind { color: var(--muted); font-size: 0.8125rem; }
+  .d-head .known { font-size: 0.8125rem; margin-top: 0.3rem; }
+  .x { position: absolute; top: 0.55rem; right: 0.6rem; border: 0; background: transparent; font-size: 1.25rem; cursor: pointer; color: var(--muted); }
+  .d-body { overflow-y: auto; padding: 0.75rem 1rem 1rem; display: flex; flex-direction: column; gap: 0.7rem; }
+  .sect-t { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-top: 0.2rem; }
+  .entry { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.6rem 0.7rem; background: var(--panel-hi); }
+  .entry.gm { background: var(--secret-soft); border-style: dashed; }
+  .entry h3 { margin: 0 0 0.25rem; font-size: 0.9375rem; }
+  .entry p { margin: 0; }
+  .entry .meta { display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; margin-top: 0.45rem; font-size: 0.75rem; color: var(--muted); }
+  .vis { border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.75rem; border: 1px solid transparent; }
+  .vis.all { background: var(--accent-soft); color: var(--accent-dark); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .vis.g1 { background: var(--g1-soft); color: var(--g1); border-color: color-mix(in srgb, var(--g1) 35%, transparent); }
+  .vis.g2 { background: var(--g2-soft); color: var(--g2); border-color: color-mix(in srgb, var(--g2) 35%, transparent); }
+  .vis.gm { background: var(--secret-soft); color: var(--secret); border-color: color-mix(in srgb, var(--secret) 35%, transparent); }
+  button.vis { cursor: pointer; }
+  button.vis.off { background: transparent; color: var(--muted); border-color: var(--border-strong); text-decoration: line-through; }
+  .reveal-row { display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; }
+  .linkbtn { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; font-size: 0.75rem; }
+  .btn {
+    border: 1px solid var(--border-strong); background: var(--panel); border-radius: var(--radius-sm);
+    padding: 0.35rem 0.75rem; cursor: pointer;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent-fill); font-weight: 600; }
+  .new-entry { display: flex; flex-direction: column; gap: 0.4rem; }
+  .new-entry .row { display: flex; gap: 0.4rem; justify-content: flex-end; align-items: center; }
+  .wiki { font-size: 0.8125rem; }
+  .wiki a { color: var(--accent); }
+
+  /* ---------- travel calculator ---------- */
+  .travel {
+    position: absolute; top: 0.75rem; right: 0.75rem; z-index: 600;
+    width: min(24rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow);
+    display: none; padding: 0.8rem 0.9rem;
+  }
+  .travel.open { display: block; }
+  .travel h2 { margin: 0 0 0.5rem; font-family: Georgia, serif; font-size: 1.125rem; }
+  .leg { border: 1px solid var(--border); border-left: 4px solid var(--c); border-radius: var(--radius-md); padding: 0.5rem 0.6rem; margin-bottom: 0.5rem; }
+  .leg-h { display: flex; justify-content: space-between; align-items: center; font-weight: 600; margin-bottom: 0.35rem; }
+  .leg-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: 0.4rem; }
+  .leg-g label { display: flex; flex-direction: column; font-size: 0.75rem; color: var(--muted); gap: 0.1rem; }
+  .leg-g label > * { color: var(--text); }
+  .leg .res { font-size: 0.8125rem; color: var(--muted); margin-top: 0.35rem; }
+  .total { background: var(--surface-sunken); border-radius: var(--radius-md); padding: 0.6rem 0.7rem; margin-top: 0.3rem; }
+  .total .big { font-size: 1.25rem; font-weight: 700; }
+  .travel .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.4rem 0; font-size: 0.8125rem; }
+  .travel .row input { width: 4rem; }
+
+  /* ---------- markers ---------- */
+  .pin { position: relative; width: 1.6rem; height: 1.6rem; }
+  .pin i {
+    position: absolute; inset: 0; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+    background: var(--c); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.45);
+  }
+  .pin b { position: absolute; inset: 0; display: grid; place-items: center; }
+  .pin b svg { width: 0.85rem; height: 0.85rem; fill: #fff; }
+  .pin.secret i { background: color-mix(in srgb, var(--c) 30%, #fff); border: 2px dashed var(--c); }
+  .pin.secret b svg { fill: var(--c); }
+  .pin.sel i { box-shadow: 0 0 0 3px var(--accent), 0 1px 3px rgba(0,0,0,.45); }
+  .pin-label {
+    position: absolute; left: 50%; top: 1.75rem; transform: translateX(-50%); white-space: nowrap;
+    background: rgba(255,253,248,.92); color: #292018; font-size: 0.6875rem; font-weight: 600;
+    padding: 0 0.3rem; border-radius: 3px; pointer-events: none;
+  }
+  .rp { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #fff; border: 3px solid var(--c); }
+
+  /* Reopen handle: a tab on the map's left edge, outside the toolbar, so
+     folding never shifts the toolbar buttons. Only shown while folded. */
+  .side-handle {
+    position: absolute; left: 0; top: 0.75rem; z-index: 500; display: block; opacity: 0; pointer-events: none;
+    border: 1px solid var(--border); border-left: 0; border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    background: var(--panel); color: var(--muted); box-shadow: var(--shadow); cursor: pointer;
+    width: 1.9rem; height: 2.4rem; font-size: 1rem; line-height: 1;
+  }
+  .side-handle:hover { color: var(--text); }
+  .wrap.side-collapsed .side-handle { opacity: 1; pointer-events: auto; transition-delay: .15s; }
+  @media (max-width: 47.5rem) {
+    /* Narrow screens: the open sidebar covers most of the map anyway. */
+    .wrap:not(.side-collapsed) .scale { left: 0.75rem; }
+    .mock-ctl .tag { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand">Zeitenfall</span>
+  <nav class="nav">
+    <a href="#">Charaktere</a><a href="#">Gruppen</a><a href="#">Wiki</a><a href="#">Spieltisch</a><a href="#" class="active">Karte</a>
+  </nav>
+  <div class="mock-ctl">
+    <span class="tag">Mockup:</span>
+    <div class="seg" id="roleSeg"><button data-v="spieler" class="on">Spieler</button><button data-v="sl">Spielleitung</button></div>
+    <div class="seg" id="modeSeg"><button data-v="light" class="on">Hell</button><button data-v="dark">Dunkel</button></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- Toolbar centred on the window (not the map area), so folding the sidebar never moves it. -->
+    <div class="tools">
+      <button data-t="ort" title="Neuen Ort setzen">📍 Ort setzen</button>
+      <button data-t="route" title="Strecke zeichnen und Reisezeit berechnen">🧭 Reiseroute</button>
+      <span class="sep" id="slSep" style="display:none"></span>
+      <button data-t="massstab" id="tMass" style="display:none" title="Maßstab einstellen (Spielleitung)">📏 Maßstab</button>
+    </div>
+    <div class="hint" id="hint"></div>
+  <aside class="side" id="side">
+    <div class="side-head">
+      <div class="side-title">
+        <h1>Weltkarte</h1>
+        <button class="side-collapse" id="sideCollapse" title="Seitenleiste einklappen" aria-label="Seitenleiste einklappen">«</button>
+      </div>
+      <div>
+        <div class="lbl" id="viewLbl">Ansicht als Gruppe</div>
+        <select class="group-select" id="viewSel"></select>
+      </div>
+      <div class="preview-hint" id="previewHint" style="display:none">Vorschau: so sieht diese Gruppe die Karte. Geheimes ist ausgeblendet.</div>
+      <input type="text" id="search" placeholder="Ort oder Eintrag suchen …">
+    </div>
+    <div class="sect" id="fSect">
+      <div class="sect-h">
+        <button class="sect-toggle" id="fToggle" aria-expanded="true" aria-controls="fBody">
+          <span class="chev">▾</span>Filter<span class="badge" id="fCount"></span>
+        </button>
+        <button class="linkbtn" id="fClearAll">zurücksetzen</button>
+      </div>
+      <div class="sect-body" id="fBody">
+        <div class="filter-blk">
+          <div class="lbl filter-lbl">Ortstyp <button class="linkbtn" id="catReset">alle zeigen</button></div>
+          <div class="chips" id="catChips"></div>
+        </div>
+        <div class="filter-blk">
+          <div class="lbl filter-lbl">Einträge über <button class="linkbtn" id="ecatReset">alle zeigen</button></div>
+          <div class="chips" id="ecatChips"></div>
+        </div>
+        <div class="filter-blk">
+          <div class="lbl filter-lbl">Herkunft <button class="linkbtn" id="ownReset">alle zeigen</button></div>
+          <div class="chips" id="ownChips"></div>
+        </div>
+      </div>
+    </div>
+    <div class="sect sect--list" id="lSect">
+      <div class="sect-h"><div class="sect-toggle sect-label">Orte<span class="cnt" id="lCount"></span></div></div>
+      <div class="list" id="list"></div>
+    </div>
+  </aside>
+
+  <section class="mapbox">
+    <div id="map"></div>
+    <button class="side-handle" id="sideToggle" title="Seitenleiste öffnen" aria-label="Seitenleiste öffnen">»</button>
+    <div class="scale" id="scale"><span id="scaleTxt"></span><div class="bar" id="scaleBar"></div></div>
+
+    <div class="detail" id="detail"></div>
+
+    <div class="travel" id="travel">
+      <button class="x" id="travelX" title="Schließen">×</button>
+      <h2>Reiserechner</h2>
+      <div style="font-size:.8125rem;color:var(--muted);margin-bottom:.5rem">Auf die Karte klicken, um Wegpunkte zu setzen. Eine neue Etappe beginnt am letzten Punkt, z. B. für die Weiterreise per Schiff.</div>
+      <div id="legs"></div>
+      <div class="row">
+        <button class="btn" id="addLeg">+ Neue Etappe</button>
+        <button class="btn" id="undoPt">Letzten Punkt entfernen</button>
+        <button class="btn" id="clearRoute">Leeren</button>
+      </div>
+      <div class="row">Rasttag alle <input type="number" id="restN" min="0" value="0"> Reisetage (0 = keine)</div>
+      <div class="total" id="total"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Mock data. Coordinates are pixels of the 6000×4134 original.
+// ---------------------------------------------------------------------------
+const W = 6000, H = 4134;
+const KM_PER_PX = 0.74; // median of 14 Gareth distances (Gareth source table)
+
+const GROUPS = { g1: 'Die Falken', g2: 'Die Wanderer' };
+
+// Simple 24×24 glyphs, filled with currentColor (white inside a pin).
+const SVG = {
+  stadt: '<path d="M2 21V11l5-4 5 4v10zM12 21v-8l5-4 5 4v8z"/>',
+  dorf: '<path d="M4 21V11l8-6 8 6v10h-6v-5h-4v5z"/>',
+  hafen: '<circle cx="12" cy="4.5" r="2.5"/><path d="M11 7h2v12.9a6 6 0 0 0 5-5.4h-2l3-3.5 3 3.5h-2a8 8 0 0 1-16 0H2l3-3.5 3 3.5H6a6 6 0 0 0 5 5.4z"/>',
+  burg: '<path d="M3 21V6h3v3h3V6h3v3h3V6h3v3h3V6v15h-7v-5h-4v5z"/>',
+  tempel: '<path d="M12 2l10 6H2zM4 10h3v9H4zm6.5 0h3v9h-3zM17 10h3v9h-3zM2 20h20v2H2z"/>',
+  ruine: '<path d="M3 21v-9l3-2v11zM9.5 21V5h4l-1.5 3 1.5 3v10zM17 21v-6l4-3v9zM2 20h20v2H2z"/>',
+  gasthaus: '<path d="M4 5h11v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM15 8h2a3.5 3.5 0 0 1 0 7h-2v-2.2h2a1.3 1.3 0 0 0 0-2.6h-2z"/>',
+  lager: '<path d="M12 3L1.5 21h8L12 16l2.5 5h8z"/>',
+  versteck: '<path fill-rule="evenodd" d="M8 7a5 5 0 1 1 0 10A5 5 0 0 1 8 7zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12.5 10.5H22v3h-2v3h-3v-3h-4.5z"/>',
+  landschaft: '<path d="M1 20l8-13 4.5 7 3-4L23 20z"/>',
+  sonstiges: '<path d="M12 2l2.9 6.6 7.1.7-5.4 4.8 1.6 7L12 17.4l-6.2 3.7 1.6-7L2 9.3l7.1-.7z"/>',
+  // entry categories
+  allgemein: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1.3 8h2.6v8h-2.6zm0-4h2.6v2.6h-2.6z"/>',
+  person: '<circle cx="12" cy="7" r="4.5"/><path d="M3 22a9 9 0 0 1 18 0z"/>',
+  geschichte: '<path d="M5 3h11l3 3v15H5zm3 5v2h8V8zm0 4v2h8v-2zm0 4v2h5v-2z"/>',
+  geruecht: '<path d="M3 4h18v12H9l-5 4v-4H3z"/>',
+  handel: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/><circle cx="12" cy="12" r="3"/>',
+  gefahr: '<path fill-rule="evenodd" d="M12 2l11 20H1zm-1.3 7h2.6v6h-2.6zm0 8h2.6v2.6h-2.6z"/>',
+  auftrag: '<path d="M5 2h2v20H5zM7 3h13l-3 5 3 5H7z"/>',
+};
+const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${SVG[k] || SVG.sonstiges}</svg>`;
+
+// Place types: the marker's icon. GM-maintained list in the real app.
+const TYPES = [
+  ['stadt', 'Stadt'], ['dorf', 'Dorf'], ['hafen', 'Hafen'], ['burg', 'Burg / Festung'], ['tempel', 'Tempel'],
+  ['ruine', 'Ruine'], ['gasthaus', 'Gasthaus'], ['lager', 'Lager'], ['versteck', 'Versteck'],
+  ['landschaft', 'Landschaft'], ['sonstiges', 'Sonstiges'],
+].map(([key, name]) => ({ key, name }));
+// Entry categories: what a piece of knowledge is about.
+const ECATS = [
+  ['allgemein', 'Allgemein'], ['person', 'Person'], ['geschichte', 'Geschichte'], ['geruecht', 'Gerücht'],
+  ['handel', 'Handel'], ['gefahr', 'Gefahr'], ['auftrag', 'Auftrag'],
+].map(([key, name]) => ({ key, name }));
+const typeName = k => TYPES.find(t => t.key === k)?.name || k;
+const ecatName = k => ECATS.find(t => t.key === k)?.name || k;
+
+// owner: null = GM place; fuerAlle = pre-revealed to every group;
+// reveals: { groupId: { label?: string } } for partial reveal.
+// entries: fuerAlle | groups[] | neither (= GM only); cat = entry category.
+const E = (id, cat, title, text, vis, author = 'Spielleitung') =>
+  ({ id, cat, title, text, fuerAlle: vis === 'alle', groups: Array.isArray(vis) ? vis : [], author });
+const places = [
+  { id: 'gareth', x: 1399, y: 1908, name: 'Gareth', type: 'stadt', owner: null, fuerAlle: true, reveals: {}, wiki: 'Gareth',
+    entries: [
+      E(1, 'allgemein', 'Hauptstadt des Mittelreichs', 'Größte Stadt des Kontinents, Sitz des Kaiserhofs. Drei Reichsstraßen treffen hier zusammen.', 'alle'),
+      E(2, 'geschichte', 'Unter dem Alten Palast', 'Ein vergessener Gang führt bis zur Stadtmauer. Die Diebesgilde nutzt ihn seit Jahren.', null),
+      E(3, 'person', 'Mutter Grisel', 'Hehlerin im Südquartier. Kauft alles, was nicht zu heiß ist.', ['g1']),
+      E(4, 'handel', 'Gasthaus „Zum Greifen“', 'Faire Preise, der Wirt erinnert sich an uns.', ['g1'], 'Olaf (Spieler)'),
+      E(14, 'person', 'Hauptmann Berengar', 'Leitet die Stadtwache am Südtor. Schuldet uns einen Gefallen.', ['g1'], 'Olaf (Spieler)'),
+      E(15, 'geruecht', 'Verschwundene Kinder', 'Im Südquartier sollen nachts Kinder verschwinden. Die Wache schweigt.', ['g1', 'g2']),
+      E(16, 'auftrag', 'Brief an den Tempel', 'Einen versiegelten Brief an den Hochgeweihten übergeben, vor dem nächsten Vollmond.', ['g2'], 'Khazar (Spieler)'),
+    ] },
+  { id: 'perricum', x: 1752, y: 2018, name: 'Perricum', type: 'hafen', owner: null, fuerAlle: true, reveals: {},
+    entries: [
+      E(5, 'allgemein', 'Hafen am Perlenmeer', 'Wichtigster Hafen im Osten des Mittelreichs. Schiffe nach Festum fahren fast täglich.', 'alle'),
+      E(6, 'person', 'Kapitän Wendrik', 'Nimmt uns für 3 Silber pro Kopf mit, Abfahrt jeden Praiostag.', ['g2'], 'Khazar (Spieler)'),
+    ] },
+  { id: 'wehrheim', x: 1461, y: 1709, name: 'Wehrheim', type: 'burg', owner: null, fuerAlle: true, reveals: {},
+    entries: [ E(7, 'allgemein', 'Festungsstadt', 'Garnisonsstadt an der Reichsstraße nach Norden.', 'alle') ] },
+  { id: 'festum', x: 2197, y: 1338, name: 'Festum', type: 'hafen', owner: null, fuerAlle: true, reveals: {}, entries: [] },
+  { id: 'thorwal', x: 514, y: 1473, name: 'Thorwal', type: 'stadt', owner: null, fuerAlle: true, reveals: {}, entries: [] },
+  { id: 'havena', x: 630, y: 1970, name: 'Havena', type: 'hafen', owner: null, fuerAlle: true, reveals: {}, entries: [] },
+  { id: 'alanfa', x: 908, y: 3383, name: 'Al’Anfa', type: 'stadt', owner: null, fuerAlle: true, reveals: {}, entries: [] },
+  { id: 'reichsforst', x: 1330, y: 1990, name: 'Reichsforst', type: 'landschaft', owner: null, fuerAlle: true, reveals: {},
+    entries: [ E(17, 'gefahr', 'Wölfe', 'Im Winter ziehen Rudel bis an die Straße.', 'alle') ] },
+  { id: 'turm', x: 1500, y: 1555, name: 'Turm des Morcan', type: 'ruine', owner: null, fuerAlle: false,
+    reveals: { g1: { label: 'Der schwarze Turm' } },
+    entries: [
+      E(8, 'person', 'Morcan', 'Nekromant, haust im Turm. Im Keller ruht das Siegel.', null),
+      E(9, 'allgemein', 'Aus der Ferne gesehen', 'Ein dunkler Turm auf einem Hügel; nachts brennt oben ein grünes Licht.', ['g1']),
+      E(10, 'geruecht', 'Gerede in Wehrheim', 'Bauern meiden den Hügel. Wer hinaufging, kam nicht zurück.', null),
+    ] },
+  { id: 'bucht', x: 1840, y: 2110, name: 'Schmugglerbucht', type: 'versteck', owner: null, fuerAlle: false, reveals: {},
+    entries: [ E(11, 'handel', 'Nachtlandungen', 'Hier landen nachts die Boote aus Al’Anfa.', null) ] },
+  { id: 'lager', x: 1300, y: 1785, name: 'Unser Lager', type: 'lager', owner: 'g1', fuerAlle: false, reveals: {},
+    entries: [ E(12, 'allgemein', 'Vorrat', 'Proviant für 5 Tage unter der alten Eiche vergraben.', ['g1'], 'Olaf (Spieler)') ] },
+  { id: 'taverne', x: 1625, y: 1895, name: 'Verdächtige Taverne', type: 'gasthaus', owner: 'g2', fuerAlle: false, reveals: {},
+    entries: [ E(13, 'person', 'Der Wirt', 'Hat Botenvögel. Vielleicht ein Spitzel?', ['g2'], 'Khazar (Spieler)') ] },
+];
+let nextId = 100;
+
+const MODES = [
+  { key: 'fuss', name: 'Zu Fuß', kmh: 4, hpd: 8 },
+  { key: 'pferd', name: 'Pferd', kmh: 6, hpd: 8 },
+  { key: 'wagen', name: 'Wagen / Kutsche', kmh: 3.5, hpd: 8 },
+  { key: 'boot', name: 'Flussboot', kmh: 5, hpd: 12 },
+  { key: 'schiff', name: 'Segelschiff', kmh: 7, hpd: 24 },
+];
+const TERRAIN = [
+  { f: 1.0, name: 'Straße' }, { f: 0.8, name: 'Offenes Land' }, { f: 0.6, name: 'Wald / Hügel' },
+  { f: 0.5, name: 'Gebirge' }, { f: 0.4, name: 'Sumpf / Wildnis' },
+];
+const LEG_COLORS = ['#c0392b', '#2f6db0', '#3f7d3f', '#b06a1f', '#6b5a8c'];
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+let role = 'spieler';     // 'spieler' | 'sl'
+let view = 'g1';          // 'alle' (GM only) | 'g1' | 'g2'
+// Sidebar filters: empty set = no restriction. They apply to list AND map.
+const fTypes = new Set();   // place types
+const fOwners = new Set();  // owner classes, see ownerKey()
+const fEcats = new Set();   // entry categories: place has a visible entry of one of them
+let dCats = new Set();      // entry filter inside the detail panel (starts as a copy of fEcats)
+let selected = null;
+let tool = null;          // 'ort' | 'route' | 'massstab' | null
+let legs = [];            // [{ pts: [latlng], mode, kmh, hpd, f, manual }]
+
+const isGmAll = () => role === 'sl' && view === 'alle';
+const placeVisible = p => isGmAll() || p.owner === view || p.fuerAlle || !!p.reveals[view];
+const entryVisible = e => isGmAll() || e.fuerAlle || e.groups.includes(view);
+const labelOf = p => (!isGmAll() && p.reveals[view]?.label) || p.name;
+const isSecret = p => !p.owner && !p.fuerAlle;
+function colorOf(p) {
+  if (p.owner) return `var(--${p.owner})`;
+  if (isGmAll() && isSecret(p)) return 'var(--secret)'; // players must not be able to tell a secret place by its colour
+  return 'var(--accent)';
+}
+// Owner classes for the "Herkunft" filter. Players only ever see "known" vs.
+// "ours": a revealed GM place must not look different from common knowledge.
+function ownerKey(p) {
+  if (p.owner) return p.owner;
+  if (!isGmAll()) return 'bekannt';
+  if (p.fuerAlle) return 'alle';
+  return Object.keys(p.reveals).length ? 'aufgedeckt' : 'geheim';
+}
+function ownerClasses() {
+  if (isGmAll()) return [
+    { key: 'alle', name: 'Allgemein bekannt', c: 'var(--accent)' },
+    { key: 'aufgedeckt', name: 'Teilweise aufgedeckt', c: 'var(--secret)' },
+    { key: 'geheim', name: 'Geheim', c: 'var(--secret)' },
+    ...Object.keys(GROUPS).map(g => ({ key: g, name: GROUPS[g], c: `var(--${g})` })),
+  ];
+  return [
+    { key: 'bekannt', name: 'Bekannte Orte', c: 'var(--accent)' },
+    { key: view, name: 'Orte von ' + GROUPS[view], c: `var(--${view})` },
+  ];
+}
+function matchesSearch(p, q) {
+  if (!q) return true;
+  if (labelOf(p).toLowerCase().includes(q)) return true;
+  return p.entries.some(e => entryVisible(e) && (e.title + ' ' + e.text).toLowerCase().includes(q));
+}
+function placeShown(p) {
+  if (!placeVisible(p)) return false;
+  if (fTypes.size && !fTypes.has(p.type)) return false;
+  if (fOwners.size && !fOwners.has(ownerKey(p))) return false;
+  if (fEcats.size && !p.entries.some(e => entryVisible(e) && fEcats.has(e.cat))) return false;
+  return matchesSearch(p, $('search').value.trim().toLowerCase());
+}
+
+// ---------------------------------------------------------------------------
+// Map
+// ---------------------------------------------------------------------------
+const toLL = (x, y) => L.latLng(H - y, x);
+const map = L.map('map', { crs: L.CRS.Simple, minZoom: -3, maxZoom: 2, zoomSnap: 0.25, attributionControl: false, zoomControl: false });
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+const bounds = [[0, 0], [H, W]];
+L.imageOverlay('weltkarte.png', bounds).addTo(map);
+map.setMaxBounds([[-400, -400], [H + 400, W + 400]]);
+map.setView(toLL(1450, 1880), -0.5);
+
+const markerLayer = L.layerGroup().addTo(map);
+const routeLayer = L.layerGroup().addTo(map);
+
+function renderMarkers() {
+  markerLayer.clearLayers();
+  for (const p of places) {
+    if (!placeShown(p)) continue;
+    const secret = isGmAll() && isSecret(p);
+    // Places drawn on the base map already carry a baked label; everything else gets one.
+    const html = `<div class="pin ${secret ? 'secret' : ''} ${selected === p.id ? 'sel' : ''}" style="--c:${colorOf(p)}" title="${esc(labelOf(p) + ' · ' + typeName(p.type))}"><i></i><b>${icon(p.type)}</b>${!p.fuerAlle ? `<span class="pin-label">${esc(labelOf(p))}</span>` : ''}</div>`;
+    const m = L.marker(toLL(p.x, p.y), { icon: L.divIcon({ html, className: '', iconSize: [26, 26], iconAnchor: [13, 30] }) });
+    m.on('click', ev => { if (tool === 'route') { addRoutePoint(ev.latlng); return; } select(p.id); });
+    m.addTo(markerLayer);
+  }
+}
+map.on('zoomend', () => { renderMarkers(); updateScale(); });
+
+// ---------------------------------------------------------------------------
+// Sidebar
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function renderViewSelect() {
+  const sel = $('viewSel');
+  const opts = role === 'sl'
+    ? [['alle', 'Spielleitung – alles'], ['g1', 'Vorschau: ' + GROUPS.g1], ['g2', 'Vorschau: ' + GROUPS.g2]]
+    : [['g1', GROUPS.g1 + ' (mit Olaf)'], ['g2', GROUPS.g2 + ' (mit Khazar)']];
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${v}" ${v === view ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  $('viewLbl').textContent = role === 'sl' ? 'Ansicht' : 'Ansicht als Gruppe';
+  $('previewHint').style.display = role === 'sl' && view !== 'alle' ? '' : 'none';
+  $('slSep').style.display = $('tMass').style.display = role === 'sl' ? '' : 'none';
+}
+
+// One chip row. Counts are the visible places (or entries) per option; options
+// with nothing behind them are left out so the rows stay short.
+function chipRow(boxId, resetId, set, opts) {
+  $(boxId).innerHTML = opts.filter(o => o.n > 0 || set.has(o.key)).map(o =>
+    `<button class="chip ${set.has(o.key) ? 'on' : ''}" data-k="${o.key}">${o.c ? `<span class="sw" style="--c:${o.c}"></span>` : icon(o.key)}${esc(o.name)}<span class="cnt">${o.n}</span></button>`).join('');
+  for (const b of $(boxId).querySelectorAll('.chip')) b.onclick = () => {
+    set.has(b.dataset.k) ? set.delete(b.dataset.k) : set.add(b.dataset.k);
+    if (set === fEcats) dCats = new Set(fEcats);
+    refresh();
+  };
+  $(resetId).classList.toggle('show', set.size > 0);
+  $(resetId).onclick = () => { set.clear(); if (set === fEcats) dCats = new Set(); refresh(); };
+}
+function renderFilters() {
+  const vis = places.filter(placeVisible);
+  chipRow('catChips', 'catReset', fTypes, TYPES.map(t => ({ ...t, n: vis.filter(p => p.type === t.key).length })));
+  chipRow('ownChips', 'ownReset', fOwners, ownerClasses().map(o => ({ ...o, n: vis.filter(p => ownerKey(p) === o.key).length })));
+  const ents = vis.flatMap(p => p.entries.filter(entryVisible));
+  chipRow('ecatChips', 'ecatReset', fEcats, ECATS.map(c => ({ ...c, n: ents.filter(e => e.cat === c.key).length })));
+}
+
+function renderList() {
+  renderFilters();
+  const rows = places.filter(placeShown).sort((a, b) => labelOf(a).localeCompare(labelOf(b), 'de'));
+  // Section headers stay informative while collapsed.
+  const active = fTypes.size + fEcats.size + fOwners.size;
+  $('fCount').textContent = active ? String(active) : '';
+  $('fClearAll').classList.toggle('show', active > 0);
+  const total = places.filter(placeVisible).length;
+  $('lCount').textContent = rows.length === total ? `(${total})` : `(${rows.length} von ${total})`;
+  $('list').innerHTML = rows.map(p => {
+    let sub = typeName(p.type);
+    if (p.owner) sub += ' · ' + GROUPS[p.owner];
+    else if (isGmAll() && isSecret(p)) sub += Object.keys(p.reveals).length ? ' · teilweise aufgedeckt' : ' · geheim';
+    const ents = p.entries.filter(entryVisible);
+    const hits = fEcats.size ? ents.filter(e => fEcats.has(e.cat)) : [];
+    if (hits.length) sub += ' · ' + hits.map(e => e.title).join(', ');
+    else if (ents.length) sub += ` · ${ents.length} ${ents.length === 1 ? 'Eintrag' : 'Einträge'}`;
+    const secret = isGmAll() && isSecret(p);
+    return `<div class="item ${selected === p.id ? 'sel' : ''}" data-id="${p.id}"><span class="ic ${secret ? 'secret' : ''}" style="--c:${colorOf(p)}">${icon(p.type)}</span><div><div class="nm">${esc(labelOf(p))}</div><div class="sub">${esc(sub)}</div></div></div>`;
+  }).join('') || '<div style="padding:1rem;color:var(--muted)">Keine Orte passen zum Filter.</div>';
+  for (const el of $('list').querySelectorAll('.item')) el.onclick = () => { select(el.dataset.id, true); if (isNarrow()) setSideCollapsed(true, false); };
+}
+
+// ---------------------------------------------------------------------------
+// Detail panel
+// ---------------------------------------------------------------------------
+function visChip(e) {
+  if (e.fuerAlle) return '<span class="vis all">Für alle</span>';
+  if (!e.groups.length) return '<span class="vis gm">Nur Spielleitung</span>';
+  return e.groups.map(g => `<span class="vis ${g}">${esc(GROUPS[g])}</span>`).join('');
+}
+
+function renderDetail() {
+  const box = $('detail');
+  const p = places.find(x => x.id === selected);
+  if (!p || !placeVisible(p)) { box.classList.remove('open'); return; }
+  box.classList.add('open');
+  const gm = isGmAll();
+  let known = '';
+  if (gm && Object.keys(p.reveals).length) {
+    known = Object.entries(p.reveals).map(([g, r]) => `${esc(GROUPS[g])} kennen es als „${esc(r.label || p.name)}“`).join('<br>');
+  }
+  let placeVis = '';
+  if (gm && !p.owner) {
+    placeVis = `<div class="sect-t">Ort sichtbar für</div><div class="reveal-row">
+      <button class="vis all ${p.fuerAlle ? '' : 'off'}" data-pv="alle">Für alle</button>
+      ${Object.keys(GROUPS).map(g => `<button class="vis ${g} ${p.fuerAlle || p.reveals[g] ? '' : 'off'}" data-pv="${g}">${esc(GROUPS[g])}${p.reveals[g]?.label ? ' („' + esc(p.reveals[g].label) + '“)' : ''}</button>`).join('')}
+    </div>`;
+  } else if (gm && p.owner) {
+    placeVis = `<div class="sect-t">Ort der Gruppe</div><div class="reveal-row"><span class="vis ${p.owner}">${esc(GROUPS[p.owner])}</span></div>`;
+  }
+  const allEnts = p.entries.filter(entryVisible);
+  const ents = dCats.size ? allEnts.filter(e => dCats.has(e.cat)) : allEnts;
+  const present = ECATS.filter(c => allEnts.some(e => e.cat === c.key));
+  const entryFilter = present.length > 1 ? `<div class="chips" id="dChips">
+      <button class="chip ${dCats.size ? '' : 'on'}" data-dk="">Alle<span class="cnt">${allEnts.length}</span></button>
+      ${present.map(c => `<button class="chip ${dCats.has(c.key) ? 'on' : ''}" data-dk="${c.key}">${icon(c.key)}${esc(c.name)}<span class="cnt">${allEnts.filter(e => e.cat === c.key).length}</span></button>`).join('')}
+    </div>` : '';
+  const editable = e => isGmAll() || (!e.fuerAlle && e.groups.includes(view));
+  const entryHtml = ents.map(e => {
+    const isGmOnly = !e.fuerAlle && !e.groups.length;
+    let visRow = visChip(e);
+    if (gm) {
+      visRow = `<button class="vis all ${e.fuerAlle ? '' : 'off'}" data-ev="${e.id}:alle">Für alle</button>` +
+        Object.keys(GROUPS).map(g => `<button class="vis ${g} ${e.fuerAlle || e.groups.includes(g) ? '' : 'off'}" data-ev="${e.id}:${g}">${esc(GROUPS[g])}</button>`).join('');
+    }
+    const catHtml = editable(e)
+      ? `<label class="ecat-sel">${icon(e.cat)}<select data-ec="${e.id}">${ECATS.map(c => `<option value="${c.key}" ${c.key === e.cat ? 'selected' : ''}>${c.name}</option>`).join('')}</select></label>`
+      : `<span class="ecat">${icon(e.cat)}${esc(ecatName(e.cat))}</span>`;
+    return `<div class="entry ${gm && isGmOnly ? 'gm' : ''}">${catHtml}<h3>${esc(e.title)}</h3><p>${esc(e.text)}</p>
+      <div class="meta">${visRow}<span>· ${esc(e.author)}</span>${editable(e) ? `<span style="margin-left:auto"><button class="linkbtn">Bearbeiten</button> · <button class="linkbtn" data-del="${e.id}">Löschen</button></span>` : ''}</div></div>`;
+  }).join('') || `<div style="color:var(--muted);font-size:.875rem">${allEnts.length ? 'Keine Einträge in dieser Kategorie.' : 'Noch keine Einträge.'}</div>`;
+  const canEditPlace = gm || p.owner === view;
+  const typeHtml = canEditPlace
+    ? `<label class="ecat-sel">${icon(p.type)}<select id="typeSel">${TYPES.map(t => `<option value="${t.key}" ${t.key === p.type ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>`
+    : `<span class="ecat">${icon(p.type)}${esc(typeName(p.type))}</span>`;
+
+  const target = gm ? 'Nur Spielleitung (danach aufdecken)' : 'Sichtbar für ' + GROUPS[view];
+  box.innerHTML = `
+    <button class="x" id="detX" title="Schließen">×</button>
+    <div class="d-head">
+      <h2>${esc(labelOf(p))}</h2>
+      <div class="kind">${typeHtml}<span>${p.owner ? 'Ort der Gruppe ' + esc(GROUPS[p.owner]) : p.fuerAlle ? 'allgemein bekannt' : ''}</span></div>
+      ${known ? `<div class="known">${known}</div>` : ''}
+    </div>
+    <div class="d-body">
+      ${placeVis}
+      ${p.wiki ? `<div class="wiki">Wiki: <a href="#">${esc(p.wiki)}</a></div>` : ''}
+      <div class="sect-t">Wissen</div>
+      ${entryFilter}
+      ${entryHtml}
+      <div class="sect-t">Neuer Eintrag</div>
+      <div class="new-entry">
+        <div class="row" style="justify-content:flex-start"><label class="ecat-sel" style="margin:0">${icon('allgemein')}<select id="neCat">${ECATS.map(c => `<option value="${c.key}" ${dCats.size === 1 && dCats.has(c.key) ? 'selected' : ''}>${c.name}</option>`).join('')}</select></label></div>
+        <input type="text" id="neTitle" placeholder="Titel, z. B. Name der Person">
+        <textarea id="neText" rows="3" placeholder="Was ist über diesen Ort bekannt?"></textarea>
+        <div class="row"><span style="font-size:.75rem;color:var(--muted);margin-right:auto">${esc(target)}</span><button class="btn primary" id="neAdd">Hinzufügen</button></div>
+      </div>
+      <div class="row" style="display:flex;gap:.4rem;flex-wrap:wrap">
+        <button class="btn" id="routeFrom">🧭 Route ab hier</button>
+        ${gm || p.owner === view ? '<button class="btn">Verschieben</button><button class="btn" id="delPlace">Ort löschen</button>' : ''}
+      </div>
+    </div>`;
+  $('detX').onclick = () => { selected = null; refresh(); };
+  $('neAdd').onclick = () => {
+    const title = $('neTitle').value.trim(), text = $('neText').value.trim();
+    if (!title && !text) return;
+    p.entries.push({ id: nextId++, cat: $('neCat').value, title: title || 'Notiz', text, fuerAlle: false, groups: gm ? [] : [view], author: gm ? 'Spielleitung' : (view === 'g1' ? 'Olaf (Spieler)' : 'Khazar (Spieler)') });
+    refresh();
+  };
+  $('routeFrom').onclick = () => { setTool('route'); legs = []; addRoutePoint(toLL(p.x, p.y)); };
+  const dp = $('delPlace'); if (dp) dp.onclick = () => { places.splice(places.indexOf(p), 1); selected = null; refresh(); };
+  for (const b of box.querySelectorAll('[data-dk]')) b.onclick = () => {
+    const k = b.dataset.dk;
+    if (!k) dCats = new Set(); else dCats.has(k) ? dCats.delete(k) : dCats.add(k);
+    renderDetail();
+  };
+  for (const s of box.querySelectorAll('[data-ec]')) s.onchange = () => { p.entries.find(x => x.id === +s.dataset.ec).cat = s.value; refresh(); };
+  const ts = $('typeSel'); if (ts) ts.onchange = () => { p.type = ts.value; refresh(); };
+  $('neCat').onchange = () => { $('neCat').parentElement.querySelector('svg').outerHTML = icon($('neCat').value); };
+  for (const b of box.querySelectorAll('[data-del]')) b.onclick = () => { p.entries = p.entries.filter(e => e.id !== +b.dataset.del); refresh(); };
+  for (const b of box.querySelectorAll('[data-pv]')) b.onclick = () => {
+    const g = b.dataset.pv;
+    if (g === 'alle') p.fuerAlle = !p.fuerAlle;
+    else if (p.reveals[g]) delete p.reveals[g];
+    else {
+      const label = prompt(`Unter welchem Namen kennt ${GROUPS[g]} diesen Ort? (leer = echter Name)`, '');
+      if (label === null) return;
+      p.reveals[g] = label.trim() ? { label: label.trim() } : {};
+    }
+    refresh();
+  };
+  for (const b of box.querySelectorAll('[data-ev]')) b.onclick = () => {
+    const [id, g] = b.dataset.ev.split(':');
+    const e = p.entries.find(x => x.id === +id);
+    if (g === 'alle') e.fuerAlle = !e.fuerAlle;
+    else e.groups = e.groups.includes(g) ? e.groups.filter(x => x !== g) : [...e.groups, g];
+    refresh();
+  };
+}
+
+function select(id, fly) {
+  if (id !== selected) dCats = new Set(fEcats); // a sidebar entry filter carries into the panel
+  selected = id;
+  $('travel').classList.remove('open');
+  if (tool === 'route') setTool('route'); // toggles it off
+  const p = places.find(x => x.id === id);
+  if (fly && p) {
+    // Centre the place in the strip the sidebar (left) and detail panel (right) leave free.
+    const z = Math.max(map.getZoom(), 0);
+    const panelW = Math.min($('detail').offsetWidth || 368, map.getSize().x * 0.6);
+    const sideOpen = !document.querySelector('.wrap').classList.contains('side-collapsed') && !isNarrow();
+    const sideW = sideOpen ? $('side').offsetWidth : 0;
+    const pt = map.project(toLL(p.x, p.y), z).add([(panelW - sideW) / 2, 0]);
+    map.flyTo(map.unproject(pt, z), z, { duration: 0.6 });
+  }
+  refresh();
+}
+
+// ---------------------------------------------------------------------------
+// Tools
+// ---------------------------------------------------------------------------
+function setTool(t) {
+  tool = tool === t ? null : t;
+  for (const b of document.querySelectorAll('.tools [data-t]')) b.classList.toggle('on', b.dataset.t === tool);
+  const hint = $('hint');
+  const msgs = {
+    ort: isGmAll() ? 'Auf die Karte klicken: neuer Ort, zunächst nur für die Spielleitung sichtbar.' : `Auf die Karte klicken: neuer Ort für ${GROUPS[view]}.`,
+    route: 'Wegpunkte setzen. Ein Klick auf einen Ort rastet dort ein.',
+    massstab: 'Zwei Punkte mit bekannter Entfernung anklicken.',
+  };
+  hint.textContent = msgs[tool] || '';
+  hint.style.display = tool ? 'block' : 'none';
+  if (tool === 'route') { // same slot as the detail panel: one replaces the other
+    $('travel').classList.add('open');
+    if (selected) { selected = null; refresh(); }
+  }
+  map.getContainer().style.cursor = tool ? 'crosshair' : '';
+  scalePts = [];
+}
+for (const b of document.querySelectorAll('.tools [data-t]')) b.onclick = () => setTool(b.dataset.t);
+
+let scalePts = [];
+map.on('click', ev => {
+  if (tool === 'ort') {
+    const name = prompt('Name des neuen Orts:', '');
+    if (!name) return;
+    const p = { id: 'n' + nextId++, x: Math.round(ev.latlng.lng), y: Math.round(H - ev.latlng.lat), name: name.trim(), type: 'sonstiges',
+      owner: isGmAll() ? null : view, fuerAlle: false, reveals: {}, entries: [] };
+    places.push(p); setTool('ort'); select(p.id);
+  } else if (tool === 'route') {
+    addRoutePoint(ev.latlng);
+  } else if (!tool) {
+    // A click on empty map (markers stop their own clicks) clears the selection.
+    if (selected) { selected = null; refresh(); }
+  } else if (tool === 'massstab') {
+    scalePts.push(ev.latlng);
+    L.circleMarker(ev.latlng, { radius: 5, color: '#c0392b' }).addTo(routeLayer);
+    if (scalePts.length === 2) {
+      const px = scalePts[0].distanceTo ? map.options.crs.distance(scalePts[0], scalePts[1]) : 0;
+      const km = prompt(`Die Strecke ist ${px.toFixed(0)} Bildpunkte lang. Wie viele km sind das?`, (px * KM_PER_PX).toFixed(0));
+      if (km) alert(`Neuer Maßstab wäre ${(+km / px).toFixed(3)} km/Bildpunkt (im Mockup nicht gespeichert).`);
+      routeLayer.clearLayers(); drawRoute(); setTool('massstab');
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Travel calculator
+// ---------------------------------------------------------------------------
+function newLeg(start) {
+  const m = MODES[0];
+  return { pts: start ? [start] : [], mode: m.key, kmh: m.kmh, hpd: m.hpd, f: 1.0, manual: null };
+}
+function addRoutePoint(ll) {
+  if (!legs.length) legs.push(newLeg());
+  legs[legs.length - 1].pts.push(ll);
+  drawRoute(); renderTravel();
+}
+const legKm = l => {
+  if (l.manual != null) return l.manual;
+  let px = 0;
+  for (let i = 1; i < l.pts.length; i++) px += map.options.crs.distance(l.pts[i - 1], l.pts[i]);
+  return px * KM_PER_PX;
+};
+function drawRoute() {
+  routeLayer.clearLayers();
+  legs.forEach((l, i) => {
+    const c = LEG_COLORS[i % LEG_COLORS.length];
+    if (l.pts.length > 1) L.polyline(l.pts, { color: c, weight: 4, dashArray: l.mode === 'schiff' || l.mode === 'boot' ? '8 8' : null }).addTo(routeLayer);
+    l.pts.forEach(pt => L.marker(pt, { interactive: false, icon: L.divIcon({ html: `<div class="rp" style="--c:${c}"></div>`, className: '', iconSize: [12, 12], iconAnchor: [6, 6] }) }).addTo(routeLayer));
+  });
+}
+function fmtDays(h, hpd) {
+  const days = Math.floor(h / hpd + 1e-9), rest = h - days * hpd;
+  const parts = [];
+  if (days) parts.push(days + (days === 1 ? ' Tag' : ' Tage'));
+  if (rest > 0.05 || !days) parts.push(rest.toFixed(1).replace('.', ',') + ' Std.');
+  return parts.join(' ');
+}
+const n1 = v => v.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+function renderTravel() {
+  if (!legs.length) legs.push(newLeg());
+  $('legs').innerHTML = legs.map((l, i) => {
+    const km = legKm(l), speed = l.kmh * l.f, hours = speed ? km / speed : 0;
+    const c = LEG_COLORS[i % LEG_COLORS.length];
+    return `<div class="leg" style="--c:${c}">
+      <div class="leg-h"><span>Etappe ${i + 1}</span>${legs.length > 1 ? `<button class="linkbtn" data-rm="${i}">entfernen</button>` : ''}</div>
+      <div class="leg-g">
+        <label>Strecke (km)<input type="number" min="0" data-i="${i}" data-k="manual" value="${Math.round(km)}" title="Gemessen, von Hand überschreibbar"></label>
+        <label>Reiseart<select data-i="${i}" data-k="mode">${MODES.map(m => `<option value="${m.key}" ${m.key === l.mode ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>
+        <label>Tempo (km/h)<input type="number" min="0" step="0.5" data-i="${i}" data-k="kmh" value="${l.kmh}"></label>
+        <label>Std. pro Tag<input type="number" min="1" max="24" data-i="${i}" data-k="hpd" value="${l.hpd}"></label>
+        <label>Gelände<select data-i="${i}" data-k="f">${TERRAIN.map(t => `<option value="${t.f}" ${t.f === l.f ? 'selected' : ''}>${t.name} (×${n1(t.f)})</option>`).join('')}</select></label>
+      </div>
+      <div class="res">${n1(km)} km · ${n1(hours)} Std. unterwegs · ${fmtDays(hours, l.hpd)}${l.manual != null ? ' · <button class="linkbtn" data-reset="' + i + '">Messung verwenden</button>' : ''}</div>
+    </div>`;
+  }).join('');
+  for (const el of $('legs').querySelectorAll('[data-k]')) el.onchange = () => {
+    const l = legs[+el.dataset.i], k = el.dataset.k;
+    if (k === 'mode') { const m = MODES.find(x => x.key === el.value); l.mode = m.key; l.kmh = m.kmh; l.hpd = m.hpd; }
+    else if (k === 'manual') l.manual = +el.value;
+    else l[k] = +el.value;
+    drawRoute(); renderTravel();
+  };
+  for (const b of $('legs').querySelectorAll('[data-rm]')) b.onclick = () => { legs.splice(+b.dataset.rm, 1); drawRoute(); renderTravel(); };
+  for (const b of $('legs').querySelectorAll('[data-reset]')) b.onclick = () => { legs[+b.dataset.reset].manual = null; renderTravel(); };
+
+  // Totals: each leg contributes its share of travel days at its own hours/day.
+  let km = 0, hours = 0, days = 0;
+  for (const l of legs) {
+    const k = legKm(l), sp = l.kmh * l.f, h = sp ? k / sp : 0;
+    km += k; hours += h; days += h / l.hpd;
+  }
+  const n = +$('restN').value || 0;
+  const rest = n > 0 ? Math.floor(days / n) : 0;
+  const total = days + rest;
+  $('total').innerHTML = `<div class="big">≈ ${n1(total)} ${total === 1 ? 'Tag' : 'Tage'} Reise</div>
+    <div style="font-size:.8125rem;color:var(--muted)">${n1(km)} km gesamt · ${n1(hours)} Std. in Bewegung · ${n1(days)} Reisetage${rest ? ` + ${rest} Rasttag${rest > 1 ? 'e' : ''}` : ''}</div>`;
+}
+$('addLeg').onclick = () => {
+  const last = legs[legs.length - 1];
+  const start = last && last.pts.length ? last.pts[last.pts.length - 1] : null;
+  const l = newLeg(start); l.mode = 'schiff'; l.kmh = 7; l.hpd = 24;
+  legs.push(l); drawRoute(); renderTravel();
+};
+$('undoPt').onclick = () => {
+  const l = legs[legs.length - 1];
+  if (!l) return;
+  l.pts.pop();
+  if (legs.length > 1 && l.pts.length <= 1) legs.pop(); // a follow-up leg holding only its start point is empty
+  drawRoute(); renderTravel();
+};
+$('clearRoute').onclick = () => { legs = []; drawRoute(); renderTravel(); };
+$('restN').oninput = renderTravel;
+$('travelX').onclick = () => { setTool(null); $('travel').classList.remove('open'); };
+
+// ---------------------------------------------------------------------------
+// Scale bar
+// ---------------------------------------------------------------------------
+function updateScale() {
+  const pxPerUnit = Math.pow(2, map.getZoom());
+  const kmPerScreenPx = KM_PER_PX / pxPerUnit;
+  const target = 120 * kmPerScreenPx; // ~120 screen px
+  const nice = [10, 20, 50, 100, 200, 250, 500, 1000].find(v => v >= target * 0.6) || 1000;
+  $('scaleTxt').textContent = `${nice} km · Maßstab ${String(KM_PER_PX).replace('.', ',')} km/Bildpunkt`;
+  $('scaleBar').style.width = (nice / kmPerScreenPx) + 'px';
+}
+
+// ---------------------------------------------------------------------------
+// Wiring
+// ---------------------------------------------------------------------------
+function refresh() { renderViewSelect(); renderList(); renderMarkers(); renderDetail(); }
+$('viewSel').onchange = e => { view = e.target.value; fOwners.clear(); refresh(); };
+$('search').oninput = () => { renderList(); renderMarkers(); };
+$('fClearAll').onclick = () => { fTypes.clear(); fEcats.clear(); fOwners.clear(); dCats = new Set(); refresh(); };
+
+// Collapsible sidebar sections; the open/closed state is a per-viewer
+// convenience, so browser storage is fine (and optional).
+function setupSection(sectId, toggleId, storeKey) {
+  const sect = $(sectId), btn = $(toggleId);
+  const apply = closed => { sect.classList.toggle('closed', closed); btn.setAttribute('aria-expanded', String(!closed)); };
+  let closed = false;
+  try { closed = localStorage.getItem(storeKey) === '1'; } catch {}
+  apply(closed);
+  btn.onclick = () => {
+    closed = !sect.classList.contains('closed');
+    apply(closed);
+    try { localStorage.setItem(storeKey, closed ? '1' : '0'); } catch {}
+  };
+}
+setupSection('fSect', 'fToggle', 'weltkarte.filterZu');
+
+// Whole sidebar fold. Wide screens remember the choice; narrow screens start
+// folded because the sidebar would cover the map there.
+const isNarrow = () => matchMedia('(max-width: 47.5rem)').matches;
+function setSideCollapsed(collapsed, remember = true) {
+  // The sidebar overlays the map, so no resize or pan is needed: CSS slides it.
+  document.querySelector('.wrap').classList.toggle('side-collapsed', collapsed);
+  if (remember && !isNarrow()) { try { localStorage.setItem('weltkarte.leisteZu', collapsed ? '1' : '0'); } catch {} }
+}
+let startCollapsed = isNarrow();
+if (!startCollapsed) { try { startCollapsed = localStorage.getItem('weltkarte.leisteZu') === '1'; } catch {} }
+document.querySelector('.wrap').classList.add('no-anim');
+setSideCollapsed(startCollapsed, false);
+requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.wrap').classList.remove('no-anim')));
+$('sideCollapse').onclick = () => setSideCollapsed(true);
+$('sideToggle').onclick = () => setSideCollapsed(false);
+for (const b of document.querySelectorAll('#roleSeg button')) b.onclick = () => {
+  role = b.dataset.v; view = role === 'sl' ? 'alle' : 'g1';
+  fOwners.clear(); // owner classes differ between the two roles
+  for (const x of document.querySelectorAll('#roleSeg button')) x.classList.toggle('on', x === b);
+  refresh();
+};
+for (const b of document.querySelectorAll('#modeSeg button')) b.onclick = () => {
+  document.documentElement.dataset.mode = b.dataset.v;
+  for (const x of document.querySelectorAll('#modeSeg button')) x.classList.toggle('on', x === b);
+};
+
+refresh();
+updateScale();
+renderTravel();
+</script>
+</body>
+</html>

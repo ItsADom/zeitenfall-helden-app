@@ -1,0 +1,56 @@
+/* Die ganze Seite langsam durch den Farbkreis drehen, statt nur der schrillen
+   Palette oben — filter statt einzelner Farb-Tokens, weil die Tokens feste
+   Hex-Werte sind (keine hsl()-Basis) und sich sonst nicht animieren ließen.
+   Hängt an .chaos-hue-wrap (App.tsx), nicht an body: filter macht sein
+   Element zum containing block für position:fixed-Nachkommen; Würfel-Dock/
+   Overlays sitzen bewusst außerhalb dieser Hülle. Gleiche Abschalt-Regeln wie
+   die Kopfleisten-Animation oben (prefers-reduced-motion, data-anim='off'). */
+:root[data-theme='chaos'] .chaos-hue-wrap {
+  animation: chaosHue 3s linear infinite;
+}
+@keyframes chaosHue {
+  from { filter: hue-rotate(0deg); }
+  to { filter: hue-rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='chaos'] .chaos-hue-wrap { animation: none; }
+}
+:root[data-theme='chaos'][data-anim='off'] .chaos-hue-wrap { animation: none; }
+
+/* "Kopfüber"-Modus — geheimes Easter Egg (Schwester-Ei zum Chaos-Modus
+   oben), KEIN Eintrag in THEMES: dreht die ganze Oberfläche auf den Kopf,
+   dauerhaft bis zum nächsten Klick auf die Kompassrose oder einem Reload
+   (Session-State in App.tsx, kein data-theme-Wert — läuft unabhängig von
+   der Farbwelt und kann mit Chaos gleichzeitig aktiv sein).
+   :not([data-flip-suspended]) nimmt den virtuellen Tisch aus: eine
+   gespiegelte Kartenansicht würde dort das Spiel stören statt nur zu
+   albern sein (App.tsx setzt das Attribut nach der aktuellen Route). */
+:root[data-orientation='flipped'] .orientation-wrap:not([data-flip-suspended='true']) {
+  transform: rotate(180deg);
+}
+/* Jeder Vorfahr mit transform wird zum containing block für position:sticky-
+   Nachkommen (dasselbe Prinzip, das oben schon den Dock/Overlays ihren Platz
+   außerhalb der Hülle verordnet — hier geht es nicht anders, der Kopfbereich
+   MUSS mit drehen). Sticky bezieht sich dann auf .orientation-wrap statt auf
+   den echten Scrollport und "klebt" irgendwo Falsches — daher hier schlicht
+   abgeschaltet, solange gedreht ist: alles scrollt normal mit statt zu kleben.
+   Liste MUSS mit den `position: sticky`-Stellen oben Schritt halten — jede
+   neue Klebeleiste (wie schon bei den `--*-h`-Versätzen) hier ergänzen. */
+:root[data-orientation='flipped'] .orientation-wrap:not([data-flip-suspended='true']) :is(
+  header.topbar,
+  .char-header,
+  .tabs,
+  .table-wrap table.sheet thead,
+  .table-wrap table.sheet thead tr:first-child th:first-child,
+  .table-wrap table.sheet td:first-child,
+  .sticky-label,
+  .talent-search,
+  .char-sidebar,
+  .einst-nav,
+  .inv-equip-drop,
+  .einst-head,
+  .abil-controls
+) {
+  position: static;
+}
+

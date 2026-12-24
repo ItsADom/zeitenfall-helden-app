@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useLive } from '../live/useGeteilt';
 import { apiDelete, apiGet, apiPost, apiPut } from '../api';
 import { useAuth } from '../App';
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton';
@@ -8,6 +9,29 @@ import { WartungPanel } from '../components/WartungPanel';
 import { usePendingRequests } from '../components/requests';
 import { useTabsHeight } from '../components/stickyChrome';
 import { computeGapSort } from '../components/catalogSort';
+
+/**
+ * A table cell that saves when it is left. It follows the server's value until
+ * someone types in it, so leaving an untouched cell never writes back a value
+ * that has changed meanwhile.
+ */
+function Zelle({
+  wert,
+  onSpeichern,
+  pflicht,
+  ...rest
+}: { wert: string; onSpeichern: (v: string) => Promise<unknown>; /** May not be left empty. */ pflicht?: boolean } & Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  'value' | 'onChange' | 'onBlur'
+>) {
+  const [entwurf, setEntwurf] = useState<string | null>(null);
+  const verlassen = async () => {
+    const v = pflicht ? (entwurf ?? '').trim() : entwurf;
+    if (v !== null && v !== wert && !(pflicht && !v)) await onSpeichern(v);
+    setEntwurf((jetzt) => (jetzt === entwurf ? null : jetzt)); // typed on meanwhile: keep it
+  };
+  return <input {...rest} value={entwurf ?? wert} onChange={(e) => setEntwurf(e.target.value)} onBlur={() => void verlassen()} />;
+}
 
 interface CatalogColumn {
   key: string;
@@ -51,16 +75,15 @@ function CatalogPanel({
       races: Record<string, unknown>[];
       specialEnergies: Record<string, unknown>[];
     }>('/api/catalogs').then((c) => c[type]);
-  const reload = () => {
-    fetchRows().then(setRows);
-  };
-  useEffect(reload, [type]);
+  const reload = () => fetchRows().then(setRows);
+  useEffect(() => void reload(), [type]);
+  useLive(['kataloge'], () => void reload());
 
   const run = async (fn: () => Promise<unknown>) => {
     setError('');
     try {
       await fn();
-      reload();
+      await reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Fehler');
     }
@@ -115,13 +138,9 @@ function CatalogPanel({
               <tr key={String(r.id)}>
                 {columns.map((c) => (
                   <td key={c.key}>
-                    <input
-                      defaultValue={String(r[c.key] ?? '')}
-                      onBlur={(e) => {
-                        if (e.target.value !== String(r[c.key] ?? '')) {
-                          run(() => apiPut(`/api/admin/catalogs/${type}/${r.id}`, { [c.key]: e.target.value }));
-                        }
-                      }}
+                    <Zelle
+                      wert={String(r[c.key] ?? '')}
+                      onSpeichern={(v) => run(() => apiPut(`/api/admin/catalogs/${type}/${r.id}`, { [c.key]: v }))}
                     />
                   </td>
                 ))}
@@ -264,7 +283,7 @@ function SprachenKatalogPanel() {
   const [links, setLinks] = useState<{ spracheId: number; schriftId: number }[]>([]);
   const [schriften, setSchriften] = useState<{ id: number; name: string }[]>([]);
 
-  const reload = () => {
+  const reload = () =>
     apiGet<{
       languages: { id: number; kind: string; name: string }[];
       languageScripts: { spracheId: number; schriftId: number }[];
@@ -272,8 +291,8 @@ function SprachenKatalogPanel() {
       setLinks(c.languageScripts);
       setSchriften(c.languages.filter((l) => l.kind === 'schrift').map((l) => ({ id: l.id, name: l.name })));
     });
-  };
-  useEffect(reload, []);
+  useEffect(() => void reload(), []);
+  useLive(['kataloge'], () => void reload());
 
   return (
     <CatalogPanel
@@ -331,16 +350,15 @@ function CurrencyCatalogPanel() {
   const [neuDenom, setNeuDenom] = useState<Record<number, { code: string; name: string; faktor: string; sort: number }>>({});
 
   const fetchSystems = () => apiGet<{ currencies: CurrencySystemRow[] }>('/api/catalogs').then((c) => c.currencies);
-  const reload = () => {
-    fetchSystems().then(setSystems);
-  };
-  useEffect(reload, []);
+  const reload = () => fetchSystems().then(setSystems);
+  useEffect(() => void reload(), []);
+  useLive(['kataloge'], () => void reload());
 
   const run = async (fn: () => Promise<unknown>) => {
     setError('');
     try {
       await fn();
-      reload();
+      await reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Fehler');
     }
@@ -400,23 +418,23 @@ function CurrencyCatalogPanel() {
       {systems.map((s) => (
         <div key={s.id} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-            <input
-              defaultValue={s.name}
+            <Zelle
+              wert={s.name}
               style={{ fontWeight: 600, width: 160 }}
-              onBlur={(e) => e.target.value !== s.name && run(() => apiPut(`/api/admin/currency-systems/${s.id}`, { name: e.target.value }))}
+              onSpeichern={(v) => run(() => apiPut(`/api/admin/currency-systems/${s.id}`, { name: v }))}
             />
-            <input
+            <Zelle
               placeholder="Notiz"
-              defaultValue={s.notiz}
+              wert={s.notiz}
               style={{ flex: 1 }}
-              onBlur={(e) => e.target.value !== s.notiz && run(() => apiPut(`/api/admin/currency-systems/${s.id}`, { notiz: e.target.value }))}
+              onSpeichern={(v) => run(() => apiPut(`/api/admin/currency-systems/${s.id}`, { notiz: v }))}
             />
-            <input
+            <Zelle
               type="number"
               title="Sortierung"
               style={{ width: 70 }}
-              defaultValue={s.sort}
-              onBlur={(e) => Number(e.target.value) !== s.sort && run(() => apiPut(`/api/admin/currency-systems/${s.id}`, { sort: e.target.value }))}
+              wert={String(s.sort)}
+              onSpeichern={(v) => run(() => apiPut(`/api/admin/currency-systems/${s.id}`, { sort: v }))}
             />
             <button className="small" title="Vor diesem System einfügen" onClick={() => insertSystemAt('before', s.id)}>
               +↑
@@ -447,34 +465,28 @@ function CurrencyCatalogPanel() {
               {s.denominations.map((d) => (
                 <tr key={d.id}>
                   <td>
-                    <input
-                      defaultValue={d.code}
-                      onBlur={(e) => e.target.value !== d.code && run(() => apiPut(`/api/admin/currency-denominations/${d.id}`, { code: e.target.value }))}
+                    <Zelle
+                      wert={d.code}
+                      onSpeichern={(v) => run(() => apiPut(`/api/admin/currency-denominations/${d.id}`, { code: v }))}
                     />
                   </td>
                   <td>
-                    <input
-                      defaultValue={d.name}
-                      onBlur={(e) => e.target.value !== d.name && run(() => apiPut(`/api/admin/currency-denominations/${d.id}`, { name: e.target.value }))}
+                    <Zelle
+                      wert={d.name}
+                      onSpeichern={(v) => run(() => apiPut(`/api/admin/currency-denominations/${d.id}`, { name: v }))}
                     />
                   </td>
                   <td>
-                    <input
-                      defaultValue={String(d.faktor)}
-                      onBlur={(e) =>
-                        e.target.value !== String(d.faktor) &&
-                        run(() => apiPut(`/api/admin/currency-denominations/${d.id}`, { faktor: e.target.value }))
-                      }
+                    <Zelle
+                      wert={String(d.faktor)}
+                      onSpeichern={(v) => run(() => apiPut(`/api/admin/currency-denominations/${d.id}`, { faktor: v }))}
                     />
                   </td>
                   <td>
-                    <input
+                    <Zelle
                       type="number"
-                      defaultValue={d.sort}
-                      onBlur={(e) =>
-                        Number(e.target.value) !== d.sort &&
-                        run(() => apiPut(`/api/admin/currency-denominations/${d.id}`, { sort: e.target.value }))
-                      }
+                      wert={String(d.sort)}
+                      onSpeichern={(v) => run(() => apiPut(`/api/admin/currency-denominations/${d.id}`, { sort: v }))}
                     />
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
@@ -754,26 +766,23 @@ export default function AdminPage() {
   const [fileKey, setFileKey] = useState(0);
 
   const reload = () => {
-    setError('');
-    apiGet<AdminUser[]>('/api/admin/users').then(setUsers).catch((e) => setError(String(e.message)));
+    const fehler = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+    const laedt: Promise<unknown>[] = [apiGet<AdminUser[]>('/api/admin/users').then(setUsers)];
     // Verwaltung und Spielleitung pflegen dieselben Bereiche. Die Charakterliste
     // kommt aus dem Verwaltungs-Endpunkt (nur Metadaten), NICHT aus /overview.
-    if (me.isGm || me.isAdmin) {
-      apiGet<AdminGroup[]>('/api/admin/groups').then(setGroups);
-      apiGet<AdminChar[]>('/api/admin/characters').then(setChars);
-    }
+    if (me.isGm || me.isAdmin) laedt.push(apiGet<AdminGroup[]>('/api/admin/groups').then(setGroups), apiGet<AdminChar[]>('/api/admin/characters').then(setChars));
     // Event-Gruppen bleiben Sache der Spielleitung (GM-only, siehe Server-Route).
-    if (me.isGm) {
-      apiGet<AdminTempGroup[]>('/api/admin/temp-groups').then(setTempGroups);
-    }
+    if (me.isGm) laedt.push(apiGet<AdminTempGroup[]>('/api/admin/temp-groups').then(setTempGroups));
+    return Promise.all(laedt).catch(fehler);
   };
-  useEffect(reload, []);
+  useEffect(() => void reload(), []);
+  useLive(['liste', 'anfragen'], () => void reload());
 
   const run = async (fn: () => Promise<unknown>) => {
     setError('');
     try {
       await fn();
-      reload();
+      await reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Fehler');
     }
@@ -873,9 +882,9 @@ export default function AdminPage() {
                   <td>{u.username}</td>
                   <td>
                     {canEdit ? (
-                      <input
-                        defaultValue={u.displayName}
-                        onBlur={(e) => e.target.value !== u.displayName && run(() => apiPut(`/api/admin/users/${u.id}`, { displayName: e.target.value }))}
+                      <Zelle
+                        wert={u.displayName}
+                        onSpeichern={(v) => run(() => apiPut(`/api/admin/users/${u.id}`, { displayName: v }))}
                       />
                     ) : (
                       u.displayName
@@ -1032,14 +1041,11 @@ export default function AdminPage() {
             {groups.map((g) => (
               <tr key={g.id}>
                 <td style={{ width: 200 }}>
-                  <input
-                    defaultValue={g.name}
+                  <Zelle
+                    wert={g.name}
                     title="Gruppe umbenennen"
-                    onBlur={(e) => {
-                      const v = e.target.value.trim();
-                      if (v && v !== g.name) run(() => apiPut(`/api/admin/groups/${g.id}`, { name: v }));
-                      else e.target.value = g.name;
-                    }}
+                    pflicht
+                    onSpeichern={(v) => run(() => apiPut(`/api/admin/groups/${g.id}`, { name: v }))}
                   />
                 </td>
                 <td>
@@ -1093,14 +1099,11 @@ export default function AdminPage() {
               {tempGroups.map((g) => (
                 <tr key={g.id}>
                   <td style={{ width: 200 }}>
-                    <input
-                      defaultValue={g.name}
+                    <Zelle
+                      wert={g.name}
                       title="Event-Gruppe umbenennen"
-                      onBlur={(e) => {
-                        const v = e.target.value.trim();
-                        if (v && v !== g.name) run(() => apiPut(`/api/admin/temp-groups/${g.id}`, { name: v }));
-                        else e.target.value = g.name;
-                      }}
+                      pflicht
+                      onSpeichern={(v) => run(() => apiPut(`/api/admin/temp-groups/${g.id}`, { name: v }))}
                     />
                     <div>
                       <Link to={`/event/${g.id}/uebersicht`}>Übersicht →</Link> · <Link to={`/event/${g.id}/tisch`}>Tisch →</Link>

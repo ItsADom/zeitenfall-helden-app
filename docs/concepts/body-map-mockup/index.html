@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Körper – Mockup</title>
+<style>
+  /* Tokens copied from client/src/styles/base/tokens.css (light) and
+     themes.css (dark). Marker and body colours are mockup-only. */
+  :root {
+    color-scheme: light;
+    --bg: #f6f3ec; --panel: #ffffff; --panel-hi: #fffdf8;
+    --border: #e4ddce; --border-strong: #d3c9b4; --border-soft: #f0ebdf;
+    --text: #292018; --muted: #8a7d68;
+    --accent: #8b2635; --accent-dark: #6f1d2a; --accent-soft: #faf1ee;
+    --on-accent: #fff; --on-accent-fill: #fff;
+    --input-bg: #fff; --surface-sunken: #fbf8ee; --surface-hover: #fcfaf5;
+    --danger: #a3302a;
+    --header-grad-a: #6a1a1c; --header-grad-mid: #e0644f; --header-grad-b: #9a2f2c;
+    --shadow: 0 1px 2px rgba(41,32,24,.06), 0 4px 16px rgba(41,32,24,.05);
+    --radius-lg: 10px; --radius-md: 8px; --radius-sm: 6px;
+
+    --body-fill: #efe6d3; --body-hi: #fbf6ea; --body-lo: #d9cbb0;
+    --body-line: #6b5a45; --body-detail: #a8977c; --body-far: #ddd0b8;
+    --mk-outline: #fffdf8;
+    --mk-wunde: #c0262d; --mk-narbe: #a0714f; --mk-brand: #d9771e;
+    --mk-tattoo: #2f5db0; --mk-mutter: #5a3b22; --mk-mal: #7a4fb8; --mk-sonst: #6f6a60;
+  }
+  :root[data-mode='dark'] {
+    color-scheme: dark;
+    --bg: #17140f; --panel: #221d16; --panel-hi: #2a241b;
+    --border: #3a3226; --border-strong: #4a4030; --border-soft: #322b20;
+    --text: #ece3d2; --muted: #a99e86;
+    --accent: #d06a48; --accent-dark: #e0855f; --accent-soft: #35221a;
+    --on-accent-fill: #17140f;
+    --input-bg: #1c1811; --surface-sunken: #201b14; --surface-hover: #2b2519;
+    --danger: #e0685f;
+    --header-grad-a: #4a1d16; --header-grad-mid: #cf6247; --header-grad-b: #6f2a20;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.35);
+
+    --body-fill: #3a3226; --body-hi: #4d4232; --body-lo: #2a241b;
+    --body-line: #b9ab90; --body-detail: #7d705b; --body-far: #2f291f;
+    --mk-outline: #17140f;
+    --mk-wunde: #f0565c; --mk-narbe: #d6a682; --mk-brand: #f2a04a;
+    --mk-tattoo: #6b9bd8; --mk-mutter: #c49a74; --mk-mal: #b9a7db; --mk-sonst: #a99e86;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 0.9375rem/1.45 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+
+  /* ---------- top bar (app look) ---------- */
+  .topbar {
+    display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap;
+    padding: 0.5rem 1rem; color: var(--on-accent);
+    background: linear-gradient(90deg, var(--header-grad-a), var(--header-grad-mid) 50%, var(--header-grad-b));
+  }
+  .brand { font-family: Georgia, serif; font-weight: 700; font-size: 1.125rem; letter-spacing: .02em; }
+  .mock-ctl { margin-left: auto; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; font-size: 0.8125rem; }
+  .mock-ctl .tag { opacity: .75; }
+  .seg { display: inline-flex; border: 1px solid rgba(255,255,255,.45); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg button { background: transparent; border: 0; color: var(--on-accent); padding: 0.2rem 0.6rem; cursor: pointer; }
+  .seg button.on { background: rgba(255,255,255,.25); font-weight: 600; }
+
+  main { max-width: 2200px; margin: 0 auto; padding: 1rem; overflow-x: clip; }
+
+  /* ---------- sheet header + tabs ---------- */
+  .sheet-head { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+  .sheet-head h1 { font-family: Georgia, serif; font-size: 1.5rem; margin: 0; }
+  .sheet-head .sub { color: var(--muted); font-size: 0.875rem; }
+  .tabs { display: flex; gap: 0.25rem; flex-wrap: nowrap; overflow-x: auto; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+  .tabs button {
+    background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 0.45rem 0.8rem;
+    color: var(--muted); cursor: default; white-space: nowrap;
+  }
+  .tabs button.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+
+  /* ---------- app buttons ---------- */
+  button.primary, button.small, button.danger {
+    border-radius: var(--radius-sm); cursor: pointer; border: 1px solid var(--border-strong);
+    padding: 0.3rem 0.75rem; background: var(--panel);
+  }
+  button.small { padding: 0.15rem 0.55rem; font-size: 0.8125rem; }
+  button.small:hover { background: var(--surface-hover); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent-fill); font-weight: 600; }
+  button.primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+  button.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 0.85rem 1rem; }
+  .panel h3 { margin: 0 0 0.6rem; font-size: 0.8125rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .panel + .panel { margin-top: 0.75rem; }
+
+  /* ---------- body layout ---------- */
+  .body-layout { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 1rem; align-items: start; }
+  @media (max-width: 960px) { .body-layout { grid-template-columns: minmax(0, 1fr); } }
+
+  .figure-panel { padding: 0.75rem; }
+  .tool-row { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin-bottom: 0.6rem; }
+  .tool-row .lbl { font-size: 0.8125rem; color: var(--muted); margin-right: 0.25rem; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;
+    border: 1px solid var(--border-strong); background: var(--panel); border-radius: 999px;
+    padding: 0.15rem 0.6rem; font-size: 0.8125rem;
+  }
+  .chip:hover { background: var(--surface-hover); }
+  .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .chip.off { color: var(--muted); text-decoration: line-through; }
+  .chip .sw { width: 0.65rem; height: 0.65rem; border-radius: 50%; background: var(--c); flex: none; }
+  .hint { font-size: 0.8125rem; color: var(--muted); }
+
+  .views { display: flex; gap: 0.75rem; flex-wrap: wrap; justify-content: center; }
+  .view { flex: 1 1 14rem; min-width: 0; max-width: 24rem; display: flex; flex-direction: column; align-items: stretch; }
+  .views.wide .view { max-width: 36rem; flex-basis: 20rem; }
+  .view-label { text-align: center; font-family: Georgia, serif; font-size: 0.9375rem; color: var(--muted); margin-bottom: 0.25rem; }
+  .view svg {
+    width: 100%; height: auto; max-height: min(72vh, 40rem); display: block;
+    background: var(--surface-sunken); border: 1px solid var(--border-soft); border-radius: var(--radius-md);
+    touch-action: none; user-select: none;
+  }
+  .placing .view svg { outline: 2px dashed var(--accent); outline-offset: 2px; }
+
+  /* body parts */
+  .part { fill: var(--body-fill); stroke: var(--body-line); stroke-width: 1.1; stroke-linejoin: round; cursor: crosshair; transition: fill .12s; }
+  .shaded .part { fill: url(#shade); }
+  .part.far { fill: var(--body-far); }
+  .ro .part { cursor: default; }
+  .part:hover { fill: color-mix(in srgb, var(--accent) 14%, var(--body-fill)); }
+  .zones-on .part { stroke-dasharray: 3 2; fill: color-mix(in srgb, var(--accent) var(--heat, 0%), var(--body-fill)); }
+  .zones-on .part:hover { fill: color-mix(in srgb, var(--accent) calc(var(--heat, 0%) + 14%), var(--body-fill)); }
+  .detail { fill: none; stroke: var(--body-detail); stroke-width: 0.9; stroke-linecap: round; pointer-events: none; }
+  .zone-label { font-size: 7.5px; fill: var(--text); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--surface-sunken); stroke-width: 2.5px; font-weight: 600; }
+
+  /* markers */
+  .mk { cursor: pointer; }
+  .ro .mk { cursor: pointer; }
+  .mk .hit { fill: transparent; stroke: transparent; }
+  .mk .shape { stroke: var(--mk-outline); stroke-width: 1.2; transition: transform .12s; transform-box: fill-box; transform-origin: center; }
+  .mk .line-under { stroke: var(--mk-outline); stroke-linecap: round; fill: none; }
+  .mk .line { stroke-linecap: round; fill: none; transition: stroke-width .12s; }
+  .mk.hl .shape { transform: scale(1.6); }
+  .mk.hl .line { stroke-width: 4.5; }
+  .mk.hl .line-under { stroke-width: 7.5; }
+  .mk .ring { fill: none; stroke: var(--mk-wunde); stroke-width: 1; transform-box: fill-box; transform-origin: center; animation: pulse 1.8s ease-out infinite; pointer-events: none; }
+  @keyframes pulse { from { transform: scale(1); opacity: .9; } to { transform: scale(2.6); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .mk .ring { animation: none; opacity: .6; } }
+  .mk.dragging { opacity: .7; }
+  .preview-line { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 4 3; stroke-linecap: round; pointer-events: none; }
+
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 30; background: var(--panel); border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm); padding: 0.15rem 0.5rem; font-size: 0.8125rem; box-shadow: var(--shadow); display: none; white-space: nowrap;
+  }
+
+  /* side panel */
+  .wound-rows { display: grid; gap: 0.4rem; }
+  .wound-row { display: flex; align-items: center; gap: 0.5rem; }
+  .wound-row .ico { width: 1.5rem; text-align: center; }
+  .wound-row .name { flex: 1; }
+  .wound-row .val { min-width: 1.6rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .wound-row .open { font-size: 0.75rem; color: var(--muted); }
+  .field { display: grid; gap: 0.2rem; margin-bottom: 0.6rem; }
+  .field > span { font-size: 0.8125rem; color: var(--muted); }
+  select, input[type=text], textarea {
+    background: var(--input-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    padding: 0.3rem 0.5rem; width: 100%;
+  }
+  textarea { min-height: 4.5rem; resize: vertical; }
+  .check { display: flex; gap: 0.45rem; align-items: center; font-size: 0.875rem; margin-bottom: 0.35rem; cursor: pointer; }
+  .seg-in { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg-in button { border: 0; background: var(--panel); padding: 0.2rem 0.7rem; cursor: pointer; }
+  .seg-in button + button { border-left: 1px solid var(--border-strong); }
+  .seg-in button.on { background: var(--accent); color: var(--on-accent-fill); font-weight: 600; }
+
+  /* list */
+  .list-panel { margin-top: 1rem; }
+  .list-panel h3 { display: flex; align-items: baseline; gap: 0.5rem; }
+  .list-panel h3 .cnt { font-weight: 400; text-transform: none; letter-spacing: 0; }
+  table.sheet { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  table.sheet th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.8125rem; border-bottom: 1px solid var(--border); padding: 0.3rem 0.5rem; }
+  table.sheet td { border-bottom: 1px solid var(--border-soft); padding: 0.35rem 0.5rem; vertical-align: top; }
+  table.sheet tr.row { cursor: pointer; }
+  table.sheet tr.row:hover td, table.sheet tr.row.hl td { background: var(--accent-soft); }
+  table.sheet .ico svg { width: 1.1rem; height: 1.1rem; vertical-align: -0.2rem; }
+  .muted { color: var(--muted); }
+  .badge { display: inline-block; font-size: 0.75rem; padding: 0 0.4rem; border-radius: 999px; border: 1px solid currentColor; }
+  .badge.frisch { color: var(--mk-wunde); }
+  .badge.versorgt { color: var(--muted); }
+  .badge.offen { color: var(--accent); border-style: dashed; }
+  .empty { color: var(--muted); font-style: italic; padding: 0.5rem; }
+  @media (max-width: 700px) { .table-wrap { overflow-x: auto; } }
+
+  /* dialog */
+  .backdrop { position: fixed; inset: 0; background: rgba(20,14,8,.45); display: none; align-items: center; justify-content: center; z-index: 40; padding: 1rem; }
+  .backdrop.open { display: flex; }
+  .dialog { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); width: min(30rem, calc(100vw - 1.5rem)); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; }
+  .dialog-head { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); font-family: Georgia, serif; font-size: 1.125rem; display: flex; align-items: center; gap: 0.5rem; }
+  .dialog-head .ico svg { width: 1.3rem; height: 1.3rem; }
+  .dialog-body { padding: 0.85rem 1rem; overflow-y: auto; }
+  .dialog-foot { padding: 0.65rem 1rem; border-top: 1px solid var(--border); display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+  .dialog-foot .spacer { flex: 1; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  .stelle { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .heal-q { font-weight: 600; margin-right: auto; }
+  .heal-list { display: grid; gap: 0.3rem; margin-bottom: 0.5rem; }
+  .heal-list label { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; }
+
+  .toast { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 0.45rem 0.9rem; border-radius: var(--radius-md); font-size: 0.875rem; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50; }
+  .toast.show { opacity: 1; }
+
+  details.notes { margin-top: 1rem; }
+  details.notes summary { cursor: pointer; color: var(--muted); }
+  details.notes .panel { margin-top: 0.5rem; font-size: 0.875rem; }
+  details.notes li { margin-bottom: 0.3rem; }
+
+  @media (pointer: coarse) {
+    .chip { padding: 0.35rem 0.8rem; }
+    button.small { padding: 0.35rem 0.75rem; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">Heldenverwaltung</span>
+  <div class="mock-ctl">
+    <span class="tag">Mockup:</span>
+    <div class="seg" id="sheetSeg"><button data-v="alrike" class="on">Alrike (Held)</button><button data-v="grau">Grauschatten (Begleiter)</button></div>
+    <div class="seg" id="roleSeg"><button data-v="edit" class="on">Darf bearbeiten</button><button data-v="ro">Nur lesen</button></div>
+    <div class="seg" id="modeSeg"><button data-v="light" class="on">Hell</button><button data-v="dark">Dunkel</button></div>
+    <div class="seg"><button id="resetBtn" title="Beispieldaten wiederherstellen">Zurücksetzen</button></div>
+  </div>
+</header>
+
+<main>
+  <div class="sheet-head">
+    <h1 id="charName"></h1><span class="sub" id="charSub"></span>
+  </div>
+  <nav class="tabs">
+    <button>Heldenbrief</button><button>Talente</button><button>Zauber &amp; Fähigkeiten</button>
+    <button>Vorteile</button><button>Ausrüstung</button><button>Inventar</button>
+    <button class="active">Körper</button>
+  </nav>
+
+  <div class="body-layout" id="layout">
+    <section class="panel figure-panel">
+      <div class="tool-row" id="toolRow"></div>
+      <div class="views" id="views"></div>
+      <div class="hint" id="figHint" style="margin-top:0.5rem"></div>
+    </section>
+
+    <aside>
+      <div class="panel">
+        <h3>Wunden</h3>
+        <div class="wound-rows" id="woundRows"></div>
+        <p class="hint" style="margin:0.6rem 0 0">Dieselben Zähler wie Seitenleiste und Marke am Tisch. Jede Wunde ist zugleich ein Eintrag hier; „+“ trägt eine Wunde ohne Ort ein, die Stelle lässt sich später nachtragen.</p>
+      </div>
+      <div class="panel">
+        <h3>Darstellung</h3>
+        <label class="field"><span>Körperform</span><select id="bodySel"></select></label>
+        <label class="check"><input type="checkbox" id="zonesChk"> Zonen zeigen</label>
+        <div class="field"><span>Stil</span>
+          <div class="seg-in" id="shadeSeg"><button data-v="flach" class="on">Linie</button><button data-v="schattiert">Schattiert</button></div>
+        </div>
+        <div class="field" style="margin-bottom:0"><span>Anzeigen</span><div class="tool-row" id="filterRow" style="margin:0"></div></div>
+      </div>
+    </aside>
+  </div>
+
+  <section class="panel list-panel">
+    <h3>Wunden <span class="cnt muted" id="wCnt"></span></h3>
+    <div class="table-wrap"><table class="sheet" id="wTable"></table></div>
+    <h3 style="margin-top:1rem">Narben &amp; Male <span class="cnt muted" id="nCnt"></span></h3>
+    <div class="table-wrap"><table class="sheet" id="nTable"></table></div>
+  </section>
+
+  <details class="notes">
+    <summary>Mockup notes (developer)</summary>
+    <div class="panel">
+      <ul>
+        <li><b>One list, two groups.</b> Wounds and scars/marks are entries of one uid-keyed list (ops via <code>diffNachUid</code>). The wound counters (sidebar, VTT token) become <i>derived</i>: number of <code>art = wunde</code> entries per severity. "+" creates an entry without a location (fast during combat); "−" asks which wound heals and how (becomes a scar, or heals without a trace).</li>
+        <li><b>Positions are relative to a body part</b> (<code>view, part, u, v</code> inside the part's bounding box), not to the whole picture. Switching body type (Schlank → Kräftig) keeps every marker on the same spot of the same limb. The zone (<code>BODY_ZONES</code> names for humanoids) follows from the part.</li>
+        <li><b>Drag = line, click = point.</b> Lines suit scars and cuts, points suit punctures, marks and moles. Markers can be dragged to another spot.</li>
+        <li><b>Body pool:</b> three humanoid shapes and one quadruped (companions, animal forms). Each family has its own views (front/back vs. left/right side) and its own zones; non-humanoid zones are the start of the "hit zones for non-humanoid bodies" item in companions.md.</li>
+        <li><b>Shapeshifting (proposal):</b> the whole tab belongs to the form, like the wound counters today. A new form starts with an empty body and picks its own body type; the base form keeps its scars. Simple and uniform; matches "a shapeshifter can reshape a body without its scars".</li>
+        <li><b>Visibility:</b> no per-entry secrecy. Whoever can see the tab sees every entry; editing follows the sheet's edit rights ("Nur lesen" above).</li>
+        <li><b>Drawn shapes vs. images:</b> the zone map (clickable parts) stays vector either way. A painted image could later sit underneath as a skin, aligned to the same outline; the parts would then be invisible hit areas.</li>
+      </ul>
+    </div>
+  </details>
+</main>
+
+<div class="tooltip" id="tip"></div>
+<div class="backdrop" id="backdrop"><div class="dialog" id="dialog" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+// ------------------------------------------------------------------ data
+const ARTEN = {
+  wunde:  { label: 'Wunde',         c: 'var(--mk-wunde)' },
+  narbe:  { label: 'Narbe',         c: 'var(--mk-narbe)' },
+  brand:  { label: 'Brandmal',      c: 'var(--mk-brand)' },
+  tattoo: { label: 'Tätowierung',   c: 'var(--mk-tattoo)' },
+  mutter: { label: 'Muttermal',     c: 'var(--mk-mutter)' },
+  mal:    { label: 'Magisches Mal', c: 'var(--mk-mal)' },
+  sonst:  { label: 'Sonstiges',     c: 'var(--mk-sonst)' },
+};
+
+const BODIES = {
+  schlank:  { family: 'zweibeiner', label: 'Schlank', p: { hy:40,hrx:15,hry:19,nw:6.5,sh:74,s:35,aw:12,wa:152,w:22,hip:186,h:30,cr:212,wristY:202,wristW:5.5,armOut:8,elbowY:140,handLen:26,kneeY:300,kx:16,kw:10.5,ankleY:390,ax:15,aw2:5.5,footH:14 } },
+  kraeftig: { family: 'zweibeiner', label: 'Kräftig', p: { hy:40,hrx:17,hry:20,nw:10,sh:78,s:46,aw:17,wa:154,w:33,hip:190,h:37,cr:216,wristY:204,wristW:7.5,armOut:9,elbowY:142,handLen:28,kneeY:302,kx:20,kw:14,ankleY:390,ax:19,aw2:7.5,footH:15 } },
+  stammig:  { family: 'zweibeiner', label: 'Klein & stämmig', p: { hy:84,hrx:18,hry:21,nw:10,sh:120,s:46,aw:17,wa:196,w:37,hip:228,h:39,cr:250,wristY:236,wristW:8,armOut:7,elbowY:180,handLen:25,kneeY:318,kx:21,kw:15,ankleY:384,ax:20,aw2:9,footH:17 } },
+  wolf:     { family: 'vierbeiner', label: 'Vierbeiner (Hund, Wolf)' },
+};
+const FAMILY_EXTRA = { vierbeiner: ['Pferd (später)', 'Vogel (später)'] };
+const VIEWS = {
+  zweibeiner: [['front', 'Vorne'], ['back', 'Hinten']],
+  vierbeiner: [['left', 'Linke Seite'], ['right', 'Rechte Seite']],
+};
+const VIEW_SHORT = { front: 'vorne', back: 'hinten', left: 'linke Seite', right: 'rechte Seite' };
+
+function seed() {
+  return {
+    alrike: { name: 'Alrike Sturmfels', sub: 'Söldnerin · Gruppe „Die Grauen Fähren“', body: 'schlank', family: 'zweibeiner', entries: [
+      { uid: 'a1', art: 'narbe', view: 'front', part: 'torso', u: .22, v: .28, u2: .72, v2: .6, titel: 'Säbelhieb quer über die Brust', herkunft: 'Duell am Hafen (Sitzung 12)', notiz: 'Gut sichtbar, wenn das Hemd offen ist.' },
+      { uid: 'a2', art: 'wunde', schwere: 'leicht', zustand: 'frisch', view: 'front', part: 'arm-l', u: .5, v: .32, titel: 'Pfeilstreifschuss', herkunft: 'Hinterhalt im Hohlweg (Sitzung 18)', notiz: '' },
+      { uid: 'a3', art: 'wunde', schwere: 'schwer', zustand: 'versorgt', view: 'back', part: 'bein-r', u: .5, v: .3, titel: 'Wolfsbiss', herkunft: 'Nachtwache (Sitzung 18)', notiz: 'Verbunden, Wundbrand abgewendet.' },
+      { uid: 'a4', art: 'tattoo', view: 'back', part: 'torso', u: .32, v: .28, titel: 'Rabenschwinge', herkunft: 'Seit der Kindheit', notiz: 'Zeichen der Sippe.' },
+      { uid: 'a5', art: 'brand', view: 'front', part: 'hand-r', u: .5, v: .55, titel: 'Brandnarbe vom Schmiedefeuer', herkunft: 'Lehrjahre', notiz: '' },
+      { uid: 'a6', art: 'mutter', view: 'front', part: 'hals', u: .72, v: .45, titel: 'Muttermal', herkunft: '', notiz: '' },
+      { uid: 'a7', art: 'narbe', view: 'back', part: 'kopf', u: .3, v: .3, u2: .6, v2: .18, titel: 'Narbe unter dem Haar', herkunft: 'Sturz vom Pferd', notiz: '' },
+      { uid: 'a8', art: 'wunde', schwere: 'leicht', zustand: 'frisch', view: null, part: null, titel: '', herkunft: 'Kampf am Tisch (Sitzung 19)', notiz: '' },
+    ] },
+    grau: { name: 'Grauschatten', sub: 'Begleiter von Alrike · Wolf', body: 'wolf', family: 'vierbeiner', entries: [
+      { uid: 'g1', art: 'narbe', view: 'left', part: 'kopf', u: .55, v: .25, u2: .68, v2: .62, titel: 'Narbe über dem Auge', herkunft: 'Revierkampf', notiz: '' },
+      { uid: 'g2', art: 'wunde', schwere: 'leicht', zustand: 'frisch', view: 'left', part: 'hb-l', u: .45, v: .3, titel: 'Bisswunde', herkunft: 'Sitzung 19', notiz: '' },
+      { uid: 'g3', art: 'mal', view: 'right', part: 'rumpf', u: .5, v: .4, titel: 'Silbernes Fellmal', herkunft: '', notiz: 'Leuchtet schwach bei Vollmond.' },
+    ] },
+  };
+}
+
+const STORE = 'koerper-mockup-v1';
+const state = {
+  sheet: 'alrike', role: 'edit', tool: 'narbe', zones: false, shade: 'flach',
+  hidden: new Set(), placing: null, hl: null,
+  sheets: (() => { try { return JSON.parse(localStorage.getItem(STORE)) || seed(); } catch { return seed(); } })(),
+};
+const save = () => localStorage.setItem(STORE, JSON.stringify(state.sheets));
+const cur = () => state.sheets[state.sheet];
+const ro = () => state.role === 'ro';
+const uid = () => 'u' + Math.random().toString(36).slice(2, 9);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------------ geometry
+const f = (n) => n.toFixed(1);
+const P = (x, y) => `${f(x)} ${f(y)}`;
+
+function humanoid(p, view) {
+  const cx = 100, front = view === 'front';
+  const { hy, hrx, hry, nw, sh, s, aw, wa, w, hip, h, cr, wristY, wristW, armOut, elbowY, handLen, kneeY, kx, kw, ankleY, ax, aw2, footH } = p;
+  const parts = [], det = [];
+  // character side for the part drawn on the viewer's left (sg = -1) / right (+1)
+  const side = (sg) => (front ? (sg < 0 ? 'r' : 'l') : (sg < 0 ? 'l' : 'r'));
+  const sideName = (sd) => (sd === 'l' ? 'links' : 'rechts');
+
+  parts.push({ key: 'hals', zone: 'Hals', d:
+    `M${P(cx - nw + 1, hy + hry * .6)} C${P(cx - nw, sh - 14)} ${P(cx - nw, sh - 8)} ${P(cx - nw, sh - 5)} L${P(cx + nw, sh - 5)} C${P(cx + nw, sh - 8)} ${P(cx + nw, sh - 14)} ${P(cx + nw - 1, hy + hry * .6)} Z` });
+  const apx = s - aw * .75, apy = sh + aw + 6;
+  parts.push({ key: 'torso', zone: front ? 'Brust' : 'Rücken', d:
+    `M${P(cx - nw, sh - 5)} C${P(cx - nw - 8, sh - 2)} ${P(cx - s + 6, sh - 4)} ${P(cx - s, sh + 3)} L${P(cx - apx, apy)} ` +
+    `C${P(cx - apx, apy + 24)} ${P(cx - w - 2, wa - 30)} ${P(cx - w, wa)} L${P(cx + w, wa)} ` +
+    `C${P(cx + w + 2, wa - 30)} ${P(cx + apx, apy + 24)} ${P(cx + apx, apy)} L${P(cx + s, sh + 3)} ` +
+    `C${P(cx + s - 6, sh - 4)} ${P(cx + nw + 8, sh - 2)} ${P(cx + nw, sh - 5)} Z` });
+  parts.push({ key: 'guertel', zone: 'Gürtel', d:
+    `M${P(cx - w, wa)} C${P(cx - w - 3, wa + 12)} ${P(cx - h, hip - 14)} ${P(cx - h, hip)} L${P(cx, cr)} L${P(cx + h, hip)} ` +
+    `C${P(cx + h, hip - 14)} ${P(cx + w + 3, wa + 12)} ${P(cx + w, wa)} Z` });
+
+  const limbs = { legs: [], feet: [], arms: [], hands: [] };
+  for (const sg of [-1, 1]) {
+    const X = (dx) => cx + sg * dx;
+    const sd = side(sg), sn = sideName(sd);
+    limbs.legs.push({ key: 'bein-' + sd, zone: 'Bein ' + sn, d:
+      `M${P(X(h), hip)} C${P(X(h + 3), hip + 40)} ${P(X(kx + kw + 1), kneeY - 40)} ${P(X(kx + kw), kneeY)} ` +
+      `C${P(X(kx + kw + 3), kneeY + 30)} ${P(X(ax + aw2 + 2), ankleY - 45)} ${P(X(ax + aw2), ankleY)} L${P(X(ax - aw2), ankleY)} ` +
+      `C${P(X(ax - aw2 - 1), ankleY - 50)} ${P(X(kx - kw), kneeY + 30)} ${P(X(kx - kw), kneeY)} ` +
+      `C${P(X(kx - kw), kneeY - 40)} ${P(X(3), cr + 20)} ${P(X(1.5), cr)} Z` });
+    limbs.feet.push({ key: 'fuss-' + sd, zone: 'Füße', d:
+      `M${P(X(ax + aw2), ankleY)} C${P(X(ax + aw2 + 2), ankleY + footH * .6)} ${P(X(ax + aw2 + 4), ankleY + footH)} ${P(X(ax + 2), ankleY + footH)} ` +
+      `L${P(X(ax - aw2 - 2), ankleY + footH)} C${P(X(ax - aw2 - 3), ankleY + footH * .5)} ${P(X(ax - aw2), ankleY + 4)} ${P(X(ax - aw2), ankleY)} Z` });
+    const ex = s + armOut * .4 + aw * .1, exo = ex + aw * .42, exi = ex - aw * .42;
+    const wx = s + armOut, wxo = wx + wristW, wxi = wx - wristW;
+    limbs.arms.push({ key: 'arm-' + sd, zone: 'Arm ' + sn, d:
+      `M${P(X(s), sh + 3)} C${P(X(s + aw * .5), sh)} ${P(X(s + aw * .65), sh + aw * .5)} ${P(X(s + aw * .55), sh + aw * 1.1)} ` +
+      `C${P(X(exo + 1), sh + aw * 2.2)} ${P(X(exo), elbowY - 15)} ${P(X(exo), elbowY)} ` +
+      `C${P(X(exo), elbowY + 25)} ${P(X(wxo + 1), wristY - 20)} ${P(X(wxo), wristY)} L${P(X(wxi), wristY)} ` +
+      `C${P(X(wxi - 1), wristY - 25)} ${P(X(exi), elbowY + 20)} ${P(X(exi), elbowY)} ` +
+      `C${P(X(exi), elbowY - 20)} ${P(X(apx - 1), apy + 15)} ${P(X(apx), apy)} Z` });
+    limbs.hands.push({ key: 'hand-' + sd, zone: 'Hand ' + sn, d:
+      `M${P(X(wxo), wristY)} C${P(X(wxo + 3), wristY + handLen * .5)} ${P(X(wxo + 1), wristY + handLen)} ${P(X(wx), wristY + handLen)} ` +
+      `C${P(X(wxi - 2), wristY + handLen)} ${P(X(wxi - 2), wristY + handLen * .4)} ${P(X(wxi), wristY)} Z` });
+
+    if (front) {
+      det.push(`M${P(X(nw + 2), sh + 3)} Q${P(X(s * .55), sh + 8)} ${P(X(s - 5), sh + 5)}`);
+      det.push(`M${P(X(s * .62), sh + aw + 14)} Q${P(X(s * .3), sh + aw + 26)} ${P(X(3), sh + aw + 18)}`);
+      det.push(`M${P(X(kx + kw * .5), kneeY + 3)} Q${P(X(kx), kneeY + 7)} ${P(X(kx - kw * .5), kneeY + 3)}`);
+    } else {
+      det.push(`M${P(X(6), sh + 16)} Q${P(X(s * .75), sh + 8)} ${P(X(s * .62), sh + aw + 26)}`);
+      det.push(`M${P(X(h - 2), hip + 14)} Q${P(X(h * .5), hip + 26)} ${P(X(2), hip + 16)}`);
+      det.push(`M${P(X(kx + kw * .5), kneeY)} Q${P(X(kx), kneeY - 3)} ${P(X(kx - kw * .5), kneeY)}`);
+    }
+  }
+  if (front) det.push(`M${P(cx - 1.3, (wa + hip) / 2 - 6)} a1.3 1.3 0 1 0 2.6 0 a1.3 1.3 0 1 0 -2.6 0`);
+  else det.push(`M${P(cx, sh + 4)} L${P(cx, wa + 8)}`);
+
+  parts.push(...limbs.legs, ...limbs.feet, ...limbs.arms, ...limbs.hands);
+  parts.push({ key: 'kopf', zone: 'Kopf', d:
+    `M${P(cx - hrx, hy)} a${f(hrx)} ${f(hry)} 0 1 0 ${f(2 * hrx)} 0 a${f(hrx)} ${f(hry)} 0 1 0 ${f(-2 * hrx)} 0 Z` });
+  return { vb: [200, 420], parts, det, mirror: false };
+}
+
+function quadruped(view) {
+  // Drawn facing left (left side of the animal towards the viewer); the
+  // right view mirrors it. Near legs belong to the side shown.
+  const near = view === 'left' ? 'l' : 'r', far = near === 'l' ? 'r' : 'l';
+  const sn = (sd) => (sd === 'l' ? 'links' : 'rechts');
+  const parts = [
+    { key: 'vb-' + far, zone: 'Vorderbein ' + sn(far), far: true, d: 'M116 110 C126 108 134 112 134 122 L132 168 L136 178 C136 182 120 182 120 178 L122 170 L118 130 Z' },
+    { key: 'hb-' + far, zone: 'Hinterbein ' + sn(far), far: true, d: 'M214 100 C232 100 248 112 246 128 L236 148 L244 170 L248 178 C248 182 232 182 232 178 L232 172 L222 150 Z' },
+    { key: 'schwanz', zone: 'Schwanz', d: 'M246 80 C262 84 278 100 284 124 C286 132 280 136 276 130 C268 112 256 100 244 96 Z' },
+    { key: 'hals', zone: 'Hals', d: 'M60 60 C70 52 88 56 100 66 L106 120 C95 118 82 104 72 92 C66 82 60 72 60 60 Z' },
+    { key: 'rumpf', zone: 'Rumpf', d: 'M92 72 C120 60 190 62 228 70 C250 76 256 100 248 118 C240 132 220 134 205 128 C170 136 130 138 105 130 C88 124 82 100 92 72 Z' },
+    { key: 'vb-' + near, zone: 'Vorderbein ' + sn(near), d: 'M100 110 C112 108 122 112 122 124 L118 172 L122 182 C122 186 104 186 104 182 L108 174 L104 132 C100 124 98 116 100 110 Z' },
+    { key: 'hb-' + near, zone: 'Hinterbein ' + sn(near), d: 'M200 96 C224 94 244 108 240 128 C236 140 226 144 222 150 L230 172 L234 182 C234 186 216 186 216 182 L218 176 L206 150 C196 140 190 118 200 96 Z' },
+    { key: 'kopf', zone: 'Kopf', d: 'M22 76 C22 70 30 66 42 64 L50 50 L54 38 L62 50 C70 50 78 56 80 66 C82 78 74 88 62 90 C50 92 36 88 26 84 C22 82 20 79 22 76 Z' },
+  ];
+  const det = ['M50 70 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0', 'M24 80 Q34 84 44 82', 'M150 120 Q170 126 196 120'];
+  return { vb: [300, 200], parts, det, mirror: view === 'right' };
+}
+
+function geometry(bodyKey, view) {
+  const b = BODIES[bodyKey];
+  return b.family === 'zweibeiner' ? humanoid(b.p, view) : quadruped(view);
+}
+
+// ------------------------------------------------------------------ markers
+function star(cx, cy, r) {
+  let pts = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r;
+    pts.push(`${f(cx + rr * Math.cos(a))},${f(cy + rr * Math.sin(a))}`);
+  }
+  return pts.join(' ');
+}
+function pointShape(e, x, y) {
+  const c = ARTEN[e.art].c;
+  switch (e.art) {
+    case 'wunde': {
+      const r = e.schwere === 'schwer' ? 5.5 : 4;
+      return `<circle class="shape" cx="${f(x)}" cy="${f(y)}" r="${r}" style="fill:${c}"/>` +
+        (e.schwere === 'schwer' ? `<circle cx="${f(x)}" cy="${f(y)}" r="1.6" style="fill:var(--mk-outline);pointer-events:none"/>` : '') +
+        (e.zustand === 'frisch' ? `<circle class="ring" cx="${f(x)}" cy="${f(y)}" r="${r}"/>` : '');
+    }
+    case 'narbe':
+      return `<line class="line-under" x1="${f(x - 5)}" y1="${f(y + 3)}" x2="${f(x + 5)}" y2="${f(y - 3)}" style="stroke-width:5"/>` +
+             `<line class="line" x1="${f(x - 5)}" y1="${f(y + 3)}" x2="${f(x + 5)}" y2="${f(y - 3)}" style="stroke:${c};stroke-width:2.4"/>`;
+    case 'brand':  return `<circle class="shape" cx="${f(x)}" cy="${f(y)}" r="4.2" style="fill:${c};stroke-dasharray:2 1.4"/>`;
+    case 'tattoo': return `<polygon class="shape" points="${f(x)},${f(y - 4.6)} ${f(x + 4.6)},${f(y)} ${f(x)},${f(y + 4.6)} ${f(x - 4.6)},${f(y)}" style="fill:${c}"/>`;
+    case 'mutter': return `<circle class="shape" cx="${f(x)}" cy="${f(y)}" r="2.4" style="fill:${c}"/>`;
+    case 'mal':    return `<polygon class="shape" points="${star(x, y, 5.5)}" style="fill:${c}"/>`;
+    default:       return `<circle class="shape" cx="${f(x)}" cy="${f(y)}" r="3.6" style="fill:${c}"/>`;
+  }
+}
+function lineShape(e, a) {
+  const c = ARTEN[e.art].c, wd = e.art === 'wunde' ? (e.schwere === 'schwer' ? 3.6 : 2.8) : 2.4;
+  const L = `x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(a.x2)}" y2="${f(a.y2)}"`;
+  let s = `<line class="hit" ${L} style="stroke-width:10"/>` +
+    `<line class="line-under" ${L} style="stroke-width:${wd + 2.6}"/>` +
+    `<line class="line" ${L} style="stroke:${c};stroke-width:${wd}${e.art === 'tattoo' ? ';stroke-dasharray:1 2.5' : ''}"/>`;
+  if (e.art === 'narbe') {
+    // stitch ticks across the line
+    const dx = a.x2 - a.x, dy = a.y2 - a.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len * 2.6, ny = dx / len * 2.6;
+    const n = Math.max(1, Math.floor(len / 9));
+    for (let i = 1; i <= n; i++) {
+      const t = i / (n + 1), px = a.x + dx * t, py = a.y + dy * t;
+      s += `<line class="line" x1="${f(px - nx)}" y1="${f(py - ny)}" x2="${f(px + nx)}" y2="${f(py + ny)}" style="stroke:${c};stroke-width:1"/>`;
+    }
+  }
+  if (e.art === 'wunde' && e.zustand === 'frisch') s += `<circle class="ring" cx="${f((a.x + a.x2) / 2)}" cy="${f((a.y + a.y2) / 2)}" r="3"/>`;
+  return s;
+}
+// small standalone icon for list + dialog
+function iconSvg(e) {
+  const inner = (e.u2 != null && e.view) ? lineShape(e, { x: 3, y: 13, x2: 13, y2: 3 }) : pointShape({ ...e, zustand: '' }, 8, 8);
+  return `<svg viewBox="0 0 16 16">${inner}</svg>`;
+}
+
+// ------------------------------------------------------------------ render figure
+const bboxCache = new Map(); // `${view}:${part}` -> SVGRect, per render
+function partBBox(view, part) { return bboxCache.get(view + ':' + part); }
+function abs(e) {
+  const b = partBBox(e.view, e.part);
+  if (!b) return null;
+  const a = { x: b.x + e.u * b.width, y: b.y + e.v * b.height };
+  if (e.u2 != null) { a.x2 = b.x + e.u2 * b.width; a.y2 = b.y + e.v2 * b.height; }
+  return a;
+}
+function rel(view, part, x, y) {
+  const b = partBBox(view, part);
+  return { u: (x - b.x) / b.width, v: (y - b.y) / b.height };
+}
+const zoneOf = (view, part) => document.querySelector(`svg[data-view="${view}"] [data-key="${part}"]`)?.dataset.zone ?? '?';
+
+function renderFigure() {
+  const sh = cur();
+  const views = VIEWS[sh.family];
+  const host = $('views');
+  host.className = 'views' + (sh.family === 'vierbeiner' ? ' wide' : '');
+  host.innerHTML = views.map(([v, label]) => {
+    const g = geometry(sh.body, v);
+    const [W, H] = g.vb;
+    const tf = g.mirror ? `transform="translate(${W} 0) scale(-1 1)"` : '';
+    return `<div class="view"><div class="view-label">${label}</div>
+      <svg data-view="${v}" viewBox="0 0 ${W} ${H}" class="${state.shade === 'schattiert' ? 'shaded' : ''} ${state.zones ? 'zones-on' : ''}">
+        <defs><radialGradient id="shade" cx="40%" cy="35%" r="75%">
+          <stop offset="0%" style="stop-color:var(--body-hi)"/><stop offset="70%" style="stop-color:var(--body-fill)"/><stop offset="100%" style="stop-color:var(--body-lo)"/>
+        </radialGradient></defs>
+        <g class="bodyg" ${tf}>
+          ${g.parts.map((p) => `<path class="part${p.far ? ' far' : ''}" data-key="${p.key}" data-zone="${esc(p.zone)}" d="${p.d}"/>`).join('')}
+          ${g.det.map((d) => `<path class="detail" d="${d}"/>`).join('')}
+          <g class="markers"></g>
+        </g>
+        <g class="labels"></g>
+      </svg></div>`;
+  }).join('');
+
+  bboxCache.clear();
+  host.querySelectorAll('svg').forEach((svg) => {
+    const v = svg.dataset.view;
+    svg.querySelectorAll('.part').forEach((p) => bboxCache.set(v + ':' + p.dataset.key, p.getBBox()));
+    wireSvg(svg);
+  });
+  renderMarkers();
+}
+
+function renderMarkers() {
+  const sh = cur();
+  document.querySelectorAll('#views svg').forEach((svg) => {
+    const v = svg.dataset.view;
+    const mg = svg.querySelector('.markers');
+    mg.innerHTML = sh.entries.filter((e) => e.view === v && !state.hidden.has(e.art)).map((e) => {
+      const a = abs(e);
+      if (!a) return '';
+      const body = a.x2 != null ? lineShape(e, a) : `<circle class="hit" cx="${f(a.x)}" cy="${f(a.y)}" r="8"/>` + pointShape(e, a.x, a.y);
+      return `<g class="mk${state.hl === e.uid ? ' hl' : ''}" data-uid="${e.uid}">${body}</g>`;
+    }).join('');
+
+    // zone heat + labels
+    const W = svg.viewBox.baseVal.width, mirror = !!svg.querySelector('.bodyg').getAttribute('transform');
+    svg.querySelectorAll('.part').forEach((p) => {
+      const n = sh.entries.filter((e) => e.view === v && e.part === p.dataset.key).length;
+      p.style.setProperty('--heat', Math.min(55, n * 16) + '%');
+    });
+    const lg = svg.querySelector('.labels');
+    lg.innerHTML = !state.zones ? '' : [...svg.querySelectorAll('.part')].map((p) => {
+      const b = bboxCache.get(v + ':' + p.dataset.key);
+      let x = b.x + b.width / 2; const y = b.y + b.height / 2 + 2.5;
+      if (mirror) x = W - x;
+      const short = p.dataset.zone.replace(/ links$/, ' l.').replace(/ rechts$/, ' r.');
+      return `<text class="zone-label" x="${f(x)}" y="${f(y)}">${esc(short)}</text>`;
+    }).join('');
+  });
+}
+
+// ------------------------------------------------------------------ interaction
+const tip = $('tip');
+function localPt(svg, ev) {
+  const g = svg.querySelector('.bodyg');
+  return new DOMPoint(ev.clientX, ev.clientY).matrixTransform(g.getScreenCTM().inverse());
+}
+function partAt(svg, ev) {
+  return document.elementsFromPoint(ev.clientX, ev.clientY).find((el) => el.classList?.contains('part') && svg.contains(el)) || null;
+}
+
+function wireSvg(svg) {
+  const view = svg.dataset.view;
+  let act = null; // { kind: 'draw'|'move', ... }
+
+  svg.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    const mk = ev.target.closest('.mk');
+    const pt = localPt(svg, ev);
+    if (mk) {
+      act = { kind: 'move', uid: mk.dataset.uid, start: pt, moved: false, el: mk };
+    } else {
+      const part = ev.target.closest('.part');
+      if (!part || ro()) return;
+      act = { kind: 'draw', part: part.dataset.key, start: pt, cur: pt };
+    }
+    svg.setPointerCapture(ev.pointerId);
+  });
+
+  svg.addEventListener('pointermove', (ev) => {
+    if (!act) {
+      const part = ev.target.closest('.part');
+      if (part) {
+        const n = cur().entries.filter((e) => e.view === view && e.part === part.dataset.key).length;
+        tip.textContent = part.dataset.zone + (n ? ` · ${n} Eintr${n === 1 ? 'ag' : 'äge'}` : '');
+        tip.style.display = 'block'; tip.style.left = ev.clientX + 14 + 'px'; tip.style.top = ev.clientY + 12 + 'px';
+      } else tip.style.display = 'none';
+      return;
+    }
+    tip.style.display = 'none';
+    const pt = localPt(svg, ev);
+    if (act.kind === 'draw') {
+      act.cur = pt;
+      const far = Math.hypot(pt.x - act.start.x, pt.y - act.start.y) > 5;
+      let pl = svg.querySelector('.preview-line');
+      if (far && !state.placing) {
+        if (!pl) { pl = document.createElementNS('http://www.w3.org/2000/svg', 'line'); pl.setAttribute('class', 'preview-line'); svg.querySelector('.markers').appendChild(pl); }
+        pl.setAttribute('x1', act.start.x); pl.setAttribute('y1', act.start.y); pl.setAttribute('x2', pt.x); pl.setAttribute('y2', pt.y);
+      }
+    } else if (act.kind === 'move' && !ro()) {
+      const dx = pt.x - act.start.x, dy = pt.y - act.start.y;
+      if (Math.hypot(dx, dy) > 3) act.moved = true;
+      if (act.moved) { act.el.classList.add('dragging'); act.el.setAttribute('transform', `translate(${f(dx)} ${f(dy)})`); }
+    }
+  });
+
+  svg.addEventListener('pointerleave', () => { if (!act) tip.style.display = 'none'; });
+
+  svg.addEventListener('pointerup', (ev) => {
+    if (!act) return;
+    const a = act; act = null;
+    const pt = localPt(svg, ev);
+    if (a.kind === 'move') {
+      const e = cur().entries.find((x) => x.uid === a.uid);
+      if (!a.moved || ro()) { openEntry(e); return; }
+      const old = abs(e), dx = pt.x - a.start.x, dy = pt.y - a.start.y;
+      a.el.style.visibility = 'hidden';
+      const part = partAt(svg, ev);
+      if (!part) { renderMarkers(); toast('Außerhalb des Körpers: Markierung bleibt, wo sie war.'); return; }
+      const key = part.dataset.key;
+      const r1 = rel(view, key, old.x + dx, old.y + dy);
+      Object.assign(e, { part: key, u: r1.u, v: r1.v });
+      if (old.x2 != null) { const r2 = rel(view, key, old.x2 + dx, old.y2 + dy); e.u2 = r2.u; e.v2 = r2.v; }
+      save(); renderAll();
+      return;
+    }
+    // draw
+    svg.querySelector('.preview-line')?.remove();
+    const r = rel(view, a.part, a.start.x, a.start.y);
+    if (state.placing) {
+      const e = cur().entries.find((x) => x.uid === state.placing);
+      Object.assign(e, { view, part: a.part, u: r.u, v: r.v });
+      state.placing = null; save(); renderAll();
+      toast('Stelle eingetragen: ' + zoneOf(view, a.part));
+      return;
+    }
+    const isLine = Math.hypot(pt.x - a.start.x, pt.y - a.start.y) > 5;
+    const e = { uid: uid(), art: state.tool, view, part: a.part, u: r.u, v: r.v, titel: '', herkunft: '', notiz: '' };
+    if (state.tool === 'wunde') { e.schwere = 'leicht'; e.zustand = 'frisch'; }
+    if (isLine) { const r2 = rel(view, a.part, pt.x, pt.y); e.u2 = r2.u; e.v2 = r2.v; }
+    cur().entries.push(e);
+    renderAll();
+    openEntry(e, true);
+  });
+
+  svg.addEventListener('pointerover', (ev) => { const mk = ev.target.closest('.mk'); if (mk) setHl(mk.dataset.uid); });
+  svg.addEventListener('pointerout', (ev) => { const mk = ev.target.closest('.mk'); if (mk) setHl(null); });
+}
+
+function setHl(id) {
+  state.hl = id;
+  document.querySelectorAll('.mk').forEach((m) => m.classList.toggle('hl', m.dataset.uid === id));
+  document.querySelectorAll('tr.row').forEach((r) => r.classList.toggle('hl', r.dataset.uid === id));
+}
+
+// ------------------------------------------------------------------ dialog
+const backdrop = $('backdrop'), dlg = $('dialog');
+let dlgCleanup = null;
+function closeDialog(cancelNew) {
+  backdrop.classList.remove('open');
+  if (dlgCleanup) { const c = dlgCleanup; dlgCleanup = null; c(cancelNew); }
+}
+backdrop.addEventListener('pointerdown', (ev) => { if (ev.target === backdrop) closeDialog(true); });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { if (backdrop.classList.contains('open')) closeDialog(true); else if (state.placing) { state.placing = null; renderAll(); } } });
+
+function stelleText(e) { return e.view ? `${zoneOf(e.view, e.part)} · ${VIEW_SHORT[e.view]}` : null; }
+
+function openEntry(e, isNew = false) {
+  const d = { ...e };
+  const readOnly = ro();
+  let healing = false;
+  dlgCleanup = (cancel) => {
+    if (cancel && isNew) { cur().entries = cur().entries.filter((x) => x.uid !== e.uid); renderAll(); }
+  };
+  const draw = () => {
+    const isW = d.art === 'wunde';
+    const st = stelleText(d);
+    const dis = readOnly ? 'disabled' : '';
+    dlg.innerHTML = `
+      <div class="dialog-head"><span class="ico">${iconSvg(d)}</span>${isNew ? 'Neuer Eintrag' : esc(d.titel || ARTEN[d.art].label)}</div>
+      <div class="dialog-body">
+        <label class="field"><span>Bezeichnung</span><input type="text" id="fTitel" value="${esc(d.titel)}" placeholder="${esc(ARTEN[d.art].label)}" ${dis}></label>
+        <div class="row2">
+          <label class="field"><span>Art</span><select id="fArt" ${dis}>${Object.entries(ARTEN).map(([k, a]) => `<option value="${k}" ${k === d.art ? 'selected' : ''}>${a.label}</option>`).join('')}</select></label>
+          <div class="field"><span>Stelle</span><div class="stelle">${st ? esc(st) : '<span class="badge offen">Ort offen</span>'}
+            ${!readOnly && !isNew ? `<button class="small" id="fPlace">${st ? 'Neu setzen' : 'Ort festlegen'}</button>` : ''}</div></div>
+        </div>
+        ${isW ? `<div class="row2">
+          <div class="field"><span>Schwere</span><div class="seg-in" id="fSchwere">${['leicht', 'schwer'].map((v) => `<button data-v="${v}" class="${d.schwere === v ? 'on' : ''}" ${dis}>${v}</button>`).join('')}</div></div>
+          <div class="field"><span>Zustand</span><div class="seg-in" id="fZustand">${['frisch', 'versorgt'].map((v) => `<button data-v="${v}" class="${d.zustand === v ? 'on' : ''}" ${dis}>${v}</button>`).join('')}</div></div>
+        </div>` : ''}
+        <label class="field"><span>Herkunft</span><input type="text" id="fHerkunft" value="${esc(d.herkunft)}" placeholder="Woher, wann (z. B. Sitzung 14, Hinterhalt am Pass)" ${dis}></label>
+        <label class="field" style="margin-bottom:0"><span>Notiz</span><textarea id="fNotiz" ${dis}>${esc(d.notiz)}</textarea></label>
+      </div>
+      <div class="dialog-foot">${readOnly
+        ? `<span class="spacer"></span><button class="small" id="fClose">Schließen</button>`
+        : healing
+          ? `<span class="heal-q">Wie verheilt die Wunde?</span>
+             <button class="small" id="hBack">Zurück</button>
+             <button class="small" id="hGone">Heilt spurlos</button>
+             <button class="primary" id="hScar" ${d.view ? '' : 'disabled title="Eine Narbe braucht eine Stelle am Körper"'}>Wird zur Narbe</button>`
+          : `${isNew ? '' : '<button class="danger" id="fDel">Löschen</button>'}
+             ${isW && !isNew ? '<button class="small" id="fHeal">Verheilt …</button>' : ''}
+             <span class="spacer"></span>
+             <button class="small" id="fCancel">Abbrechen</button>
+             <button class="primary" id="fSave">${isNew ? 'Eintragen' : 'Speichern'}</button>`}
+      </div>`;
+    const grab = () => {
+      if (readOnly) return;
+      d.titel = $('fTitel').value; d.herkunft = $('fHerkunft').value; d.notiz = $('fNotiz').value;
+    };
+    $('fArt')?.addEventListener('change', (ev) => {
+      grab(); d.art = ev.target.value;
+      if (d.art === 'wunde') { d.schwere ??= 'leicht'; d.zustand ??= 'frisch'; }
+      draw();
+    });
+    dlg.querySelectorAll('#fSchwere button').forEach((b) => b.onclick = () => { grab(); d.schwere = b.dataset.v; draw(); });
+    dlg.querySelectorAll('#fZustand button').forEach((b) => b.onclick = () => { grab(); d.zustand = b.dataset.v; draw(); });
+    const commit = () => {
+      grab();
+      if (d.art !== 'wunde') { delete d.schwere; delete d.zustand; }
+      Object.keys(e).forEach((k) => delete e[k]); Object.assign(e, d);
+      dlgCleanup = null; closeDialog(); save(); renderAll();
+    };
+    $('fSave') && ($('fSave').onclick = commit);
+    $('fCancel') && ($('fCancel').onclick = () => closeDialog(true));
+    $('fClose') && ($('fClose').onclick = () => closeDialog());
+    $('fDel') && ($('fDel').onclick = () => {
+      cur().entries = cur().entries.filter((x) => x.uid !== e.uid);
+      dlgCleanup = null; closeDialog(); save(); renderAll(); toast('Eintrag gelöscht');
+    });
+    $('fPlace') && ($('fPlace').onclick = () => {
+      commit(); state.placing = e.uid; renderAll();
+    });
+    $('fHeal') && ($('fHeal').onclick = () => { grab(); healing = true; draw(); });
+    $('hBack') && ($('hBack').onclick = () => { healing = false; draw(); });
+    $('hGone') && ($('hGone').onclick = () => { healGone(e); dlgCleanup = null; closeDialog(); });
+    $('hScar') && ($('hScar').onclick = () => { grab(); Object.assign(e, d); healScar(e); dlgCleanup = null; closeDialog(); });
+  };
+  draw();
+  backdrop.classList.add('open');
+  setTimeout(() => $('fTitel')?.focus(), 0);
+}
+
+function healGone(e) {
+  cur().entries = cur().entries.filter((x) => x.uid !== e.uid);
+  save(); renderAll(); toast('Wunde verheilt, keine Spur bleibt');
+}
+function healScar(e) {
+  e.art = 'narbe'; delete e.schwere; delete e.zustand;
+  if (!e.titel) e.titel = 'Narbe';
+  save(); renderAll(); toast('Wunde verheilt und ist jetzt eine Narbe');
+}
+
+function openHealChooser(schwere) {
+  const list = cur().entries.filter((e) => e.art === 'wunde' && e.schwere === schwere);
+  if (!list.length) return;
+  let pick = (list.find((e) => !e.view) || list[list.length - 1]).uid;
+  dlgCleanup = null;
+  const draw = () => {
+    const sel = list.find((e) => e.uid === pick);
+    dlg.innerHTML = `
+      <div class="dialog-head">Welche ${schwere === 'schwer' ? 'schwere' : 'leichte'} Wunde verheilt?</div>
+      <div class="dialog-body"><div class="heal-list">${list.map((e) => `
+        <label><input type="radio" name="hp" value="${e.uid}" ${e.uid === pick ? 'checked' : ''}>
+          <span class="ico">${iconSvg(e)}</span>${esc(e.titel || 'Wunde')} <span class="muted">· ${esc(stelleText(e) || 'Ort offen')}</span></label>`).join('')}
+      </div></div>
+      <div class="dialog-foot">
+        <button class="small" id="hCancel">Abbrechen</button><span class="spacer"></span>
+        <button class="small" id="hGone">Heilt spurlos</button>
+        <button class="primary" id="hScar" ${sel.view ? '' : 'disabled title="Eine Narbe braucht eine Stelle am Körper"'}>Wird zur Narbe</button>
+      </div>`;
+    dlg.querySelectorAll('input[name=hp]').forEach((r) => r.onchange = () => { pick = r.value; draw(); });
+    $('hCancel').onclick = () => closeDialog();
+    $('hGone').onclick = () => { closeDialog(); healGone(sel); };
+    $('hScar').onclick = () => { closeDialog(); healScar(sel); };
+  };
+  draw();
+  backdrop.classList.add('open');
+}
+
+// ------------------------------------------------------------------ side panel + list
+function renderSide() {
+  const sh = cur();
+  const count = (s) => sh.entries.filter((e) => e.art === 'wunde' && e.schwere === s);
+  $('woundRows').innerHTML = [['leicht', '🩹', 'Leichte Wunden'], ['schwer', '💥', 'Schwere Wunden']].map(([s, ico, name]) => {
+    const l = count(s), open = l.filter((e) => !e.view).length;
+    return `<div class="wound-row"><span class="ico">${ico}</span><span class="name">${name}${open ? ` <span class="open">(${open} ohne Ort)</span>` : ''}</span>
+      ${ro() ? '' : `<button class="small" data-minus="${s}" ${l.length ? '' : 'disabled'}>−</button>`}
+      <span class="val">${l.length}</span>
+      ${ro() ? '' : `<button class="small" data-plus="${s}">+</button>`}</div>`;
+  }).join('');
+  $('woundRows').querySelectorAll('[data-plus]').forEach((b) => b.onclick = () => {
+    cur().entries.push({ uid: uid(), art: 'wunde', schwere: b.dataset.plus, zustand: 'frisch', view: null, part: null, titel: '', herkunft: '', notiz: '' });
+    save(); renderAll(); toast((b.dataset.plus === 'schwer' ? 'Schwere' : 'Leichte') + ' Wunde ohne Ort eingetragen');
+  });
+  $('woundRows').querySelectorAll('[data-minus]').forEach((b) => b.onclick = () => openHealChooser(b.dataset.minus));
+
+  const fam = sh.family;
+  $('bodySel').innerHTML = Object.entries(BODIES).filter(([, b]) => b.family === fam)
+    .map(([k, b]) => `<option value="${k}" ${k === sh.body ? 'selected' : ''}>${b.label}</option>`).join('') +
+    (FAMILY_EXTRA[fam] || []).map((l) => `<option disabled>${l}</option>`).join('');
+  $('bodySel').disabled = ro();
+
+  $('toolRow').innerHTML = ro()
+    ? `<span class="hint">Nur lesen: Einträge lassen sich ansehen, aber nicht ändern.</span>`
+    : `<span class="lbl">Setzen als</span>` + Object.entries(ARTEN).map(([k, a]) =>
+      `<button class="chip ${state.tool === k ? 'on' : ''}" data-tool="${k}"><span class="sw" style="--c:${a.c}"></span>${a.label}</button>`).join('');
+  $('toolRow').querySelectorAll('[data-tool]').forEach((b) => b.onclick = () => { state.tool = b.dataset.tool; renderSide(); });
+
+  $('filterRow').innerHTML = Object.entries(ARTEN).map(([k, a]) => {
+    const n = sh.entries.filter((e) => e.art === k && e.view).length;
+    return n ? `<button class="chip ${state.hidden.has(k) ? 'off' : ''}" data-f="${k}"><span class="sw" style="--c:${a.c}"></span>${a.label} ${n}</button>` : '';
+  }).join('') || '<span class="hint">Noch nichts eingetragen.</span>';
+  $('filterRow').querySelectorAll('[data-f]').forEach((b) => b.onclick = () => {
+    const k = b.dataset.f; state.hidden.has(k) ? state.hidden.delete(k) : state.hidden.add(k); renderSide(); renderMarkers();
+  });
+
+  const placingE = state.placing && sh.entries.find((e) => e.uid === state.placing);
+  $('figHint').innerHTML = placingE
+    ? `<b>Stelle wählen</b> für „${esc(placingE.titel || 'Wunde')}“ · <button class="small" id="cancelPlace">Abbrechen</button>`
+    : ro() ? 'Ein Klick auf eine Markierung zeigt den Eintrag.'
+      : 'Klick auf den Körper setzt einen Punkt, Ziehen zeichnet einen Strich (z. B. eine Narbe). Markierungen lassen sich verschieben.';
+  $('cancelPlace') && ($('cancelPlace').onclick = () => { state.placing = null; renderAll(); });
+  $('layout').classList.toggle('placing', !!placingE);
+  $('layout').classList.toggle('ro', ro());
+}
+
+function renderList() {
+  const sh = cur();
+  const wounds = sh.entries.filter((e) => e.art === 'wunde');
+  const marks = sh.entries.filter((e) => e.art !== 'wunde');
+  const row = (e, extra) => `<tr class="row${state.hl === e.uid ? ' hl' : ''}" data-uid="${e.uid}">
+      <td class="ico">${iconSvg(e)}</td>
+      <td>${esc(e.titel) || `<span class="muted">${ARTEN[e.art].label}</span>`}</td>
+      ${extra(e)}
+      <td>${e.view ? esc(stelleText(e)) : `<span class="badge offen">Ort offen</span>${ro() ? '' : ` <button class="small" data-place="${e.uid}">Ort festlegen</button>`}`}</td>
+      <td class="muted">${esc(e.herkunft)}</td></tr>`;
+  $('wCnt').textContent = wounds.length ? `${wounds.filter((e) => e.schwere === 'leicht').length} leicht · ${wounds.filter((e) => e.schwere === 'schwer').length} schwer` : '';
+  $('wTable').innerHTML = wounds.length
+    ? `<thead><tr><th style="width:2rem"></th><th>Bezeichnung</th><th>Schwere</th><th>Zustand</th><th>Stelle</th><th>Herkunft</th></tr></thead><tbody>` +
+      wounds.map((e) => row(e, (e) => `<td>${e.schwere}</td><td><span class="badge ${e.zustand}">${e.zustand}</span></td>`)).join('') + '</tbody>'
+    : `<tbody><tr><td class="empty">Keine Wunden.</td></tr></tbody>`;
+  $('nCnt').textContent = marks.length ? String(marks.length) : '';
+  $('nTable').innerHTML = marks.length
+    ? `<thead><tr><th style="width:2rem"></th><th>Bezeichnung</th><th>Art</th><th>Stelle</th><th>Herkunft</th></tr></thead><tbody>` +
+      marks.map((e) => row(e, (e) => `<td>${ARTEN[e.art].label}</td>`)).join('') + '</tbody>'
+    : `<tbody><tr><td class="empty">Keine Narben oder Male.</td></tr></tbody>`;
+  document.querySelectorAll('tr.row').forEach((r) => {
+    r.onmouseenter = () => setHl(r.dataset.uid);
+    r.onmouseleave = () => setHl(null);
+    r.onclick = (ev) => {
+      const pb = ev.target.closest('[data-place]');
+      if (pb) { state.placing = pb.dataset.place; renderAll(); $('views').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      openEntry(cur().entries.find((x) => x.uid === r.dataset.uid));
+    };
+  });
+}
+
+function renderAll() {
+  const sh = cur();
+  $('charName').textContent = sh.name; $('charSub').textContent = sh.sub;
+  renderSide(); renderFigure(); renderList();
+}
+
+let toastT;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
+
+// ------------------------------------------------------------------ top controls
+function seg(id, fn) {
+  $(id).querySelectorAll('button').forEach((b) => b.onclick = () => {
+    $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); fn(b.dataset.v);
+  });
+}
+seg('sheetSeg', (v) => { state.sheet = v; state.placing = null; state.hidden.clear(); renderAll(); });
+seg('roleSeg', (v) => { state.role = v; state.placing = null; renderAll(); });
+seg('modeSeg', (v) => { document.documentElement.dataset.mode = v; });
+seg('shadeSeg', (v) => { state.shade = v; renderFigure(); });
+$('zonesChk').onchange = (ev) => { state.zones = ev.target.checked; renderFigure(); };
+$('bodySel').onchange = (ev) => { cur().body = ev.target.value; save(); renderFigure(); toast('Körperform geändert, Markierungen bleiben an ihrer Stelle'); };
+
+$('resetBtn').onclick = () => { localStorage.removeItem(STORE); state.sheets = seed(); state.placing = null; renderAll(); toast('Beispieldaten wiederhergestellt'); };
+
+renderAll();
+</script>
+</body>
+</html>

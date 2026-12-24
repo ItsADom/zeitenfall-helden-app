@@ -4,11 +4,13 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ATTR_ROW_CODES, BASE_VALUE_KEYS, LIST_SECTIONS, RESOURCE_KEYS } from 'shared';
 import type { ColumnDef } from 'shared';
+import { merkeAnweisungen } from './anweisungen.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
 fs.mkdirSync(dir, { recursive: true });
 
 export const db = new Database(process.env.HELDEN_DB ?? path.join(dir, 'helden.db'));
+merkeAnweisungen(db);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
@@ -589,6 +591,18 @@ db.exec(`
     verborgen INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_item_bonuses_item ON char_item_bonuses(item_id);
+  -- GM-written, individually revealable text sections (see ItemText in
+  -- shared/src/items.ts).
+  CREATE TABLE IF NOT EXISTS char_item_texts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id INTEGER NOT NULL REFERENCES char_items(id) ON DELETE CASCADE,
+    pos INTEGER NOT NULL DEFAULT 0,
+    uid TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    verborgen INTEGER NOT NULL DEFAULT 1,
+    andeuten INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_item_texts_item ON char_item_texts(item_id);
   -- Selbst verwaltete Kategorienliste je Owner (Reihenfolge über pos) — dieselbe
   -- owner_type/owner_id-Verallgemeinerung wie char_items, siehe dort. Ein
   -- Charakter behält seine eigene Liste unverändert; Gruppenpool und GM-Pool
@@ -688,6 +702,67 @@ db.exec(`
     kind TEXT NOT NULL DEFAULT 'kategorie',
     pos INTEGER NOT NULL DEFAULT 0,
     name TEXT NOT NULL DEFAULT ''
+  );
+  -- Vorteile & Nachteile (built-in tab, shared/src/vorteile.ts): per sheet,
+  -- like abilities. art = profession | vorteil | nachteil | titel; boni is a
+  -- JSON list of bonus rows in the shape of an item's (never hidden).
+  CREATE TABLE IF NOT EXISTS char_vorteile (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    pos INTEGER NOT NULL DEFAULT 0,
+    uid TEXT NOT NULL DEFAULT '',
+    art TEXT NOT NULL DEFAULT 'vorteil',
+    name TEXT NOT NULL DEFAULT '',
+    wert TEXT NOT NULL DEFAULT '',
+    beschreibung TEXT NOT NULL DEFAULT '',
+    notiz TEXT NOT NULL DEFAULT '',
+    boni TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE INDEX IF NOT EXISTS char_vorteile_char ON char_vorteile (character_id, pos);
+
+  -- Körper tab (shared/src/koerper.ts): wounds, scars and marks per sheet
+  -- (form), each placed on a body part (teil) at a position relative to that
+  -- part (u, v; u2/v2 = end of a line, NULL for a point). ansicht = '' means
+  -- no place yet. The wound entries are the source of char_meta.small_wounds/
+  -- big_wounds, which are only a cache kept in step (wundSpaltenSetzen).
+  CREATE TABLE IF NOT EXISTS char_koerper (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    pos INTEGER NOT NULL DEFAULT 0,
+    uid TEXT NOT NULL DEFAULT '',
+    art TEXT NOT NULL DEFAULT 'narbe',
+    schwere TEXT NOT NULL DEFAULT 'leicht',
+    zustand TEXT NOT NULL DEFAULT 'frisch',
+    ansicht TEXT NOT NULL DEFAULT '',
+    teil TEXT NOT NULL DEFAULT '',
+    u REAL NOT NULL DEFAULT 0.5,
+    v REAL NOT NULL DEFAULT 0.5,
+    u2 REAL,
+    v2 REAL,
+    titel TEXT NOT NULL DEFAULT '',
+    herkunft TEXT NOT NULL DEFAULT '',
+    notiz TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS char_koerper_char ON char_koerper (character_id, pos);
+  -- Body type of a sheet (KoerperForm). Own table, not a char_meta column:
+  -- /section/meta writes every char_meta column through num().
+  CREATE TABLE IF NOT EXISTS char_koerperform (
+    character_id INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+    form TEXT NOT NULL DEFAULT 'schlank'
+  );
+
+  -- Errors reported by browsers (clientFehler.ts), one row per distinct error.
+  CREATE TABLE IF NOT EXISTS client_fehler (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    schluessel TEXT NOT NULL UNIQUE,
+    meldung TEXT NOT NULL,
+    stack TEXT NOT NULL DEFAULT '',
+    pfad TEXT NOT NULL DEFAULT '',
+    browser TEXT NOT NULL DEFAULT '',
+    nutzer TEXT NOT NULL DEFAULT '',
+    anzahl INTEGER NOT NULL DEFAULT 1,
+    zuerst INTEGER NOT NULL,
+    zuletzt INTEGER NOT NULL
   );
 
   -- Kleiner Schlüssel/Wert-Speicher für App-weite Merker (kein Charakterbezug).
@@ -1011,6 +1086,11 @@ db.exec(`
 {
   const cols = new Set((db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name));
   if (!cols.has('dice_shortcuts')) db.exec("ALTER TABLE users ADD COLUMN dice_shortcuts TEXT NOT NULL DEFAULT ''");
+  // „Automatisch abziehen" (abzug.ts): off until the player switches it on.
+  if (!cols.has('abzug_munition')) db.exec('ALTER TABLE users ADD COLUMN abzug_munition INTEGER NOT NULL DEFAULT 0');
+  if (!cols.has('abzug_energie')) db.exec('ALTER TABLE users ADD COLUMN abzug_energie INTEGER NOT NULL DEFAULT 0');
+  // The "What's new" panel this account has already seen (neuigkeiten.ts).
+  if (!cols.has('neuigkeiten_gesehen')) db.exec("ALTER TABLE users ADD COLUMN neuigkeiten_gesehen TEXT NOT NULL DEFAULT ''");
 }
 
 // Migration: Selbst-Anlage von Charakteren mit ausstehender Gruppen-Freigabe.
@@ -1077,6 +1157,25 @@ db.exec(`
     position INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_character_forms_base ON character_forms(base_character_id, position);
+`);
+// Companions (Begleiter: animals, familiars, squires; docs/concepts/companions.md).
+// Like a form, a companion is its own characters row with a full sheet, marked
+// here so every list can drop it with one filter (NOT_A_SUB_SHEET in
+// characterData.ts). Unlike a form it is its own identity, present at the same
+// time as its owner. Its characters.group_id stays NULL, exactly like a form's,
+// so no group member list ever picks it up; the group it plays in is its
+// owner's. owner_id NULL = handed to the GM (owner deleted); group_id then
+// remembers the owner's group for the GM. rolls_by: who rolls for it ('gm' |
+// 'player'), only the GM changes it.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS character_companions (
+    companion_id INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+    owner_id INTEGER REFERENCES characters(id) ON DELETE SET NULL,
+    group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
+    rolls_by TEXT NOT NULL DEFAULT 'gm',
+    position INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_character_companions_owner ON character_companions(owner_id, position);
 `);
 // Phase 2: welche Teile eines Bogens eine Form mit der Grundform teilt. Kein Eintrag
 // = eigene Zeilen (so verhalten sich alle Formen aus Phase 1 unverändert). Gibt es
@@ -1294,6 +1393,7 @@ db.exec(`
   const cols = new Set((db.prepare('PRAGMA table_info(char_items)').all() as { name: string }[]).map((c) => c.name));
   if (!cols.has('munition_schaden')) db.exec("ALTER TABLE char_items ADD COLUMN munition_schaden TEXT NOT NULL DEFAULT ''");
   if (!cols.has('munition_proben_bonus')) db.exec('ALTER TABLE char_items ADD COLUMN munition_proben_bonus REAL NOT NULL DEFAULT 0');
+  if (!cols.has('munition_rd')) db.exec("ALTER TABLE char_items ADD COLUMN munition_rd TEXT NOT NULL DEFAULT ''");
 }
 
 // Migration (shared inventories):
@@ -1786,8 +1886,10 @@ if (hasTable('sec_techniken')) {
     const missing = db
       .prepare(
         // Weitere Formen (character_forms) haben keine eigenen Beutel: Geld gehört zum Charakter.
+        // Begleiter (character_companions) haben gar kein Geld.
         `SELECT c.id FROM characters c
          WHERE c.id NOT IN (SELECT character_id FROM character_forms)
+           AND c.id NOT IN (SELECT companion_id FROM character_companions)
            AND NOT EXISTS (SELECT 1 FROM char_pouches p WHERE p.owner_type = 'character' AND p.owner_id = c.id AND p.is_bank = 1)`,
       )
       .all() as { id: number }[];
@@ -2069,6 +2171,31 @@ db.exec('DROP TABLE IF EXISTS group_members');
 {
   const cols = new Set((db.prepare('PRAGMA table_info(char_abilities)').all() as { name: string }[]).map((c) => c.name));
   if (!cols.has('derived_from')) db.exec("ALTER TABLE char_abilities ADD COLUMN derived_from TEXT NOT NULL DEFAULT ''");
+}
+
+// Migration: details of a companion (shared/src/steckbrief.ts). Text, '' = not filled in;
+// begleiterArt '' = never chosen, read through begleiterArt().
+{
+  const cols = new Set((db.prepare('PRAGMA table_info(char_bio)').all() as { name: string }[]).map((c) => c.name));
+  for (const c of [
+    'reitbarkeit', 'zugkraft', 'bindungsgrad', 'futter', 'futterHaeufigkeit', 'futterMenge',
+    'begleiterArt', 'merkmale', 'tierart', 'zucht', 'tierHerkunft', 'aufgabe', 'unterhalt',
+  ]) {
+    if (!cols.has(c)) db.exec(`ALTER TABLE char_bio ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+  }
+}
+
+// Migration: hits left on a sharpened weapon (schaerfe.ts). 0 = not sharpened.
+{
+  const cols = new Set((db.prepare('PRAGMA table_info(char_items)').all() as { name: string }[]).map((c) => c.name));
+  if (!cols.has('schaerfe')) db.exec('ALTER TABLE char_items ADD COLUMN schaerfe INTEGER NOT NULL DEFAULT 0');
+}
+
+// Migration: houses and rooms the inventory search (Ctrl+K) leaves out, such as
+// a bank locker. 0 (searched as before) is right for every existing row.
+for (const tabelle of ['group_houses', 'group_rooms']) {
+  const cols = new Set((db.prepare(`PRAGMA table_info(${tabelle})`).all() as { name: string }[]).map((c) => c.name));
+  if (!cols.has('suche_aus')) db.exec(`ALTER TABLE ${tabelle} ADD COLUMN suche_aus INTEGER NOT NULL DEFAULT 0`);
 }
 
 // Legt die festen Zeilen (Attribute, Basiswerte, Energien, Bio, Meta) für einen Charakter an

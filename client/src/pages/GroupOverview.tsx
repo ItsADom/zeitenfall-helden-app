@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { Ability } from '@shared/abilities';
 import type { Item } from '@shared/items';
-import { duplicateItem, makeItem, reorderItems, verwendeLadung } from '@shared/items';
+import { makeItem } from '@shared/items';
 import type { AttrRowCode } from '@shared/types';
-import { ATTR_LABELS } from '@shared/types';
+import { ATTR_LABELS, TRAINING_LESE_MAX } from '@shared/types';
 import { apiDelete, apiGet, apiPost } from '../api';
-import { applyCategoryCascade, CategoryManagerDialog } from '../components/CategoryManagerDialog';
-import type { Catalogs } from '../components/charSheet';
+import { CategoryManagerDialog } from '../components/CategoryManagerDialog';
 import { Dialog } from '../components/Dialog';
 import RequestGroupProbePicker from '../components/dice/RequestGroupProbePicker';
 import RequestProbePicker from '../components/dice/RequestProbePicker';
@@ -18,15 +17,18 @@ import { CollapsedText } from '../components/notes';
 import { usePersistedState } from '../components/persist';
 import PoolInventory from '../components/PoolInventory';
 import { PortraitView } from '../components/PortraitView';
-import { usePoolItems } from '../components/usePoolItems';
+import { useKataloge } from '../live/kataloge';
+import { gmNotizTeil, pool } from '../live/teile';
+import { useGeteilt } from '../live/useGeteilt';
 
 // Spielleiter-Übersicht: alle Charaktere einer Gruppe als Karten, ihre
 // wichtigsten Kennwerte als Chips. Nur-Lesen (die Route dahinter ist requireGm).
 
-// Stabile Referenz für "noch nicht geladen" — siehe Group.tsx für die
-// Begründung (usePoolItems' Effekt sonst in einer Endlosschleife, solange
-// data noch null ist).
-const NO_ITEMS: Item[] = [];
+// Where the GM pool sits in OverviewData.
+const POOL = {
+  lese: (d: OverviewData) => d.gmPool,
+  schreibe: (d: OverviewData, gmPool: Item[]) => ({ ...d, gmPool }),
+};
 
 interface Vital {
   key: string; // le | aus | ase | psyche
@@ -46,11 +48,15 @@ interface OverviewChar {
   stufe: number;
   portrait: boolean;
   vitals: Vital[];
+  /** Training and reading sessions noted today, of TRAINING_LESE_MAX. */
+  training: number;
   thresholds: { wund: number; tod: number };
   attributes: { code: string; value: number }[];
   talents: { id: number; taw: number }[];
   tags: CharTag[];
   gmNotiz: string;
+  /** Set for a companion (Begleiter); it follows its owner in the list. */
+  companion?: { ownerId: number | null; ownerName: string; rollsBy: 'gm' | 'player' };
 }
 interface CatalogTalent {
   id: number;
@@ -66,22 +72,12 @@ interface OverviewData {
   gmPoolCategories: string[];
 }
 
-// Takt der stillen Auto-Aktualisierung, solange die Übersicht sichtbar offen ist.
-const POLL_MS = 15000;
-
 // Schnell-Nachschlag: Zauber UND Fähigkeiten in einer gemeinsamen Liste (nicht
 // getrennt nach Reitern) — reine Anzeige, lädt erst beim Öffnen.
 function AbilityLookupDialog({ charId, charName, onClose }: { charId: number; charName: string; onClose: () => void }) {
-  const [abilities, setAbilities] = useState<Ability[] | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    setAbilities(null);
-    setError('');
-    apiGet<{ abilities: Ability[] }>(`/api/characters/${charId}/abilities`)
-      .then((d) => setAbilities(d.abilities))
-      .catch((e) => setError(e instanceof Error ? e.message : 'Fehler beim Laden.'));
-  }, [charId]);
+  const url = `/api/characters/${charId}/abilities`;
+  const { daten, fehler: error } = useGeteilt<{ abilities: Ability[] }>({ schluessel: url, themen: [`charakter:${charId}`], laden: () => apiGet(url) });
+  const abilities = daten?.abilities;
 
   return (
     <Dialog
@@ -100,7 +96,7 @@ function AbilityLookupDialog({ charId, charName, onClose }: { charId: number; ch
       {abilities && abilities.length === 0 && <p className="muted">Noch keine Zauber oder Fähigkeiten eingetragen.</p>}
       {abilities && abilities.length > 0 && (
         // `scroll-box` alone only picks the right sticky-thead `top` offset
-        // (styles.css) — it does NOT make the box scroll by itself. Without
+        // (styles/*) — it does NOT make the box scroll by itself. Without
         // an actual maxHeight+overflowY here, `.table-wrap` stays
         // `overflow: visible` and `.dialog-body` ends up doing the real
         // scrolling instead, while the thead still sticks relative to
@@ -147,26 +143,20 @@ function AbilityLookupDialog({ charId, charName, onClose }: { charId: number; ch
 export default function GroupOverviewPage() {
   const { id } = useParams();
   const groupId = Number(id);
-  const [data, setData] = useState<OverviewData | null>(null);
+  // The cards follow every member's sheet (topic `uebersicht`), the pool the
+  // GM's own things (topic `gm`).
+  const url = `/api/groups/${groupId}/overview`;
+  const g = useGeteilt<OverviewData>({ schluessel: url, themen: [`uebersicht:${groupId}`, 'gm', 'kataloge'], laden: () => apiGet<OverviewData>(url) });
+  const { daten: data, fehler: error, nachladen } = g;
+  const catalogs = useKataloge();
   const [catDialogOpen, setCatDialogOpen] = useState(false);
-  const [error, setError] = useState('');
-
-  // GM-Pool (Shared Inventories): eigener
-  // Katalog-Fetch wie auf der Gruppenseite — talentCatalog oben ist nur die
-  // schlanke Abfrage-Form (id/name/gruppe), nicht die volle TalentCatalogRow,
-  // die der Boni-Editor im Item-Dialog braucht (u. a. `kategorie` fürs
-  // Kampftalent-Erkennen).
-  const [catalogs, setCatalogs] = useState<Pick<Catalogs, 'talents' | 'specialEnergies'> | null>(null);
-  useEffect(() => {
-    apiGet<Catalogs>('/api/catalogs').then((c) => setCatalogs({ talents: c.talents, specialEnergies: c.specialEnergies }));
-  }, []);
-  const { items: gmPool, setItems: setGmPool, replace: replaceGmPool } = usePoolItems('/api/gm/items', data?.gmPool ?? NO_ITEMS);
-
   // Talent-Abfrage: der Spielleiter tippt einen Talentnamen, angepinnte Talente
   // erscheinen als Spalte auf jeder Karte. Die Auswahl überlebt Reload/Poll und
   // ist je Gruppe gemerkt (client-seitig — reine Anzeigehilfe, kein Serverstand).
   const [query, setQuery] = useState('');
   const [pinned, setPinned] = usePersistedState<number[]>(`gm-poll:${groupId}`, []);
+  // Owners whose companions are folded away (per group and browser).
+  const [zugeklappt, setZugeklappt] = usePersistedState<number[]>(`gm-begleiter-zu:${groupId}`, []);
   const [lookupChar, setLookupChar] = useState<{ id: number; name: string } | null>(null);
   const pin = (tid: number) => {
     setPinned((p) => (p.includes(tid) ? p : [...p, tid]));
@@ -174,61 +164,8 @@ export default function GroupOverviewPage() {
   };
   const unpin = (tid: number) => setPinned((p) => p.filter((x) => x !== tid));
 
-  // Merkmal-Zuweisung: optimistisch in `data` fortschreiben, sobald der Server
-  // bestätigt hat — der nächste stille Poll bringt ohnehin denselben Stand.
-  const addTag = (charId: number, tag: CharTag) => {
-    void apiPost(`/api/characters/${charId}/tags`, { tagId: tag.id }).then(() => {
-      setData((d) =>
-        d ? { ...d, characters: d.characters.map((c) => (c.id === charId ? { ...c, tags: [...c.tags, tag] } : c)) } : d,
-      );
-    });
-  };
-  const removeTag = (charId: number, tagId: number) => {
-    void apiDelete(`/api/characters/${charId}/tags/${tagId}`).then(() => {
-      setData((d) =>
-        d
-          ? { ...d, characters: d.characters.map((c) => (c.id === charId ? { ...c, tags: c.tags.filter((t) => t.id !== tagId) } : c)) }
-          : d,
-      );
-    });
-  };
-
-  // quiet=true: stille Hintergrund-Aktualisierung, der bisherige Stand bleibt
-  // stehen, bis neue Daten da sind (gleiches Muster wie die Gruppenseite).
-  const loadOverview = useCallback(
-    (quiet = false) => {
-      if (!quiet) setData(null);
-      return apiGet<OverviewData>(`/api/groups/${groupId}/overview`)
-        .then(setData)
-        .catch((e) => {
-          if (!quiet) setError(e instanceof Error ? e.message : 'Fehler');
-        });
-    },
-    [groupId],
-  );
-
-  useEffect(() => {
-    void loadOverview();
-  }, [loadOverview]);
-
-  // Still folgen die Karten dem Spielgeschehen, ohne dass der Spielleiter neu
-  // laden muss: bei Rückkehr auf Reiter/Fenster UND regelmäßig, solange die
-  // Ansicht offen ist (der Spielleiter bleibt meist hier). Das Intervall ruht,
-  // wenn der Reiter verborgen ist — kein Nachladen im Hintergrund.
-  useEffect(() => {
-    const reloadIfVisible = () => {
-      if (document.visibilityState !== 'visible') return;
-      void loadOverview(true);
-    };
-    const timer = window.setInterval(reloadIfVisible, POLL_MS);
-    window.addEventListener('focus', reloadIfVisible);
-    document.addEventListener('visibilitychange', reloadIfVisible);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', reloadIfVisible);
-      document.removeEventListener('visibilitychange', reloadIfVisible);
-    };
-  }, [loadOverview]);
+  const addTag = (charId: number, tag: CharTag) => void apiPost(`/api/characters/${charId}/tags`, { tagId: tag.id }).then(nachladen);
+  const removeTag = (charId: number, tagId: number) => void apiDelete(`/api/characters/${charId}/tags/${tagId}`).then(nachladen);
 
   if (error) return <p className="error">{error}</p>;
   if (!data) return <p className="muted">Lade…</p>;
@@ -251,29 +188,27 @@ export default function GroupOverviewPage() {
     .map((tid) => data.talentCatalog.find((t) => t.id === tid))
     .filter((t): t is CatalogTalent => t !== undefined);
 
+  const begleiterZahl = (id: number) => data.characters.filter((c) => c.companion?.ownerId === id).length;
+  const sichtbar = data.characters.filter((c) => c.companion?.ownerId == null || !zugeklappt.includes(c.companion.ownerId));
+
   // GM-Pool: Ziele fürs „Verschieben nach…" sind das Gruppeninventar DIESER
   // Gruppe plus jeder ihrer Charaktere — der GM-Pool selbst fällt weg, das ist
   // ja die Quelle. data.characters ist schon geladen, kein zweiter Fetch nötig.
   const gmPoolMoveTargets: MoveTarget[] = [
     { key: 'group', label: `Gruppeninventar (${data.group.name})`, toOwnerType: 'group', toOwnerId: groupId },
-    ...data.characters.map((c) => ({ key: `char:${c.id}`, label: c.name, toOwnerType: 'character' as const, toOwnerId: c.id })),
+    // Companions have their own row here.
+    ...data.characters.map((c) => ({
+      key: `char:${c.id}`,
+      label: c.companion?.ownerName ? `${c.name} (${c.companion.ownerName})` : c.name,
+      toOwnerType: 'character' as const,
+      toOwnerId: c.id,
+    })),
   ];
+  const vorrat = pool(g, POOL, '/api/gm/items');
+  const { items: gmPool, setItems: setGmPool } = vorrat;
   const gmPoolCatOptions = [...new Set([...data.gmPoolCategories, ...gmPool.map((it) => it.kategorie).filter(Boolean)])].sort((a, b) =>
     a.localeCompare(b, 'de'),
   );
-  const patchGmPoolItem = (uid: string, patch: Partial<Item>) =>
-    setGmPool(gmPool.map((it) => (it.uid === uid ? { ...it, ...patch } : it)));
-  // Ziehen INNERHALB des Pools (siehe PoolInventory.tsx / moveWithinPool in
-  // Group.tsx für dieselbe Zeile).
-  const moveWithinGmPool = (uid: string, patch: Partial<Item>, beforeUid?: string) => {
-    const base = beforeUid ? reorderItems(gmPool, uid, beforeUid) : gmPool;
-    setGmPool(base.map((it) => (it.uid === uid ? { ...it, ...patch } : it)));
-  };
-  const moveGmPoolItem = (uid: string, target: MoveTarget) =>
-    void apiPost<{ items: Item[] }>(`/api/gm/items/${uid}/move`, { toOwnerType: target.toOwnerType, toOwnerId: target.toOwnerId }).then(
-      (res) => replaceGmPool(res.items),
-    );
-
   return (
     <>
       <p className="muted">
@@ -294,10 +229,14 @@ export default function GroupOverviewPage() {
       <div className="gm-overview-actions">
         <button
           className="small"
-          title="Setzt die Schicksalspunkte aller Charaktere dieser Gruppe auf ihr jeweiliges Maximum zurück"
-          onClick={() => void apiPost(`/api/groups/${groupId}/schicksalspunkte/reset`).then(() => loadOverview(true))}
+          title={
+            data.group.isTemp
+              ? 'Setzt die Schicksalspunkte aller Charaktere dieser Gruppe auf ihr jeweiliges Maximum zurück'
+              : 'Setzt Schicksalspunkte und Training zurück und rückt den Kalender der Gruppe einen Tag weiter (sofern ein Datum gesetzt ist)'
+          }
+          onClick={() => void apiPost(`/api/groups/${groupId}/schicksalspunkte/reset`).then(() => nachladen())}
         >
-          🍀 Neuer Spieltag (Schicksalspunkte zurücksetzen)
+          {data.group.isTemp ? '🍀 Neuer Spieltag (Schicksalspunkte zurücksetzen)' : '🍀 Neuer Tag'}
         </button>
         {data.characters.length > 0 && <RequestGroupProbePicker groupId={groupId} anyCharId={data.characters[0].id} />}
       </div>
@@ -352,7 +291,7 @@ export default function GroupOverviewPage() {
         <p className="muted">{data.group.isTemp ? 'Keine Charaktere in dieser Event-Gruppe.' : 'Keine Charaktere in dieser Gruppe.'}</p>
       ) : (
         <div className="gm-cards">
-          {data.characters.map((c) => (
+          {sichtbar.map((c) => (
             <div className="gm-card" key={c.id}>
               <div className="gm-card-head">
                 {c.portrait ? (
@@ -364,7 +303,13 @@ export default function GroupOverviewPage() {
                   <h3>
                     <Link to={`/charakter/${c.id}`}>{c.name}</Link>
                   </h3>
-                  <span className="muted">{c.ownerName}</span>
+                  <span className="muted">
+                    {c.companion
+                      ? c.companion.ownerId != null
+                        ? `Begleiter von ${c.companion.ownerName}`
+                        : 'Begleiter ohne Besitzer'
+                      : c.ownerName}
+                  </span>
                 </div>
                 <span className="gm-stufe" title="Stufe">
                   Stufe {c.stufe}
@@ -376,13 +321,16 @@ export default function GroupOverviewPage() {
                 >
                   🔍
                 </button>
-                <button
-                  className="small gm-card-sp-reset"
-                  title="Setzt die Schicksalspunkte dieses Charakters auf sein Maximum zurück"
-                  onClick={() => void apiPost(`/api/characters/${c.id}/schicksalspunkte/reset`).then(() => loadOverview(true))}
-                >
-                  🍀
-                </button>
+                {/* Companions have no Schicksalspunkte. */}
+                {!c.companion && (
+                  <button
+                    className="small gm-card-sp-reset"
+                    title="Setzt die Schicksalspunkte dieses Charakters auf sein Maximum zurück"
+                    onClick={() => void apiPost(`/api/characters/${c.id}/schicksalspunkte/reset`).then(() => nachladen())}
+                  >
+                    🍀
+                  </button>
+                )}
               </div>
 
               <div className="gm-chips">
@@ -406,6 +354,12 @@ export default function GroupOverviewPage() {
                 <span className="gm-chip" title="Todesschwelle">
                   <span className="gm-chip-label">Tod</span>
                   <span className="gm-chip-val">{c.thresholds.tod}</span>
+                </span>
+                <span className="gm-chip" title="Trainings-/Lesesitzungen heute. „Neuer Tag“ setzt sie zurück.">
+                  <span className="gm-chip-label">Training</span>
+                  <span className="gm-chip-val">
+                    {c.training}/{TRAINING_LESE_MAX}
+                  </span>
                 </span>
               </div>
 
@@ -486,9 +440,23 @@ export default function GroupOverviewPage() {
                 })()}
               </div>
 
-              <RequestProbePicker groupId={groupId} charId={c.id} targetUserId={c.ownerUserId} charName={c.name} />
+              {begleiterZahl(c.id) > 0 && (
+                <button
+                  type="button"
+                  className="small gm-card-begleiter"
+                  aria-expanded={!zugeklappt.includes(c.id)}
+                  onClick={() => setZugeklappt((z) => (z.includes(c.id) ? z.filter((x) => x !== c.id) : [...z, c.id]))}
+                >
+                  {zugeklappt.includes(c.id) ? '▸' : '▾'} Begleiter ({begleiterZahl(c.id)})
+                </button>
+              )}
 
-              <GmNoteField key={c.id} charId={c.id} initial={c.gmNotiz} />
+              {/* A GM-controlled companion is rolled by the GM from its sheet, never requested from its player. */}
+              {c.companion?.rollsBy !== 'gm' && (
+                <RequestProbePicker groupId={groupId} charId={c.id} targetUserId={c.ownerUserId} charName={c.name} />
+              )}
+
+              <GmNoteField value={c.gmNotiz} onChange={(v) => g.setze(gmNotizTeil(c.id), v)} />
             </div>
           ))}
         </div>
@@ -505,12 +473,8 @@ export default function GroupOverviewPage() {
       <CategoryManagerDialog
         open={catDialogOpen}
         onClose={() => setCatDialogOpen(false)}
-        categories={data.gmPoolCategories}
         endpoint="/api/gm/item-categories/manage"
-        onSaved={(cats, cascade) => {
-          setData((d) => (d ? { ...d, gmPoolCategories: cats } : d));
-          setGmPool(applyCategoryCascade(gmPool, cascade));
-        }}
+        onSaved={() => void nachladen()}
       />
       {catalogs ? (
         <PoolInventory
@@ -522,22 +486,13 @@ export default function GroupOverviewPage() {
           isGm
           moveTargets={gmPoolMoveTargets}
           onAdd={(fields) => setGmPool([...gmPool, makeItem(fields)])}
-          onSave={(uid, patch) => patchGmPoolItem(uid, patch)}
-          onDuplicate={(uid) => {
-            const it = gmPool.find((x) => x.uid === uid);
-            if (it) setGmPool([...gmPool, duplicateItem(it)]);
-          }}
-          onDelete={(uid) =>
-            setGmPool(
-              gmPool
-                .filter((it) => it.uid !== uid)
-                .map((it) => (it.containerUid === uid ? { ...it, location: 'inventar', containerUid: '' } : it)),
-            )
-          }
-          onUseLadung={(uid) => setGmPool(verwendeLadung(gmPool, uid))}
-          onPatchAnzahl={(uid, anzahl) => patchGmPoolItem(uid, { anzahl })}
-          onMove={moveGmPoolItem}
-          onMoveWithin={moveWithinGmPool}
+          onSave={(uid, patch) => vorrat.patch(uid, patch)}
+          onDuplicate={vorrat.duplicate}
+          onDelete={vorrat.remove}
+          onUseLadung={vorrat.useLadung}
+          onPatchAnzahl={(uid, anzahl) => vorrat.patch(uid, { anzahl })}
+          onMove={(uid, target, patch) => void vorrat.move(uid, target, patch)}
+          onMoveWithin={vorrat.moveWithin}
         />
       ) : (
         <p className="muted">Lade…</p>

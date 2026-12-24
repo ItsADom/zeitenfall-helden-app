@@ -11,12 +11,28 @@ set -euo pipefail
 
 INSTANCE="${1:?prod oder dev angeben}"
 case "$INSTANCE" in
-  prod) BASE=/srv/helden;     SVCUSER=helden;    UNIT=helden-app.service;     DEFAULT_BRANCH=main ;;
-  dev)  BASE=/srv/helden-dev; SVCUSER=heldendev; UNIT=helden-app-dev.service; DEFAULT_BRANCH=develop ;;
+  prod) BASE=/srv/helden;     SVCUSER=helden;    UNIT=helden-app.service;     DEFAULT_BRANCH=main
+        ENVDATEI=/etc/helden-app.env;     PORT=3001 ;;
+  dev)  BASE=/srv/helden-dev; SVCUSER=heldendev; UNIT=helden-app-dev.service; DEFAULT_BRANCH=develop
+        ENVDATEI=/etc/helden-app-dev.env; PORT=3002 ;;
   *)    echo "unbekannte Instanz: $INSTANCE (erlaubt: prod, dev)" >&2; exit 2 ;;
 esac
 BRANCH="${2:-$DEFAULT_BRANCH}"
 REPO="$BASE/repo"
+
+# Commit whose release did not come up and was rolled back (see the end).
+GESCHEITERT="$BASE/deploy-gescheitert"
+
+# One value from the instance's environment file, or the given default. Read, not
+# sourced: the file holds passwords and is no shell script.
+umgebung() {
+  local wert
+  wert=$(sed -n "s/^$1=//p" "$ENVDATEI" 2>/dev/null | tail -n 1 | tr -d "\"'\r")
+  printf '%s' "${wert:-$2}"
+}
+PORT=$(umgebung PORT "$PORT")
+DB=$(umgebung HELDEN_DB "$BASE/data/helden.db")
+SICHERUNGEN=$(umgebung BACKUP_DIR "$BASE/backups")
 
 # Anything owned by the service user runs as that user, with Node 22 on PATH —
 # the system default is Node 18 and engine-strict=true would fail npm ci.
@@ -35,6 +51,62 @@ melde() {
     mv -f "$HELDEN_DEPLOY_STATUS.neu" "$HELDEN_DEPLOY_STATUS"; } || true
 }
 
+# The outcome, unlike the progress above, is also recorded for a nightly run, so
+# the Wartung tab shows a release that was rolled back while nobody was looking.
+# $2 is the text for the admin (failures only).
+ergebnis() {
+  local dir="$BASE/deploy"
+  [ -d "$dir" ] || return 0
+  { [ -z "${2:-}" ] || printf '%s\n' "$2" > "$dir/fehler.txt"
+    printf '{"phase":"%s","zeit":%s}\n' "$1" "$(date +%s)" > "$dir/status.json.neu" &&
+    mv -f "$dir/status.json.neu" "$dir/status.json"; } || true
+}
+
+schalte_um() {
+  als_dienst "ln -sfn $1 $BASE/app.new" && als_dienst "mv -Tf $BASE/app.new $BASE/app"
+}
+
+neustarts() { systemctl show "$UNIT" -p NRestarts --value 2>/dev/null || true; }
+
+# Starts whatever `app` points at and waits until it really answers. An "active"
+# unit proves nothing: with Restart=always a crash loop is active most of the
+# time. So the same process (same boot id) has to answer /api/health five times,
+# two seconds apart, which is longer than RestartSec=5, and has to deliver the client.
+# The deadline is generous because boot passes over the data run before the port opens.
+starte_und_pruefe() {
+  local boot='' antwort neu treffer=0 vorher jetzt seite ende=$((SECONDS + 120))
+  systemctl reset-failed "$UNIT" 2>/dev/null || true
+  systemctl restart "$UNIT" || return 1
+  vorher=$(neustarts)
+  for _ in $(seq 1 60); do
+    [ "$SECONDS" -lt "$ende" ] || break # a hanging answer takes longer than a refused one
+    sleep 2
+    antwort=$(curl -fsS --max-time 3 "http://127.0.0.1:$PORT/api/health" 2>/dev/null) || antwort=''
+    neu=$(printf '%s' "$antwort" | sed -n 's/.*"boot":"\([^"]*\)".*/\1/p')
+    if [ -n "$neu" ] && [ "$neu" = "$boot" ]; then
+      treffer=$((treffer + 1))
+    elif [ -n "$neu" ]; then
+      boot="$neu"; treffer=1
+    else
+      treffer=0
+    fi
+    if [ "$treffer" -ge 5 ]; then
+      seite=$(curl -fsS --max-time 5 "http://127.0.0.1:$PORT/" 2>/dev/null) || seite=''
+      case "$seite" in *'id="root"'*) return 0 ;; esac
+      echo "  Der Server antwortet, liefert aber die Oberfläche nicht aus" >&2
+      return 1
+    fi
+    # Crashed twice already: no point in sitting out the deadline while the app is down.
+    jetzt=$(neustarts)
+    if [ "${jetzt:-0}" -ge $((${vorher:-0} + 2)) ]; then
+      echo "  Der Dienst stürzt nach dem Start immer wieder ab" >&2
+      return 1
+    fi
+  done
+  echo "  Keine stabile Antwort innerhalb von zwei Minuten" >&2
+  return 1
+}
+
 melde pruefe
 echo "→ [$INSTANCE] Stand aus GitHub holen ($BRANCH)"
 als_dienst "git -C $REPO fetch --prune origin"
@@ -46,6 +118,14 @@ AKTIV=$(readlink -f "$BASE/app" 2>/dev/null || true)
 if [ "${FORCE:-}" != 1 ] && [ "${AKTIV##*-}" = "$ZIEL_SHA" ]; then
     echo "✓ [$INSTANCE] unverändert bei $ZIEL_SHA — nichts zu tun (FORCE=1 erzwingt einen Neubau)"
     melde aktuell
+    exit 0
+fi
+
+# This commit already failed to start and was rolled back. The nightly run would
+# otherwise take the app down with it again every night. An admin asking for it
+# in the app (HELDEN_DEPLOY_STATUS) or FORCE=1 means "try again".
+if [ "${FORCE:-}" != 1 ] && [ -z "${HELDEN_DEPLOY_STATUS:-}" ] && [ "$(cat "$GESCHEITERT" 2>/dev/null || true)" = "$ZIEL_SHA" ]; then
+    echo "✗ [$INSTANCE] $ZIEL_SHA ist beim letzten Versuch nicht gestartet, übersprungen (FORCE=1 versucht es erneut)"
     exit 0
 fi
 
@@ -64,19 +144,66 @@ echo "→ [$INSTANCE] Abhängigkeiten und Client-Build"
 als_dienst "cd $REL && npm ci"
 als_dienst "cd $REL && npm run build"
 
+# A copy of the database from right before the new version touches it. Not the
+# daily backup: that one may be a day old. Self-contained on purpose: importing
+# anything from the new release would run its migrations on the live database.
+# The name does not start with "helden-", so neither the server's own clean-up nor
+# the OneDrive copy takes it for a daily backup.
+if als_dienst "[ -f '$DB' ]"; then
+    KOPIE="$SICHERUNGEN/vor-deploy-$STAMP.db"
+    echo "→ [$INSTANCE] Datenbank sichern: $KOPIE"
+    als_dienst "mkdir -p '$SICHERUNGEN' && cd $REL && node - '$DB' '$KOPIE'" <<'JS'
+const Database = require('better-sqlite3');
+const fs = require('node:fs');
+const [quelle, ziel] = process.argv.slice(2);
+(async () => {
+  const db = new Database(quelle, { readonly: true, fileMustExist: true });
+  await db.backup(ziel + '.part');
+  db.close();
+  const kopie = new Database(ziel + '.part');
+  kopie.pragma('journal_mode = DELETE'); // one plain file, no -wal/-shm next to it
+  const ergebnis = kopie.pragma('integrity_check', { simple: true });
+  kopie.close();
+  if (ergebnis !== 'ok') throw new Error('Sicherung ist beschädigt: ' + ergebnis);
+  fs.renameSync(ziel + '.part', ziel);
+})().catch((e) => { console.error(e.message); process.exit(1); });
+JS
+    als_dienst "ls -1 '$SICHERUNGEN'/vor-deploy-*.db | sort | head -n -5 | while read -r alt; do rm -f \"\$alt\"; done"
+else
+    KOPIE=''
+    echo "→ [$INSTANCE] Noch keine Datenbank unter $DB, nichts zu sichern"
+fi
+
 melde starte
 echo "→ [$INSTANCE] Umschalten und Neustart"
-als_dienst "ln -sfn $REL $BASE/app.new"
-als_dienst "mv -Tf $BASE/app.new $BASE/app"
-systemctl restart "$UNIT"
+schalte_um "$REL"
 
-sleep 4
-if systemctl is-active --quiet "$UNIT"; then
+if starte_und_pruefe; then
     echo "✓ [$INSTANCE] Läuft: $STAMP"
+    rm -f "$GESCHEITERT"
+    ergebnis fertig
     melde fertig
 else
-    echo "✗ [$INSTANCE] Start fehlgeschlagen — Log:"
-    journalctl -u "$UNIT" -n 30 --no-pager
+    echo "✗ [$INSTANCE] Start fehlgeschlagen. Log:"
+    journalctl -u "$UNIT" -n 30 --no-pager || true
+    als_dienst "echo $SHA > $GESCHEITERT" || true
+
+    if [ -n "$AKTIV" ] && [ -d "$AKTIV" ] && [ "$AKTIV" != "$REL" ]; then
+        echo "→ [$INSTANCE] Zurück auf den vorigen Stand: ${AKTIV##*/}"
+        if schalte_um "$AKTIV" && starte_und_pruefe; then
+            URTEIL="Version $SHA ist nicht gestartet. Der vorige Stand ${AKTIV##*/} läuft wieder."
+        else
+            URTEIL="Version $SHA ist nicht gestartet, und auch der vorige Stand ${AKTIV##*/} antwortet nicht. Bitte auf dem Server nachsehen: journalctl -u $UNIT"
+        fi
+    else
+        URTEIL="Version $SHA ist nicht gestartet, und es gibt keinen vorigen Stand zum Zurückschalten."
+    fi
+    # The database is never put back automatically: that would also throw away
+    # whatever was entered since. Older code runs on a newer database.
+    [ -z "$KOPIE" ] || URTEIL="$URTEIL Datenbank von vor dem Ausrollen: $KOPIE"
+    ergebnis fehlgeschlagen "$URTEIL"
+    # Last line on purpose: helden-deploy-trigger shows the end of this output in the app.
+    echo "✗ [$INSTANCE] $URTEIL"
     exit 1
 fi
 

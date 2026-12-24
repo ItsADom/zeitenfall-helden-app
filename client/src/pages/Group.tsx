@@ -1,25 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { Attributes } from '@shared/types';
 import type { DynTab } from '@shared/dynamicSections';
-import type { Item } from '@shared/items';
-import { duplicateItem, makeItem, reorderItems, verwendeLadung } from '@shared/items';
+import { makeItem } from '@shared/items';
 import type { CoinPouch } from '@shared/currency';
-import type { MoveTarget } from '../components/itemDialogs';
 import { apiDelete, apiGet, apiPost, apiPut } from '../api';
 import { useAuth } from '../App';
-import { applyCategoryCascade, CategoryManagerDialog } from '../components/CategoryManagerDialog';
+import { CategoryManagerDialog } from '../components/CategoryManagerDialog';
 import CharacterCard from '../components/CharacterCard';
-import type { Catalogs } from '../components/charSheet';
 import { Dialog } from '../components/Dialog';
-import { DisplayModeProvider } from '../components/displayMode';
 import { GeldPanel } from '../components/GeldPanel';
-import { applyHouseCascade, HouseManagerDialog } from '../components/HouseManagerDialog';
+import { HouseGalleryDialog } from '../components/HouseGalleryDialog';
+import { HouseManagerDialog } from '../components/HouseManagerDialog';
+import { POOL, poolKategorien, poolZiele, type GruppenPool } from '../components/gruppenPool';
 import PoolInventory from '../components/PoolInventory';
-import { useGroupPouch } from '../components/useGroupPouch';
 import { Portrait } from '../components/Portrait';
 import { useTabsHeight } from '../components/stickyChrome';
-import { usePoolItems } from '../components/usePoolItems';
+import { useKataloge } from '../live/kataloge';
+import { KASSE_LEER, blockSenden, pool, sektionsSpeicher } from '../live/teile';
+import { statusText, useGeteilt, type Teil } from '../live/useGeteilt';
 import ContentTabView from '../tabs/Sektionen';
 
 // Item movement log (TODO.md, 2026-09-03): GM-only audit trail of every
@@ -41,16 +40,9 @@ const zeitText = (ts: number) =>
   new Date(ts).toLocaleString('de-DE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 function ItemMoveLogDialog({ groupId, onClose }: { groupId: number; onClose: () => void }) {
-  const [entries, setEntries] = useState<ItemMoveLogEntry[] | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    setEntries(null);
-    setError('');
-    apiGet<{ entries: ItemMoveLogEntry[] }>(`/api/groups/${groupId}/item-move-log`)
-      .then((d) => setEntries(d.entries))
-      .catch((e) => setError(e instanceof Error ? e.message : 'Fehler beim Laden.'));
-  }, [groupId]);
+  const url = `/api/groups/${groupId}/item-move-log`;
+  const { daten, fehler: error } = useGeteilt<{ entries: ItemMoveLogEntry[] }>({ schluessel: url, themen: [`gruppe:${groupId}`], laden: () => apiGet(url) });
+  const entries = daten?.entries;
 
   return (
     <Dialog
@@ -103,22 +95,27 @@ function ItemMoveLogDialog({ groupId, onClose }: { groupId: number; onClose: () 
   );
 }
 
-interface GroupData {
+interface GroupData extends GruppenPool {
   group: { id: number; name: string; portrait: boolean; isTemp: boolean };
   members: { id: number; username: string; displayName: string }[];
   characters: { id: number; name: string; displayName?: string; ownerName: string; access: 'edit' | 'summary' | null; portrait: boolean }[];
   tabs: DynTab[];
-  itemPool: Item[];
-  itemCategories: string[];
-  houses: string[];
-  roomsByHaus: Record<string, string[]>;
+  /** name -> group_houses.id (stable), what a house's image gallery hangs off. */
+  houseIds: Record<string, number>;
   pouch: CoinPouch | null;
 }
 
-// Stabiler Platzhalter, bis data.pouch geladen ist (data ist anfangs null) —
-// useGroupPouch braucht eine echte Referenz, siehe NO_ITEMS oben für denselben
-// Grund (kein neues Objekt bei jedem Render, sonst Endlosschleife im Effekt).
-const EMPTY_POUCH: CoinPouch = { id: 0, name: 'Gruppenkasse', systemId: null, kapazitaet: 0, coins: {}, bank: false };
+// Where the separately saved parts sit in GroupData.
+const TABS = {
+  lese: (d: GroupData) => d.tabs,
+  schreibe: (d: GroupData, tabs: DynTab[]) => ({ ...d, tabs }),
+};
+const kasseTeil = (basePath: string): Teil<GroupData, CoinPouch> => ({
+  name: 'pouch',
+  lese: (d) => d.pouch ?? KASSE_LEER,
+  schreibe: (d, pouch) => ({ ...d, pouch }),
+  sende: blockSenden(`${basePath}/pouch`),
+});
 
 // Gruppeninhalte haben keine Attribute — Probe-Spalten gibt es hier nicht,
 // der Wert wird nur gebraucht, weil die Sektions-Ansicht ihn erwartet.
@@ -129,13 +126,6 @@ const NO_ATTRIBUTES = {} as Attributes;
 // Persistenz: ein einzelner fester Reiter braucht kein eigenes Sortiersystem,
 // er steht einfach immer zuerst.
 const POOL_TAB_KEY = 'Gruppeninventar';
-// Stabile Referenz für "noch nicht geladen" — `data?.itemPool ?? []` würde bei
-// jedem Render, solange data noch null ist, ein NEUES Array anlegen; usePoolItems'
-// Effekt hängt an genau dieser Referenz und würde dadurch in einer Endlosschleife
-// (setState im Effekt ändert die Prop-Referenz nie, aber der Fallback hier schon)
-// immer wieder feuern ("Maximum update depth exceeded").
-const NO_ITEMS: Item[] = [];
-
 export default function GroupPage() {
   const { user } = useAuth();
   const { id } = useParams();
@@ -146,99 +136,41 @@ export default function GroupPage() {
   // Zeile daneben, sobald sie umbrechen.
   const tabsRef = useTabsHeight();
   const groupId = Number(id);
-  const [data, setData] = useState<GroupData | null>(null);
-  const [error, setError] = useState('');
+  const basePath = `/api/groups/${groupId}`;
+  const g = useGeteilt<GroupData>({ schluessel: basePath, themen: [`gruppe:${groupId}`], laden: () => apiGet<GroupData>(basePath) });
+  const { daten: data, fehler: error } = g;
+  const catalogs = useKataloge();
   const [activeKey, setActiveKey] = useState<string>(POOL_TAB_KEY);
-  // Nur-Lesen ist der Normalfall für das Gruppeninventar, wie beim Charakterbogen —
-  // absichtlich NICHT gemerkt, jedes Öffnen fängt wieder geschützt an.
-  const [poolEditing, setPoolEditing] = useState(false);
+  // Kein Bearbeiten-Schalter mehr für das Gruppeninventar (Entwickler-Entscheidung
+  // 2026-12-18): wie der SL-Vorrat immer bearbeitbar, die Hinzufügen-Knöpfe sind
+  // immer da.
+  const [galerieOpen, setGalerieOpen] = useState(false);
+  // Das im Gruppeninventar gerade betrachtete Haus — Vorgabe für die Galerie.
+  const [poolHaus, setPoolHaus] = useState<string | null>(null);
   const [catDialogOpen, setCatDialogOpen] = useState(false);
   const [houseDialogOpen, setHouseDialogOpen] = useState(false);
   const [moveLogOpen, setMoveLogOpen] = useState(false);
-  // Geht in den React-Key des aktiven Tabs ein; bei stiller Aktualisierung
-  // hochgezählt, damit ContentTabView (hält Zeilen in eigenem State) die
-  // frischen Serverdaten übernimmt.
-  const [reloadTick, setReloadTick] = useState(0);
-  const dynDirty = useRef(false); // aktiver Tab hat ungespeicherte Zeilen?
-
-  // Gruppen-Inventar (Shared Inventories):
-  // talents/specialEnergies fürs Boni-Feld im Item-Dialog — die Gruppenseite
-  // hat, anders als der Charakterbogen, keinen eigenen Katalog-Ladepfad, daher
-  // hier direkt der generische /api/catalogs-Weg.
-  const [catalogs, setCatalogs] = useState<Pick<Catalogs, 'talents' | 'specialEnergies' | 'currencies'> | null>(null);
-  useEffect(() => {
-    apiGet<Catalogs>('/api/catalogs').then((c) =>
-      setCatalogs({ talents: c.talents, specialEnergies: c.specialEnergies, currencies: c.currencies }),
-    );
-  }, []);
-  const { items: itemPool, setItems: setItemPool, replace: replaceItemPool } = usePoolItems(
-    `/api/groups/${groupId}/items`,
-    data?.itemPool ?? NO_ITEMS,
-  );
-  const { pouch, setPouch } = useGroupPouch(`/api/groups/${groupId}/pouch`, data?.pouch ?? EMPTY_POUCH);
-
-  // Lädt die Gruppe. quiet=true: stille Hintergrund-Aktualisierung ohne
-  // Lade-Anzeige — der bisherige Stand bleibt stehen, bis neue Daten da sind.
-  const loadGroup = useCallback(
-    (quiet = false) => {
-      if (!quiet) setData(null);
-      return apiGet<GroupData>(`/api/groups/${groupId}`)
-        .then((d) => {
-          setData(d);
-          // Aktiven Reiter behalten, falls es ihn noch gibt — sonst zurück auf
-          // den festen Gruppeninventar-Reiter (nie auf einen frei angelegten
-          // Tab, der inzwischen gelöscht sein könnte).
-          setActiveKey((prev) => (prev === POOL_TAB_KEY || d.tabs.some((t) => String(t.id) === prev) ? prev : POOL_TAB_KEY));
-          if (quiet) setReloadTick((t) => t + 1);
-        })
-        .catch((e) => {
-          if (!quiet) setError(e instanceof Error ? e.message : 'Fehler');
-        });
-    },
-    [groupId],
-  );
-
-  useEffect(() => {
-    void loadGroup();
-  }, [loadGroup]);
-
-  // Bei Rückkehr auf den Tab/ins Fenster still nachladen — so sehen
-  // Gruppenmitglieder Änderungen der anderen an den gemeinsamen Inhalten, ohne
-  // neu zu laden. Nicht während eigener ungespeicherter Zeilen (dynDirty).
-  useEffect(() => {
-    const maybeReload = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (dynDirty.current) return;
-      void loadGroup(true);
-    };
-    window.addEventListener('focus', maybeReload);
-    document.addEventListener('visibilitychange', maybeReload);
-    return () => {
-      window.removeEventListener('focus', maybeReload);
-      document.removeEventListener('visibilitychange', maybeReload);
-    };
-  }, [loadGroup]);
-
   if (error) return <p className="error">{error}</p>;
   if (!data) return <p className="muted">Lade…</p>;
 
-  const basePath = `/api/groups/${groupId}`;
+  const vorrat = pool<GroupData>(g, POOL, `${basePath}/items`);
+  const { items: itemPool, setItems: setItemPool, patch: patchPoolItem } = vorrat;
+  const sektionen = sektionsSpeicher(g, TABS, basePath);
   const tabs = data.tabs;
-  const setTabs = (fn: (t: DynTab[]) => DynTab[]) => setData((prev) => (prev ? { ...prev, tabs: fn(prev.tabs) } : prev));
   const current = activeKey === POOL_TAB_KEY ? null : tabs.find((t) => String(t.id) === activeKey) ?? null;
 
   const addTab = async () => {
     const { id: newId } = await apiPost<{ id: number }>(`${basePath}/tabs`, { name: 'Neuer Tab' });
-    setTabs((t) => [...t, { id: newId, name: 'Neuer Tab', locked: false, pos: t.length, sections: [] }]);
+    await g.nachladen();
     setActiveKey(String(newId));
   };
   const renameTab = async (tid: number, name: string) => {
-    setTabs((t) => t.map((x) => (x.id === tid ? { ...x, name } : x)));
     await apiPut(`${basePath}/tabs/${tid}`, { name });
+    await g.nachladen();
   };
   const deleteTab = async (tid: number) => {
     await apiDelete(`${basePath}/tabs/${tid}`);
-    setTabs((t) => t.filter((x) => x.id !== tid));
+    await g.nachladen();
     setActiveKey(POOL_TAB_KEY);
   };
   const moveTab = async (index: number, dir: -1 | 1) => {
@@ -246,36 +178,9 @@ export default function GroupPage() {
     if (j < 0 || j >= tabs.length) return;
     const next = tabs.slice();
     [next[index], next[j]] = [next[j], next[index]];
-    setTabs(() => next);
     await apiPut(`${basePath}/tabs/reorder`, { order: next.map((t) => t.id) });
+    await g.nachladen();
   };
-
-  // Gruppeninventar: Ziele fürs „Verschieben nach…" sind alle Charaktere
-  // DIESER Gruppe plus der GM-Pool (nicht die Gruppeninventar-Option selbst —
-  // die ist ja bereits die Quelle). data.characters ist schon geladen, ein
-  // zweiter Fetch wie useMoveTargets ihn für den Charakterbogen braucht
-  // entfällt hier.
-  const poolMoveTargets: MoveTarget[] = [
-    ...data.characters.map((c) => ({ key: `char:${c.id}`, label: c.name, toOwnerType: 'character' as const, toOwnerId: c.id })),
-    { key: 'gm', label: 'Spielleiter-Vorrat', toOwnerType: 'gm' as const, toOwnerId: 0 },
-  ];
-  const poolCatOptions = [...new Set([...data.itemCategories, ...itemPool.map((it) => it.kategorie).filter(Boolean)])].sort((a, b) =>
-    a.localeCompare(b, 'de'),
-  );
-  const patchPoolItem = (uid: string, patch: Partial<Item>) =>
-    setItemPool(itemPool.map((it) => (it.uid === uid ? { ...it, ...patch } : it)));
-  // Ziehen INNERHALB des Pools (siehe PoolInventory.tsx) — kombiniert
-  // Umsortieren (beforeUid) und Umeinordnen in einem Aufruf, damit beides über
-  // denselben diffItems-Abgleich läuft statt über zwei Zustandsänderungen
-  // nacheinander.
-  const moveWithinPool = (uid: string, patch: Partial<Item>, beforeUid?: string) => {
-    const base = beforeUid ? reorderItems(itemPool, uid, beforeUid) : itemPool;
-    setItemPool(base.map((it) => (it.uid === uid ? { ...it, ...patch } : it)));
-  };
-  const movePoolItem = (uid: string, target: MoveTarget) =>
-    void apiPost<{ items: Item[] }>(`${basePath}/items/${uid}/move`, { toOwnerType: target.toOwnerType, toOwnerId: target.toOwnerId }).then(
-      (res) => replaceItemPool(res.items),
-    );
 
   return (
     <>
@@ -346,27 +251,19 @@ export default function GroupPage() {
           </div>
 
           {activeKey === POOL_TAB_KEY ? (
-            <DisplayModeProvider mode={poolEditing ? 'edit' : 'readonly'}>
+            <>
               <div className="panel">
                 <p className="muted" style={{ marginTop: 0 }}>
                   Gemeinsamer Besitz der Gruppe — gewichtslos, an Charaktere oder den Spielleiter-Vorrat verschiebbar.
                 </p>
-                <button
-                  className={poolEditing ? 'btn-action' : 'primary'}
-                  onClick={() => setPoolEditing((v) => !v)}
-                  title={
-                    poolEditing ?
-                      'Bearbeiten beenden — der Pool ist danach wieder geschützt'
-                    : 'Pool bearbeiten. Verschieben und Anzahl ändern gehen auch ohne das.'
-                  }
-                >
-                  {poolEditing ? '🔓 Fertig' : '🔒 Bearbeiten'}
-                </button>
                 <button className="small" onClick={() => setCatDialogOpen(true)}>
                   Kategorien verwalten
                 </button>
                 <button className="small" onClick={() => setHouseDialogOpen(true)}>
                   Häuser verwalten
+                </button>
+                <button className="small" onClick={() => setGalerieOpen(true)} title="Bilder zu den Häusern (Grundrisse, Fotos)">
+                  Galerie
                 </button>
                 {user.isGm && (
                   <button className="small" onClick={() => setMoveLogOpen(true)}>
@@ -377,64 +274,57 @@ export default function GroupPage() {
               <CategoryManagerDialog
                 open={catDialogOpen}
                 onClose={() => setCatDialogOpen(false)}
-                categories={data.itemCategories}
                 endpoint={`/api/groups/${groupId}/item-categories/manage`}
-                onSaved={(cats, cascade) => {
-                  setData((d) => (d ? { ...d, itemCategories: cats } : d));
-                  setItemPool(applyCategoryCascade(itemPool, cascade));
-                }}
+                onSaved={() => void g.nachladen()}
               />
               <HouseManagerDialog
                 open={houseDialogOpen}
                 onClose={() => setHouseDialogOpen(false)}
                 groupId={groupId}
-                houses={data.houses}
-                roomsByHaus={data.roomsByHaus}
-                onSaved={(houses, roomsByHaus, cascade) => {
-                  setData((d) => (d ? { ...d, houses, roomsByHaus } : d));
-                  setItemPool(applyHouseCascade(itemPool, cascade));
-                }}
+                onSaved={() => void g.nachladen()}
               />
+              {galerieOpen && (
+                <HouseGalleryDialog
+                  open
+                  onClose={() => setGalerieOpen(false)}
+                  groupId={groupId}
+                  houseIds={data.houseIds}
+                  initialHouse={poolHaus}
+                  isGm={user.isGm}
+                />
+              )}
               {moveLogOpen && <ItemMoveLogDialog groupId={groupId} onClose={() => setMoveLogOpen(false)} />}
               {catalogs ? (
                 <PoolInventory
                   storageKey={`grouppool:${groupId}`}
                   items={itemPool}
-                  categories={poolCatOptions}
+                  categories={poolKategorien(data)}
                   houses={data.houses}
                   roomsByHaus={data.roomsByHaus}
+                  onActiveHausChange={setPoolHaus}
                   talents={catalogs.talents}
                   specialEnergies={catalogs.specialEnergies}
                   isGm={user.isGm}
-                  moveTargets={poolMoveTargets}
+                  moveTargets={poolZiele(data)}
                   onAdd={(fields) => setItemPool([...itemPool, makeItem(fields)])}
                   onSave={(uid, patch) => patchPoolItem(uid, patch)}
-                  onDuplicate={(uid) => {
-                    const it = itemPool.find((x) => x.uid === uid);
-                    if (it) setItemPool([...itemPool, duplicateItem(it)]);
-                  }}
-                  onDelete={(uid) =>
-                    setItemPool(
-                      itemPool
-                        .filter((it) => it.uid !== uid)
-                        .map((it) => (it.containerUid === uid ? { ...it, location: 'inventar', containerUid: '' } : it)),
-                    )
-                  }
-                  onUseLadung={(uid) => setItemPool(verwendeLadung(itemPool, uid))}
+                  onDuplicate={vorrat.duplicate}
+                  onDelete={vorrat.remove}
+                  onUseLadung={vorrat.useLadung}
                   onPatchAnzahl={(uid, anzahl) => patchPoolItem(uid, { anzahl })}
-                  onMove={movePoolItem}
-                  onMoveWithin={moveWithinPool}
+                  onMove={(uid, target, patch) => void vorrat.move(uid, target, patch)}
+                  onMoveWithin={vorrat.moveWithin}
                 />
               ) : (
                 <p className="muted">Lade…</p>
               )}
               {catalogs && (
-                <GeldPanel pouches={[pouch]} systems={catalogs.currencies} setPouches={(next) => setPouch(next[0])} fixed />
+                <GeldPanel pouches={[data.pouch ?? KASSE_LEER]} systems={catalogs.currencies} setPouches={(next) => g.setze(kasseTeil(basePath), next[0])} fixed />
               )}
-            </DisplayModeProvider>
+            </>
           ) : current ? (
             <ContentTabView
-              key={`${current.id}:${reloadTick}`}
+              key={current.id}
               basePath={basePath}
               tab={current}
               attributes={NO_ATTRIBUTES}
@@ -442,12 +332,8 @@ export default function GroupPage() {
               isLast={tabs.indexOf(current) === tabs.length - 1}
               showVisibility={false}
               allowProbe={false}
-              onDirtyChange={(d) => {
-                dynDirty.current = d;
-              }}
-              onSectionsChange={(secs) =>
-                setTabs((t) => t.map((x) => (x.id === current.id ? { ...x, sections: secs } : x)))
-              }
+              speicher={sektionen}
+              saveState={statusText(g.status)}
               onRenameTab={(name) => renameTab(current.id, name)}
               onDeleteTab={() => deleteTab(current.id)}
               onMoveTab={(dir) => moveTab(tabs.indexOf(current), dir)}

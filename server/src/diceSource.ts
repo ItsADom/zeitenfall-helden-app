@@ -2,7 +2,7 @@
 // and die count (n) from a character's stored attributes/TaW/weapon data.
 // The client only ever sends WHICH Probe to roll (a ProbeSource) — never a
 // number — so a tampered client can't roll against an inflated threshold.
-import type { AttrCode, AttrRowCode, Attributes, ProbeSource } from 'shared';
+import type { AttrCode, AttrRowCode, Item, ProbeSource } from 'shared';
 import {
   ATTR_ROW_CODES,
   ATTR_LABELS,
@@ -15,7 +15,6 @@ import {
   munitionProbenBonusFuer,
   normalizeName,
   parseProbeExpr,
-  probeExprZahl,
   signaturErleichterung,
   schreibenProbe,
   sprechenProbe,
@@ -106,17 +105,17 @@ export function parseProbeSource(raw: unknown): ProbeSource | null {
 // `stats` statt eines eigenen loadStats()-Aufrufs: computeProbeForCharacter
 // hat es schon geladen, und stats.talente trägt bereits Item-Boni (talentMitBoni).
 function resolveAbilityWeaponProbes(
-  characterId: number,
-  stats: CharStats,
+  kontext: ProbenKontext,
   weapon: Extract<ProbeSource, { kind: 'ability' }>['weapon'],
 ): { at: number; pa: number; bl: number } | null {
   if (!weapon) return null;
+  const { stats } = kontext;
   const bv = computeBaseValues(stats.attrs, stats.baseInputs);
   const base = { at: bv.at.ergebnis, pa: bv.pa.ergebnis, bl: bv.bl.ergebnis };
   let talentId: number;
   let weaponMod = { at: 0, pa: 0, bl: 0 };
   if (weapon.kind === 'item') {
-    const item = loadItems(characterId).find((it) => it.id === weapon.itemId && it.waffenArt === 'nah');
+    const item = kontext.items().find((it) => it.id === weapon.itemId && it.waffenArt === 'nah');
     if (!item) return null;
     talentId = Number(waffenStatWert(item, 'talentId')) || 0;
     weaponMod = { at: waffenStatZahl(item, 'at'), pa: waffenStatZahl(item, 'pa'), bl: waffenStatZahl(item, 'bl') };
@@ -127,10 +126,32 @@ function resolveAbilityWeaponProbes(
   return weaponProbes(weaponMod, base, { at: talent?.at ?? 0, pa: talent?.pa ?? 0, bl: talent?.bl ?? 0 });
 }
 
-export function computeProbeForCharacter(characterId: number, source: ProbeSource): ComputedProbe | null {
-  // characterId ist die Identität (Gegenstände); alles Bogen-Eigene kommt aus dem AKTIVEN Bogen.
+/**
+ * What every probe of one character is computed from. Loading it is the
+ * expensive part, so the lists below load it once for all their probes (it was
+ * once per probe, about 4400 queries for one list). Use it within one
+ * synchronous run only; it does not follow later changes.
+ */
+interface ProbenKontext {
+  /** Der AKTIVE Bogen; alles Bogen-Eigene kommt von dort. */
+  sheetId: number;
+  stats: CharStats;
+  /** Gegenstände gehören zur Identität, nicht zum Bogen. */
+  items: () => Item[];
+}
+
+function ladeProbenKontext(characterId: number): ProbenKontext {
   const sheetId = activeSheetId(characterId);
-  const stats = loadStats(sheetId);
+  let items: Item[] | null = null;
+  return { sheetId, stats: loadStats(sheetId), items: () => (items ??= loadItems(characterId)) };
+}
+
+export function computeProbeForCharacter(
+  characterId: number,
+  source: ProbeSource,
+  kontext: ProbenKontext = ladeProbenKontext(characterId),
+): ComputedProbe | null {
+  const { sheetId, stats } = kontext;
   const attrs = stats.attrs;
   switch (source.kind) {
     case 'attribute': {
@@ -168,7 +189,7 @@ export function computeProbeForCharacter(characterId: number, source: ProbeSourc
       const hasWeaponTerm = parts.some((p) => p === 'AT' || p === 'PA' || p === 'BL');
       // Ohne AT/PA/BL im Ausdruck reicht der attributbasierte Weg — kein
       // Waffen-Bezug nötig, `source.weapon` wird ignoriert, falls doch gesetzt.
-      const weapon = hasWeaponTerm ? resolveAbilityWeaponProbes(characterId, stats, source.weapon) : null;
+      const weapon = hasWeaponTerm ? resolveAbilityWeaponProbes(kontext, source.weapon) : null;
       if (hasWeaponTerm && !weapon) return null;
       const probeZahl = abilityProbeZahl(attrs, row.probe, weapon);
       if (probeZahl === null) return null;
@@ -204,7 +225,7 @@ export function computeProbeForCharacter(characterId: number, source: ProbeSourc
     }
     case 'weapon': {
       const wantsArt = source.probe === 'fk' ? 'fern' : 'nah';
-      const items = loadItems(characterId);
+      const items = kontext.items();
       const item = items.find((it) => it.id === source.itemId && it.waffenArt === wantsArt);
       if (!item) return null;
       const talentId = Number(waffenStatWert(item, 'talentId')) || 0;
@@ -266,8 +287,9 @@ export interface RollableProbe {
  */
 export function listRollableProbes(characterId: number): RollableProbe[] {
   const out: RollableProbe[] = [];
+  const kontext = ladeProbenKontext(characterId);
   const add = (source: ProbeSource, kind: RollableProbe['kind']) => {
-    const computed = computeProbeForCharacter(characterId, source);
+    const computed = computeProbeForCharacter(characterId, source, kontext);
     if (computed) out.push({ source, kind, label: computed.label, n: computed.n, probeZahl: computed.probeZahl });
   };
 
@@ -280,7 +302,7 @@ export function listRollableProbes(characterId: number): RollableProbe[] {
   const talents = db.prepare('SELECT id FROM talents_catalog ORDER BY sort, name').all() as { id: number }[];
   for (const t of talents) add({ kind: 'talent', talentId: t.id }, 'talent');
 
-  const abilities = db.prepare('SELECT id FROM char_abilities WHERE character_id = ? ORDER BY pos, id').all(dataOwner(activeSheetId(characterId), 'faehigkeiten')) as {
+  const abilities = db.prepare('SELECT id FROM char_abilities WHERE character_id = ? ORDER BY pos, id').all(dataOwner(kontext.sheetId, 'faehigkeiten')) as {
     id: number;
   }[];
   for (const a of abilities) add({ kind: 'ability', abilityId: a.id }, 'ability');
@@ -293,8 +315,7 @@ export function listRollableProbes(characterId: number): RollableProbe[] {
     add({ kind: 'sprache', languageId: l.id, mode: l.kind === 'schrift' ? 'schreiben' : 'sprechen' }, 'sprache');
   }
 
-  const items = loadItems(characterId);
-  for (const it of items) {
+  for (const it of kontext.items()) {
     if (it.waffenArt === 'nah') {
       for (const probe of ['at', 'pa', 'bl'] as const) add({ kind: 'weapon', itemId: it.id, probe }, 'weapon');
     } else if (it.waffenArt === 'fern') {
@@ -350,19 +371,20 @@ export function makeNameLookup(characterId: number): NameLookup {
 // ganzen Talent-Katalog + jede Waffe/Sprache durchrechnet).
 export function listFavoriteProbes(characterId: number): RollableProbe[] {
   const out: RollableProbe[] = [];
+  const kontext = ladeProbenKontext(characterId);
   const add = (source: ProbeSource, kind: RollableProbe['kind']) => {
-    const computed = computeProbeForCharacter(characterId, source);
+    const computed = computeProbeForCharacter(characterId, source, kontext);
     if (computed) out.push({ source, kind, label: computed.label, n: computed.n, probeZahl: computed.probeZahl });
   };
 
   const talents = db
     .prepare('SELECT talent_id AS id FROM char_talents WHERE character_id = ? AND favorit = 1')
-    .all(dataOwner(activeSheetId(characterId), 'talente')) as { id: number }[];
+    .all(dataOwner(kontext.sheetId, 'talente')) as { id: number }[];
   for (const t of talents) add({ kind: 'talent', talentId: t.id }, 'talent');
 
   const abilities = db
     .prepare('SELECT id FROM char_abilities WHERE character_id = ? AND favorit = 1 ORDER BY pos, id')
-    .all(dataOwner(activeSheetId(characterId), 'faehigkeiten')) as { id: number }[];
+    .all(dataOwner(kontext.sheetId, 'faehigkeiten')) as { id: number }[];
   for (const a of abilities) add({ kind: 'ability', abilityId: a.id }, 'ability');
 
   return out;

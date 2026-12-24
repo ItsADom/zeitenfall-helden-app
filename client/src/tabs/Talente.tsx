@@ -88,7 +88,9 @@ export default function TalenteTab() {
 }
 
 const KAMPF_HEADS = ['Talent', 'TaW', 'AT', 'PA', 'BL', 'Spezialisierung', 'Waffenmeister', 'Verwandte Fertigkeiten (+5)', 'Notiz'];
-const KAMPF_WIDTHS = [300, 70, 70, 70, 70, 220, 220, 340, 200];
+// TaW at 90: wide enough for the ▲/▼ stepper next to the number on a
+// full-width window (it hides itself in narrower cells, see .num-step).
+const KAMPF_WIDTHS = [300, 90, 70, 70, 70, 220, 220, 340, 200];
 
 function KampfTable({
   entries,
@@ -147,7 +149,7 @@ function KampfTable({
           <Mastery taw={effTaw} skill100={e.skill100} />
         </td>
         <td className="num">
-          <NumInput value={v?.taw ?? 0} max={100} onChange={(x) => setValue(e.id, { taw: x })} />
+          <NumInput value={v?.taw ?? 0} max={100} stepper onChange={(x) => setValue(e.id, { taw: x })} />
         </td>
         <td className="num">
           <NumInput value={v?.at ?? 0} onChange={(x) => setValue(e.id, { at: x })} />
@@ -222,7 +224,7 @@ function NormalTable({
   const { data, stats } = useChar();
   const attributesEff = attrsMitBoni(data.attributes, stats);
   const heads = ['Talent', 'Probe', 'Probe (Zahl)', 'TaW', 'Erleichterung', 'Spezialisierung', 'Berufsbonus', 'Ableiten (+10)', 'Notiz'];
-  const layout = useTableLayout(`talente:${kat}`, heads.length, { defaults: [220, 95, 95, 70, 100, 140, 170, 260, 200] });
+  const layout = useTableLayout(`talente:${kat}`, heads.length, { defaults: [220, 95, 95, 90, 100, 140, 170, 260, 200] });
   return (
     <CollapsiblePanel
       collapseKey={`talente:${kat}`}
@@ -293,7 +295,7 @@ function NormalTable({
                     )}
                   </td>
                   <td className="num">
-                    <NumInput value={taw} max={100} onChange={(x) => setValue(e.id, { taw: x })} />
+                    <NumInput value={taw} max={100} stepper onChange={(x) => setValue(e.id, { taw: x })} />
                   </td>
                   <td className="computed">{erleichterung(effTaw)}</td>
                   <td>

@@ -15,7 +15,6 @@ import type {
   ClientToServerMessage,
   LabelOverlayData,
   MeasureOverlayData,
-  CoopPoolRequest,
   ExpressionRollPayload,
   FeedEntry,
   GroupRollRequest,
@@ -39,6 +38,9 @@ import {
   NX_PRAEFIX_HINWEIS,
   mapNames,
   effektiverSchaden,
+  effektiveRd,
+  munitionsZusatz,
+  schaerfeBonus,
   handRs,
   kombiniereFormeln,
   MAX_DICE_COUNT,
@@ -51,13 +53,13 @@ import {
   resolveProbeRoll,
   tokenCells,
   TOKEN_ICON_BY_KEY,
-  waffenStatWert,
   type AttrRowCode,
   type DiceExpression,
 } from 'shared';
-import crypto from 'node:crypto';
 import { getSessionToken, userForToken } from './auth.js';
-import { activeSheetId, displayName as formDisplayName, loadItems, loadList, loadNaturalArmor, loadStats } from './characterData.js';
+import { activeSheetId, displayName as formDisplayName, loadItems, loadList, loadNaturalArmor } from './characterData.js';
+import { legeZurueck, setzeKosten, verbrauche, verrechneKosten } from './abzug.js';
+import { verbraucheSchaerfe } from './schaerfe.js';
 import { db } from './db.js';
 import { performExpressionRoll, performProbeRoll, rollD20, rollSeed } from './dice.js';
 import { computeProbeForCharacter, makeNameLookup, parseProbeSource, type NamedProbe } from './diceSource.js';
@@ -157,8 +159,11 @@ import {
   removeCoopPool,
 } from './coopPools.js';
 import { isRoomMember } from './routes.js';
+import { liveUpgrade } from './live/hub.js';
+import { meldeCharakter } from './live/themen.js';
 import {
   canSeeFeedEntry,
+  fuerBetrachter,
   insertFeedMessage,
   insertFeedRoll,
   loadFeedEntry,
@@ -314,6 +319,8 @@ function toWireBoard(row: BoardRow): BoardSettings {
     permTokens: row.permTokens as 'gm' | 'all',
     permImages: row.permImages as 'gm' | 'all',
     permMove: row.permMove as 'gm' | 'all',
+    permPlans: row.permPlans as 'gm' | 'all',
+    planMapId: row.planMapId,
     round: row.round,
     turnIndex: row.turnIndex,
     rev: row.rev,
@@ -329,7 +336,7 @@ function sceneSummaries(groupId: number): BoardSceneSummary[] {
  * viewer exactly like the REST snapshot (fog, hidden tokens/images, wounds),
  * plus that viewer's OWN round trackers of this scene.
  */
-function broadcastScene(groupId: number): void {
+export function broadcastScene(groupId: number): void {
   const full = loadBoardSnapshot(groupId);
   const fog = [...fogSet(full.board)];
   broadcastBuilt(groupId, (viewer) => {
@@ -490,8 +497,17 @@ function broadcast(groupId: number, entry: FeedEntry, type: 'feed.append' | 'fee
     const meta = socketMeta.get(ws);
     if (!meta) continue;
     if (!canSeeFeedEntry(entry, { userId: meta.userId })) continue;
-    send(ws, { type, entry } as ServerToClientMessage);
+    send(ws, { type, entry: fuerBetrachter(entry, meta) } as ServerToClientMessage);
   }
+}
+
+/**
+ * A board image created over REST (house gallery -> table) instead of the
+ * board.image.create message: same per-viewer redaction, so a GM-hidden image
+ * reaches only the GM's socket.
+ */
+export function broadcastBoardImageCreated(groupId: number, image: BoardImageRow): void {
+  broadcastBuilt(groupId, (v) => (redactImages([image], v).length > 0 ? { type: 'board.image.created', image: toWireImage(image) } : null));
 }
 
 export function broadcastToGroup(groupId: number, entry: FeedEntry): void {
@@ -528,6 +544,11 @@ function broadcastUngefiltert(groupId: number, msg: ServerToClientMessage): void
   const room = rooms.get(groupId);
   if (!room) return;
   for (const ws of room) send(ws, msg);
+}
+
+/** The active scene's settings to the room (e.g. its place plan link changed over REST). */
+export function broadcastBoardSettings(groupId: number): void {
+  broadcastUngefiltert(groupId, { type: 'board.settings.updated', board: toWireBoard(getOrCreateBoard(groupId)) });
 }
 
 /**
@@ -680,9 +701,44 @@ function resolveMessageVisibility(
  * ein simples ODER reicht also, ohne wissen zu müssen, welche Art Raum das ist.
  */
 function charBelongsToRoom(charId: number, groupId: number): boolean {
+  if (
+    db.prepare('SELECT 1 FROM characters WHERE id = ? AND group_id = ?').get(charId, groupId) ||
+    db.prepare('SELECT 1 FROM temp_group_members WHERE character_id = ? AND temp_group_id = ?').get(charId, groupId)
+  ) {
+    return true;
+  }
+  // A companion (docs/concepts/companions.md) is in no group itself: it plays
+  // wherever its owner plays, or — handed to the GM — in the remembered group.
+  const companion = db.prepare('SELECT owner_id, group_id FROM character_companions WHERE companion_id = ?').get(charId) as
+    | { owner_id: number | null; group_id: number | null }
+    | undefined;
+  if (!companion) return false;
+  return companion.owner_id != null ? charBelongsToRoom(companion.owner_id, groupId) : companion.group_id === groupId;
+}
+
+/**
+ * The one check for a roll made FROM a sheet (probe, weapon and unarmed damage):
+ * may this socket roll for this character in this room?
+ *  - an ordinary character: only its owner;
+ *  - a companion with rolls_by 'player': only its owner, rolling as the companion;
+ *  - a companion with rolls_by 'gm': only the GM, and the feed shows the GM as
+ *    author (who acted in-game is the GM's storytelling). Its player may not.
+ * The probe number is always computed from THIS character's sheet.
+ */
+function rollableChar(meta: SocketMeta, rawCharId: unknown): { id: number; author: FeedAuthor } | null {
+  const charId = Number(rawCharId);
+  if (!charId) return null;
+  const char = db.prepare('SELECT id, owner_user_id FROM characters WHERE id = ?').get(charId) as
+    | { id: number; owner_user_id: number }
+    | undefined;
+  if (!char || !charBelongsToRoom(char.id, meta.groupId)) return null;
+  if (gmControlled(char.id)) return meta.isGm ? { id: char.id, author: resolveAuthor(meta, null) } : null;
+  return char.owner_user_id === meta.userId ? { id: char.id, author: resolveAuthor(meta, char.id) } : null;
+}
+
+function gmControlled(charId: number): boolean {
   return (
-    !!db.prepare('SELECT 1 FROM characters WHERE id = ? AND group_id = ?').get(charId, groupId) ||
-    !!db.prepare('SELECT 1 FROM temp_group_members WHERE character_id = ? AND temp_group_id = ?').get(charId, groupId)
+    (db.prepare('SELECT rolls_by FROM character_companions WHERE companion_id = ?').get(charId) as { rolls_by: string } | undefined)?.rolls_by === 'gm'
   );
 }
 
@@ -693,7 +749,8 @@ function resolveAuthor(meta: SocketMeta, rawCharId: unknown): FeedAuthor {
       | { name: string; chat_name: string }
       | undefined;
     // Der Name im Feed trägt die aktive Form (Mehrere Bögen), auch beim Chat-Namen.
-    if (char && charBelongsToRoom(charId, meta.groupId)) return { userId: meta.userId, charId, name: formDisplayName(char.chat_name || char.name, charId) };
+    // Never as a GM-controlled companion: its player does not act or roll for it.
+    if (char && charBelongsToRoom(charId, meta.groupId) && !gmControlled(charId)) return { userId: meta.userId, charId, name: formDisplayName(char.chat_name || char.name, charId) };
   }
   return { userId: meta.userId, charId: null, name: meta.displayName };
 }
@@ -713,7 +770,7 @@ function resolveOwnCharacter(
   const char = db.prepare('SELECT id, name, chat_name FROM characters WHERE id = ? AND owner_user_id = ?').get(charId, meta.userId) as
     | { id: number; name: string; chat_name: string }
     | undefined;
-  if (!char || !charBelongsToRoom(charId, meta.groupId)) return null;
+  if (!char || !charBelongsToRoom(charId, meta.groupId) || gmControlled(charId)) return null;
   return char;
 }
 
@@ -763,7 +820,7 @@ function revealGroupResults(request: GroupRollRequest, order: number[], held: Ma
     // groupRollId (request.id) markiert nur die WÜRFE/PÄSSE selbst, nicht die
     // Kopfzeile — die zieht ihre eigene, unverwechselbare Optik schon aus der
     // „/me"-Formatierung.
-    if (entry.kind === 'roll') insertFeedRoll(request.groupId, entry.author, null, 'public', entry.roll, request.id);
+    if (entry.kind === 'roll') insertFeedRoll(request.groupId, entry.author, null, 'public', verrechneKosten(entry.roll), request.id);
     else insertFeedMessage(request.groupId, entry.author, 'hat gepasst.', true, request.id);
   }
   broadcastToGroupRequest(request, { type: 'roll.group.revealed', requestId: request.id });
@@ -981,11 +1038,8 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
     case 'roll.weaponDamage': {
       // Nur eigene Charaktere, und nur in der Gruppe dieses Feeds — derselbe
       // Check wie bei roll.probe.
-      const charId = Number(msg.charId);
-      const char = db.prepare('SELECT id FROM characters WHERE id = ? AND owner_user_id = ?').get(charId, meta.userId) as
-        | { id: number }
-        | undefined;
-      if (!char || !charBelongsToRoom(char.id, meta.groupId)) {
+      const char = rollableChar(meta, msg.charId);
+      if (!char) {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Charakter gehört nicht zu dieser Gruppe' });
         return;
       }
@@ -1014,7 +1068,9 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Kein gültiger Schadenswert bei dieser Waffe hinterlegt' });
         return;
       }
-      const rd = waffenStatWert(item, 'rd');
+      const rd = effektiveRd(item, items);
+      const munition = munitionsZusatz(item, items);
+      const schaerfe = verbraucheSchaerfe(char.id, item) ? schaerfeBonus(result.adjustedSum) : undefined;
       const roll: ExpressionRollPayload = {
         mode: 'expr',
         label: `${item.name || 'Waffe'} (Schaden)`,
@@ -1024,22 +1080,21 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         pending: result.pending,
         resolved: result.resolved,
         rawSum: result.rawSum,
-        adjustedSum: result.adjustedSum,
+        adjustedSum: result.adjustedSum + (schaerfe ?? 0),
         flagged: result.flagged,
         ...(rd ? { rd } : {}),
+        ...(schaerfe !== undefined ? { schaerfe } : {}),
+        ...(munition ? { munition } : {}),
       };
-      insertFeedRoll(meta.groupId, resolveAuthor(meta, char.id), gmUserId, visibility, roll);
+      insertFeedRoll(meta.groupId, char.author, gmUserId, visibility, roll);
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
     }
     case 'roll.waffenlosDamage': {
       // Wie roll.weaponDamage, aber ohne Item: die Zeile kommt aus
       // sec_waffenlos, identifiziert über `technik` statt einer Item-id.
-      const charId = Number(msg.charId);
-      const char = db.prepare('SELECT id FROM characters WHERE id = ? AND owner_user_id = ?').get(charId, meta.userId) as
-        | { id: number }
-        | undefined;
-      if (!char || !charBelongsToRoom(char.id, meta.groupId)) {
+      const char = rollableChar(meta, msg.charId);
+      if (!char) {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Charakter gehört nicht zu dieser Gruppe' });
         return;
       }
@@ -1078,7 +1133,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         adjustedSum: result.adjustedSum,
         flagged: result.flagged,
       };
-      insertFeedRoll(meta.groupId, resolveAuthor(meta, char.id), gmUserId, visibility, roll);
+      insertFeedRoll(meta.groupId, char.author, gmUserId, visibility, roll);
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
     }
@@ -1090,11 +1145,8 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       }
       // Nur eigene Charaktere, und nur in der Gruppe dieses Feeds — sonst
       // könnte man über eine fremde Gruppe hinweg würfeln lassen.
-      const charId = Number(msg.charId);
-      const char = db.prepare('SELECT id, name, chat_name FROM characters WHERE id = ? AND owner_user_id = ?').get(charId, meta.userId) as
-        | { id: number; name: string; chat_name: string }
-        | undefined;
-      if (!char || !charBelongsToRoom(char.id, meta.groupId)) {
+      const char = rollableChar(meta, msg.charId);
+      if (!char) {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Charakter gehört nicht zu dieser Gruppe' });
         return;
       }
@@ -1109,11 +1161,12 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       if (!resolved) return;
       const { visibility, gmUserId } = resolved;
       const modifier = clampModifier(msg.modifier);
-      const author = resolveAuthor(meta, char.id);
+      const author = char.author;
       const result = performProbeRoll(computed.n, computed.probeZahl, modifier);
       const roll: ProbeRollPayload = {
         mode: 'probe',
         source,
+        ...verbrauche(char.id, source),
         label: computed.label,
         n: computed.n,
         probeZahl: computed.probeZahl,
@@ -1131,7 +1184,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         narrow: result.narrow,
         criticalSuccess: result.criticalSuccess,
       };
-      insertFeedRoll(meta.groupId, author, gmUserId, visibility, roll);
+      insertFeedRoll(meta.groupId, author, gmUserId, visibility, verrechneKosten(roll));
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
     }
@@ -1167,8 +1220,29 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         roll.mode === 'probe'
           ? { ...roll, ...resolveProbeRoll(roll.dice, done, roll.probeZahl, roll.modifier) }
           : { ...roll, ...resolveExpressionRoll(roll.expression, roll.dice, done, roll.rawSum) };
-      updateFeedRoll(loaded.entry.id, meta.groupId, next);
+      // The confirmation changed the damage, so the edge adds something else.
+      if (next.mode === 'expr' && next.schaerfe !== undefined) {
+        next.schaerfe = schaerfeBonus(next.adjustedSum);
+        next.adjustedSum += next.schaerfe;
+      }
+      updateFeedRoll(loaded.entry.id, meta.groupId, verrechneKosten(next));
       send(ws, { type: 'ack', reqId: msg.reqId });
+      return;
+    }
+    case 'roll.kosten':
+    case 'roll.zuruecklegen': {
+      const loaded = loadFeedEntry(Number(msg.entryId));
+      const entry = loaded?.entry;
+      if (
+        entry?.kind !== 'roll' || loaded!.groupId !== meta.groupId ||
+        !canSeeFeedEntry(entry, meta) || (entry.authorUserId !== meta.userId && !meta.isGm)
+      ) {
+        send(ws, { type: 'error', reqId: msg.reqId, message: 'Wurf nicht gefunden' });
+        return;
+      }
+      const fehler =
+        msg.type === 'roll.kosten' ? setzeKosten(entry, meta.groupId, msg.index, msg.betrag) : legeZurueck(entry, meta.groupId);
+      send(ws, fehler ? { type: 'error', reqId: msg.reqId, message: fehler } : { type: 'ack', reqId: msg.reqId });
       return;
     }
     case 'roll.pending.request': {
@@ -1188,6 +1262,11 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         | undefined;
       if (!char || !charBelongsToRoom(char.id, meta.groupId) || char.owner_user_id !== Number(msg.targetUserId)) {
         send(ws, { type: 'error', reqId: msg.reqId, message: 'Charakter gehört nicht zu dieser Gruppe' });
+        return;
+      }
+      // A GM-controlled companion is rolled by the GM directly, never by its player.
+      if (gmControlled(char.id)) {
+        send(ws, { type: 'error', reqId: msg.reqId, message: 'Für diesen Begleiter würfelt die Spielleitung selbst' });
         return;
       }
       // Nur zur Anzeige in der Karte — gewürfelt wird erst beim Annehmen, und
@@ -1456,6 +1535,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
           roll: {
             mode: 'probe',
             source: pool.source,
+            ...verbrauche(m.charId, pool.source),
             label: computed.label,
             n: computed.n,
             probeZahl: computed.probeZahl,
@@ -1482,7 +1562,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
           pool.mode === 'competitive' ? `schlägt einen Wettstreit vor: ${pool.label}` : `schlägt eine Kooperationsprobe vor: ${pool.label}`,
           true,
         );
-        for (const r of rolls) insertFeedRoll(meta.groupId, r.author, null, 'public', r.roll, pool.id, pool.mode);
+        for (const r of rolls) insertFeedRoll(meta.groupId, r.author, null, 'public', verrechneKosten(r.roll), pool.id, pool.mode);
       }
       broadcastUngefiltert(meta.groupId, { type: 'roll.coop.closed', poolId: pool.id });
       send(ws, { type: 'ack', reqId: msg.reqId });
@@ -1543,6 +1623,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       const roll: ProbeRollPayload = {
         mode: 'probe',
         source: request.source,
+        ...verbrauche(request.targetCharId, request.source),
         label: computed.label,
         n: computed.n,
         probeZahl: computed.probeZahl,
@@ -1575,7 +1656,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         if (groupReq) broadcastGroupMember(groupReq, request.targetCharId, 'rolled');
         if (done && groupReq) revealGroupResults(groupReq, done.order, done.held);
       } else {
-        insertFeedRoll(meta.groupId, resolveAuthor(meta, request.targetCharId), request.gmUserId, 'gm_player', roll);
+        insertFeedRoll(meta.groupId, resolveAuthor(meta, request.targetCharId), request.gmUserId, 'gm_player', verrechneKosten(roll));
       }
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
@@ -1612,6 +1693,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       const roll: ProbeRollPayload = {
         mode: 'probe',
         source: request.source,
+        ...verbrauche(request.targetCharId, request.source),
         label: computed.label,
         n: computed.n,
         probeZahl: computed.probeZahl,
@@ -1642,7 +1724,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         if (groupReq) broadcastGroupMember(groupReq, request.targetCharId, 'rolled');
         if (done && groupReq) revealGroupResults(groupReq, done.order, done.held);
       } else {
-        insertFeedRoll(meta.groupId, author, request.gmUserId, 'gm_player', roll);
+        insertFeedRoll(meta.groupId, author, request.gmUserId, 'gm_player', verrechneKosten(roll));
       }
       send(ws, { type: 'ack', reqId: msg.reqId });
       return;
@@ -1938,6 +2020,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
         return;
       }
       const updated = setBoardTokenWounds(existing.id, { small, big });
+      if (existing.characterId != null) meldeCharakter(existing.characterId);
       if (updated) {
         const fog = fogSet(board);
         // Same "whoever can see the token at all" filter as every other
@@ -1966,6 +2049,7 @@ function handleMessage(ws: WebSocket, raw: RawData): void {
       if (isPerm(p.permTokens)) patch.permTokens = p.permTokens;
       if (isPerm(p.permImages)) patch.permImages = p.permImages;
       if (isPerm(p.permMove)) patch.permMove = p.permMove;
+      if (isPerm(p.permPlans)) patch.permPlans = p.permPlans;
       if (isGridSize(p.cols)) patch.cols = p.cols;
       if (isGridSize(p.rows)) patch.rows = p.rows;
       const updated = updateBoardSettings(board.id, patch);
@@ -2637,6 +2721,8 @@ export function attachWsServer(server: http.Server): void {
 
   server.on('upgrade', (req: IncomingMessage, socket, head) => {
     const url = new URL(req.url ?? '', 'http://localhost');
+    // Everything outside the room (dice, chat, table, presence): live/hub.ts.
+    if (liveUpgrade(req, socket, head, url)) return;
     const match = /^\/ws\/groups\/(\d+)$/.exec(url.pathname);
     if (!match) {
       socket.destroy();
@@ -2675,6 +2761,10 @@ export function attachWsServer(server: http.Server): void {
         if (m) othersBefore.set(m.userId, m.displayName);
       }
       room.add(ws);
+      // Another tab or device of the same user is already here: this is no
+      // arrival, so no announcement, and the user is not listed among the
+      // "others" in their own snapshot.
+      const schonDa = othersBefore.delete(user.id);
 
       // Nur für diesen einen, gerade verbundenen Nutzer sichtbar — siehe
       // presence.snapshot im Protokoll.
@@ -2682,10 +2772,11 @@ export function attachWsServer(server: http.Server): void {
 
       // „X ist beigetreten" an alle SCHON verbundenen — aber nur bei einer
       // echten Rückkehr, kein bloßes Reconnect-Aufflackern kurz nach dem
-      // eigenen letzten Verbindungsabbruch in diesem Raum (siehe RECONNECT_GRACE_MS).
+      // eigenen letzten Verbindungsabbruch in diesem Raum (siehe RECONNECT_GRACE_MS),
+      // und nicht, wenn die Person in einem anderen Tab schon verbunden ist.
       const key = leftKey(groupId, user.id);
       const leftAt = lastLeftRoom.get(key);
-      if (leftAt === undefined || Date.now() - leftAt >= RECONNECT_GRACE_MS) {
+      if (!schonDa && (leftAt === undefined || Date.now() - leftAt >= RECONNECT_GRACE_MS)) {
         for (const socket of room) {
           if (socket === ws) continue;
           send(socket, { type: 'presence.joined', name: user.displayName });

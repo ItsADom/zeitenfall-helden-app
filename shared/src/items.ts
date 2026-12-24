@@ -91,13 +91,9 @@ export const TALENT_BONUS_FELDER: TalentBonusFeld[] = ['taw', 'at', 'pa', 'bl', 
 // Nur bei kind === 'element' relevant: was der Bonus innerhalb des Elements
 // trifft. 'probe' ist wie bei talent eine direkte, unskalierte Erschwernis/
 // Erleichterung auf die Probe-Zahl (siehe elementProbeBonus() unten). Die
-// drei ResourceKeys (le/aus/ase) zielen auf die Zauberkosten — ABER: `kosten`
-// bei Ability ist Freitext ("2 bis X", "min 20") und Kosten können mehrere
-// Energien gleichzeitig mischen (z. B. Blutmagie: LE + AsP), es gibt also
-// keine einheitliche Formel, die ein Bonus rechnerisch anfassen könnte. Ein
-// Kosten-Bonus wirkt deshalb NICHT auf die Formel selbst, sondern wird nur
-// als beschriftete Anmerkung danebengestellt (siehe elementKostenBoni()) —
-// eine Zeile pro betroffener Energie, falls die Kosten gemischt sind.
+// drei ResourceKeys (le/aus/ase) zielen auf die Zauberkosten: one bonus per
+// energy, shown as a note next to the costs (the text itself stays as typed)
+// and counted in by the automatic deduction (kostenMitBoni in kosten.ts).
 export type ElementBonusFeld = 'probe' | ResourceKey;
 export const ELEMENT_BONUS_FELDER: ElementBonusFeld[] = ['probe', ...RESOURCE_KEYS];
 
@@ -205,6 +201,20 @@ export interface ItemBonus {
   verborgen: boolean;
 }
 
+// A text section on an item that only the GM writes, revealed one by one (the
+// item's `notiz` stays the public, player-editable note). Its own rows rather
+// than a flag on `notiz`: a player saving a stale note could otherwise
+// overwrite text that was revealed a moment ago.
+export interface ItemText {
+  uid: string; // stable, client-assigned, like ItemBonus.uid
+  text: string;
+  // Hidden from everyone but the GM. Revealing is one-way, as with ItemBonus.
+  verborgen: boolean;
+  // Teaser: while hidden, players see a "???" line in place of the text.
+  // Without it, not even the row's existence is sent (see ohneVerborgeneItems).
+  andeuten: boolean;
+}
+
 export interface Item {
   id: number;
   // Stabile, client-vergebene Kennung. Anders als die DB-`id` (wird beim Speichern
@@ -265,6 +275,10 @@ export interface Item {
   // 0 = nicht verfolgt (Standard; blendet die %-Anzeige aus, siehe haltbarkeitPct).
   haltbarkeitMax: number;
   haltbarkeitAktuell: number;
+  // Hits left while sharpened (Geschärft); 0 = not sharpened, SCHAERFE_UNBEKANNT =
+  // sharpened, but the number would give the hidden durability away. Server-set
+  // only (server/src/schaerfe.ts), NOT part of ITEM_PATCH_KEYS.
+  schaerfe: number;
   // Ladung (TODO.md "Potion charges"): generisches Gauge-Feld nach demselben
   // current/max-Muster wie Haltbarkeit — deckt Zaubertrank-Dosen genauso ab
   // wie Schlucke aus einem Wasserschlauch oder die Zauber-Ladungen einer
@@ -281,6 +295,11 @@ export interface Item {
   // weiterhin die tatsächliche Anzeige bleibt, keine abgeleitete Zahl.
   ladungPortion: number;
   notiz: string;
+  // GM-written, individually revealable sections (see ItemText).
+  texte: ItemText[];
+  // Transient, never stored: set by duplicateItem so the server can take
+  // what is hidden from the copying client (texts, bonuses, values) from the source.
+  kopieVon?: string;
   // Boni, die dieser Gegenstand verleiht, solange location === 'getragen' ist
   // (siehe ItemBonus oben). Leer für die allermeisten Items.
   bonusse: ItemBonus[];
@@ -309,6 +328,8 @@ export interface Item {
   // auf deren FK-Probe (siehe munitionProbenBonusFuer).
   munitionSchaden: string;
   munitionProbenBonus: number;
+  /** Added to the weapon's RD; free text like the RD itself (see effektiveRd). */
+  munitionRd: string;
   // Manual weapon stacking (TODO.md "Cosmetic grouping for non-unique weapon
   // stacks", revised from an earlier automatic equality-matching approach):
   // '' means standalone; any weapons (same waffenArt) sharing the same
@@ -338,6 +359,21 @@ export function haltbarkeitPct(item: Pick<Item, 'haltbarkeitMax' | 'haltbarkeitA
   return Math.round((aktuell / item.haltbarkeitMax) * 100);
 }
 
+// --- Sharpened weapons (Geschärft) ---
+
+export const SCHAERFE_UNBEKANNT = -1;
+
+/** Every melee weapon with a durability; whether it has an edge is up to the table. */
+export function schaerfbar(item: Pick<Item, 'waffenArt' | 'haltbarkeitMax' | 'haltbarkeitVerborgen'>): boolean {
+  return item.waffenArt === 'nah' && (item.haltbarkeitMax > 0 || item.haltbarkeitVerborgen);
+}
+
+/** How many hits a fresh edge lasts. */
+export const schaerfeSchlaege = (item: Pick<Item, 'haltbarkeitAktuell'>): number => Math.max(0, Math.ceil(item.haltbarkeitAktuell / 20));
+
+/** +10% damage, rounded up. */
+export const schaerfeBonus = (schaden: number): number => Math.max(0, Math.ceil(schaden / 10));
+
 // Neue, stabile Kennung. crypto.randomUUID gibt es im Browser wie in Node 18+.
 export function makeUid(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -352,9 +388,9 @@ export function makeItem(over: Partial<Item>): Item {
   return {
     id: 0, uid: makeUid(), name: '', anzahl: 1, gewicht: 0, kategorie: '', haus: '', raum: '', mitgebrachtVon: '', location: 'inventar',
     zone: '', beidseitig: false, containerUid: '', istBehaelter: false, containerArt: 'storage', kapazitaet: 0,
-    kapazitaetArt: 'gewicht', gewichtsreduktion: 0, rs: 0, haltbarkeitMax: 0, haltbarkeitAktuell: 0, ladungMax: 0, ladungAktuell: 0, ladungPortion: 1, notiz: '',
+    kapazitaetArt: 'gewicht', gewichtsreduktion: 0, rs: 0, haltbarkeitMax: 0, haltbarkeitAktuell: 0, schaerfe: 0, ladungMax: 0, ladungAktuell: 0, ladungPortion: 1, notiz: '', texte: [],
     bonusse: [], rsVerborgen: false, haltbarkeitVerborgen: false, waffenArt: '', waffenStats: [],
-    munitionSchaden: '', munitionProbenBonus: 0, waffenGruppe: '', ...over,
+    munitionSchaden: '', munitionProbenBonus: 0, munitionRd: '', waffenGruppe: '', ...over,
   };
 }
 
@@ -374,7 +410,10 @@ export function ohneVerborgeneItems(items: readonly Item[]): Item[] {
     rs: it.rsVerborgen ? 0 : it.rs,
     haltbarkeitMax: it.haltbarkeitVerborgen ? 0 : it.haltbarkeitMax,
     haltbarkeitAktuell: it.haltbarkeitVerborgen ? 0 : it.haltbarkeitAktuell,
+    schaerfe: it.haltbarkeitVerborgen && it.schaerfe > 0 ? SCHAERFE_UNBEKANNT : it.schaerfe,
     bonusse: it.bonusse.filter((b) => !b.verborgen),
+    // Teased texts keep their row but lose their content; other hidden ones vanish.
+    texte: it.texte.filter((t) => !t.verborgen || t.andeuten).map((t) => (t.verborgen ? { ...t, text: '' } : t)),
     // Waffen-Stat-Zeilen: wie rs/haltbarkeit, NICHT wie ItemBonus — die Zeile
     // (also DASS es dieses Feld gibt) bleibt sichtbar, nur ihr Wert wird
     // geleert, damit der Reiter „???" statt eines echten Werts zeigen kann
@@ -393,10 +432,19 @@ export function duplicateItem(item: Item): Item {
   // die Kopie dieselbe Kennung wie das Original, obwohl beide von nun an
   // unabhängig editier-/aufdeckbar sein sollen (siehe ItemBonus.uid).
   return {
-    ...item, id: 0, uid: makeUid(),
+    ...item, id: 0, uid: makeUid(), kopieVon: item.uid, schaerfe: 0,
+    texte: item.texte.map((t) => ({ ...t, uid: makeUid() })),
     bonusse: item.bonusse.map((b) => ({ ...b, uid: makeUid() })),
     waffenStats: item.waffenStats.map((s) => ({ ...s, uid: makeUid() })),
   };
+}
+
+// Note plus text sections as plain text, for tooltips and search. Works for both
+// roles without a role check: a player's copy holds only what may be shown, so a
+// hidden text without content is a teaser.
+export function itemNotizGesamt(item: Pick<Item, 'notiz' | 'texte'>): string {
+  const texte = item.texte.map((t) => (t.verborgen ? (t.text ? `🔒 ${t.text}` : '???') : t.text));
+  return [item.notiz, ...texte].filter((t) => t.trim()).join('\n');
 }
 
 // Manual weapon stacking (TODO.md "Cosmetic grouping for non-unique weapon
@@ -426,6 +474,23 @@ export function groupWeaponItems(items: readonly Item[]): Item[][] {
     group.push(it);
   }
   return order.map((key) => byKey.get(key)!);
+}
+
+/** The list with one item changed. */
+export function mitPatch(items: readonly Item[], uid: string, patch: Partial<Item>): Item[] {
+  return items.map((it) => (it.uid === uid ? { ...it, ...patch } : it));
+}
+
+/** The list with a copy of one item right next to it, so nobody has to look for it. */
+export function dupliziereIn(items: readonly Item[], uid: string): Item[] {
+  return items.flatMap((it) => (it.uid === uid ? [it, duplicateItem(it)] : [it]));
+}
+
+/** The list without one item; what a removed container held becomes loose. */
+export function entferneAus(items: readonly Item[], uid: string): Item[] {
+  return items
+    .filter((it) => it.uid !== uid)
+    .map((it) => (it.containerUid === uid ? { ...it, location: 'inventar' as const, containerUid: '' } : it));
 }
 
 // Eine Portion Ladung verbrauchen (TODO.md "Potion charges"). Bei anzahl > 1
@@ -460,10 +525,6 @@ export function verwendeLadung(items: readonly Item[], uid: string): Item[] {
 // pool (only one GM account exists, so per-GM scoping would be dead
 // complexity) — ownerId is unused for it, always 0.
 export type ItemOwnerType = 'character' | 'group' | 'gm';
-export interface ItemOwnerRef {
-  ownerType: ItemOwnerType;
-  ownerId: number; // unused (0) when ownerType === 'gm'
-}
 
 // A cross-owner move is its own imperative call (moveItem in
 // server/src/characterData.ts), never an ItemOp: diffItems compares one
@@ -514,7 +575,11 @@ export type ItemOp =
   | { op: 'patchBonus'; itemUid: string; bonusUid: string; patch: Partial<ItemBonus> }
   | { op: 'addWeaponStat'; itemUid: string; stat: WaffenStat }
   | { op: 'removeWeaponStat'; itemUid: string; statUid: string }
-  | { op: 'patchWeaponStat'; itemUid: string; statUid: string; patch: Partial<WaffenStat> };
+  | { op: 'patchWeaponStat'; itemUid: string; statUid: string; patch: Partial<WaffenStat> }
+  // Text ops are GM-only; the server ignores them from anyone else.
+  | { op: 'addText'; itemUid: string; text: ItemText }
+  | { op: 'removeText'; itemUid: string; textUid: string }
+  | { op: 'patchText'; itemUid: string; textUid: string; patch: Partial<ItemText> };
 
 // Item-Felder, die ein 'patch'-Op tragen darf — ausdrücklich OHNE `id`/`uid`
 // (Identität, nicht Inhalt) und OHNE `bonusse` (eigene addBonus/patchBonus/
@@ -525,7 +590,7 @@ const ITEM_PATCH_KEYS = [
   'name', 'anzahl', 'gewicht', 'kategorie', 'haus', 'raum', 'location', 'zone', 'beidseitig', 'containerUid',
   'istBehaelter', 'containerArt', 'kapazitaet', 'kapazitaetArt', 'gewichtsreduktion',
   'rs', 'haltbarkeitMax', 'haltbarkeitAktuell', 'ladungMax', 'ladungAktuell', 'ladungPortion', 'notiz', 'rsVerborgen', 'haltbarkeitVerborgen', 'waffenArt',
-  'munitionSchaden', 'munitionProbenBonus', 'waffenGruppe',
+  'munitionSchaden', 'munitionProbenBonus', 'munitionRd', 'waffenGruppe',
 ] as const satisfies readonly (keyof Item)[];
 
 const BONUS_PATCH_KEYS = ['kind', 'code', 'feld', 'wert', 'verborgen'] as const satisfies readonly (keyof ItemBonus)[];
@@ -585,6 +650,30 @@ function diffWeaponStatRows(itemUid: string, prevRows: readonly WaffenStat[], ne
   return ops;
 }
 
+const TEXT_PATCH_KEYS = ['text', 'verborgen', 'andeuten'] as const satisfies readonly (keyof ItemText)[];
+
+function diffTextRows(itemUid: string, prevRows: readonly ItemText[], nextRows: readonly ItemText[]): ItemOp[] {
+  const ops: ItemOp[] = [];
+  const prevByUid = new Map(prevRows.map((t) => [t.uid, t]));
+  const nextUids = new Set(nextRows.map((t) => t.uid));
+  for (const t of prevRows) {
+    if (!nextUids.has(t.uid)) ops.push({ op: 'removeText', itemUid, textUid: t.uid });
+  }
+  for (const t of nextRows) {
+    const old = prevByUid.get(t.uid);
+    if (!old) {
+      ops.push({ op: 'addText', itemUid, text: t });
+      continue;
+    }
+    const patch: Partial<ItemText> = {};
+    for (const k of TEXT_PATCH_KEYS) {
+      if (old[k] !== t[k]) (patch as Record<string, unknown>)[k] = t[k];
+    }
+    if (Object.keys(patch).length) ops.push({ op: 'patchText', itemUid, textUid: t.uid, patch });
+  }
+  return ops;
+}
+
 // Berechnet die Ops, die `prev` in `next` überführen — die Client-seitige
 // Gegenseite zu applyItemOps() (server/src/characterData.ts). `prev` und
 // `next` sind beide der eigene, lokale Stand desselben Betrachters (nie ein
@@ -616,6 +705,7 @@ export function diffItems(prev: readonly Item[], next: readonly Item[]): ItemOp[
     if (changed) ops.push({ op: 'patch', uid: it.uid, patch });
     ops.push(...diffBonusRows(it.uid, old.bonusse, it.bonusse));
     ops.push(...diffWeaponStatRows(it.uid, old.waffenStats, it.waffenStats));
+    ops.push(...diffTextRows(it.uid, old.texte, it.texte));
   }
   // Reihenfolge nur unter den in BEIDEN Ständen vorhandenen uids vergleichen —
   // neu/entfernt wird bereits oben behandelt, dafür braucht reorder keine
@@ -725,8 +815,9 @@ export interface LastInfo {
 // attrsMitBoni, jeder Attribut-Bonus, der die Formel selbst anhebt) — lastInfo
 // bekommt `items` ohnehin schon fürs Gewicht, wornBoni also gleich mit
 // berechnen statt jeden Aufrufer zu zwingen, das selbst zu tun.
-export function lastInfo(items: readonly Item[], attrs: Attributes, bonus = 0): LastInfo {
-  const boni = wornBoni(items);
+// `boni` is the sheet's full StatBoni when the caller has it (items plus
+// Vorteile); without it only worn items count.
+export function lastInfo(items: readonly Item[], attrs: Attributes, bonus = 0, boni: StatBoni = wornBoni(items)): LastInfo {
   const getragen = getrageneLast(items);
   const max = Math.max(0, maximaleLast(attrsMitBoni(attrs, boni)) + (Number(bonus) || 0) + boni.traglast);
   return { getragen, max, ueberladen: getragen > max };
@@ -830,10 +921,28 @@ function leererStatBoni(): StatBoni {
   };
 }
 
+// One thing that grants bonuses: a worn item, a Vorteil/Nachteil (vorteile.ts),
+// later perks. `name` is what the tooltip lists as the source.
+export interface BonusQuelle {
+  name: string;
+  bonusse: readonly ItemBonus[];
+}
+
 // Summiert die Boni aller getragenen Items zu EINEM StatBoni. Reine Funktion,
 // kein State — jeder Aufrufer (Client wie Server) ruft sie selbst mit der
 // jeweils aktuellen Item-Liste auf, es gibt keinen globalen Cache.
 export function wornBoni(items: readonly Item[]): StatBoni {
+  return boniAusQuellen(getrageneBonusQuellen(items));
+}
+
+export function getrageneBonusQuellen(items: readonly Item[]): BonusQuelle[] {
+  return items.filter((it) => it.location === 'getragen').map((it) => ({ name: it.name, bonusse: it.bonusse }));
+}
+
+// Sums the bonuses of any sources (worn items, Vorteile, ...) into ONE StatBoni.
+// The sheet's total is a single call over all sources, so every consumer
+// (sheet, rolls, carrying capacity) sees the same numbers.
+export function boniAusQuellen(quellen: readonly BonusQuelle[]): StatBoni {
   const boni = leererStatBoni();
   // key -> Item-Name -> Summe seiner Boni auf DIESES Ziel — ein Item kann
   // mehr als eine Bonus-Zeile auf denselben Zielschlüssel tragen, die
@@ -849,8 +958,7 @@ export function wornBoni(items: readonly Item[]): StatBoni {
     rec[key] = (rec[key] ?? 0) + wert;
   };
 
-  for (const item of items) {
-    if (item.location !== 'getragen') continue;
+  for (const item of quellen) {
     for (const b of item.bonusse) {
       // Ein verdeckter Bonus wirkt mechanisch noch nicht — „effects apply
       // only once revealed" (Hidden/revealable Ausrüstung stats, TODO.md).
@@ -1015,8 +1123,7 @@ export function elementProbeBonus(element: string, boni: StatBoni): number {
   return boni.elementProbe[element] ?? 0;
 }
 
-// Kosten-Anmerkung für ein Element: Energie -> Bonuszahl, reine Anzeige (siehe
-// ElementBonusFeld) — es gibt kein Feld, das mechanisch verändert würde.
+// Bonus on an element's costs: energy -> number (see ElementBonusFeld).
 export function elementKostenBoni(element: string, boni: StatBoni): Partial<Record<ResourceKey, number>> {
   return boni.elementKosten[element] ?? {};
 }
@@ -1170,6 +1277,40 @@ export function kombiniereFormeln(basis: string, zusatz: string): string {
 export function effektiverSchaden(item: Pick<Item, 'waffenStats'>, allItems: readonly Item[]): string {
   return kombiniereFormeln(waffenStatWert(item, 'schaden'), munitionFuer(item, allItems)?.munitionSchaden ?? '');
 }
+
+const ZAHL = /^[+-]?\d+(?:[.,]\d+)?$/;
+const alsZahl = (t: string) => Number(t.replace(',', '.'));
+
+/** RD of the weapon with the chosen ammunition: added up when both are plain numbers, otherwise written behind each other. */
+export function effektiveRd(item: Pick<Item, 'waffenStats'>, allItems: readonly Item[]): string {
+  const basis = waffenStatWert(item, 'rd').trim();
+  const zusatz = munitionFuer(item, allItems)?.munitionRd.trim() ?? '';
+  if (!zusatz) return basis;
+  if (ZAHL.test(zusatz) && (basis === '' || ZAHL.test(basis))) {
+    return String(Math.round((alsZahl(basis || '0') + alsZahl(zusatz)) * 100) / 100).replace('.', ',');
+  }
+  return kombiniereFormeln(basis, zusatz);
+}
+
+/** What the chosen ammunition adds to a damage roll. */
+export interface MunitionsZusatz {
+  name: string;
+  schaden: string;
+  rd: string;
+}
+
+/** undefined without ammunition, or with one that adds neither damage nor RD. */
+export function munitionsZusatz(item: Pick<Item, 'waffenStats'>, allItems: readonly Item[]): MunitionsZusatz | undefined {
+  const m = munitionFuer(item, allItems);
+  const mitVorzeichen = (t: string) => (t && !/^[+-]/.test(t) ? `+${t}` : t);
+  const schaden = mitVorzeichen(m?.munitionSchaden.trim() ?? '');
+  const rd = mitVorzeichen(m?.munitionRd.trim() ?? '');
+  return m && (schaden || rd) ? { name: m.name || 'Munition', schaden, rd } : undefined;
+}
+
+/** „Jagdpfeile: Schaden +1, RD +2" */
+export const munitionsZusatzText = (z: MunitionsZusatz): string =>
+  `${z.name}: ${[z.schaden && `Schaden ${z.schaden}`, z.rd && `RD ${z.rd}`].filter(Boolean).join(', ')}`;
 
 // Proben-Bonus der gewählten Munition (0 ohne Auswahl) — wirkt wie ein
 // zusätzlicher atMod auf die FK-Probe (siehe diceSource.ts/WaffenNeu.tsx).

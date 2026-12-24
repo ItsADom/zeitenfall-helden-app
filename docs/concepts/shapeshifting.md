@@ -165,7 +165,8 @@ the resolver, the plan normalizer and `detachAction`. Deviations and findings:
   through `loadDynTabs`, `sectionBelongsTo`, `resolveTabTarget` (new sections on a
   linked tab land on the base tab).
 - A tab's title stays the form's own (not shared); only sections and rows are shared.
-- Skipping the locked tab (Vorteile & Nachteile) in the dialog still creates it empty.
+- Vorteile & Nachteile became a built-in tab (domain `vorteile`, 2026-12-17); the old
+  locked dynamic tab, which a skipped dialog still created empty, no longer exists.
 - New forms start with zero wounds (a copy of the base meta no longer carries them).
 - If the base deletes a tab a form follows, the form keeps a copy as its own tab (any
   dormant own sections stay next to it).

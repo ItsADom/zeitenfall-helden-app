@@ -1,12 +1,15 @@
+import { useState } from 'react';
+import { munitionsZusatzText } from '@shared/items';
 import type { DieConfirmation, PendingConfirmation, TripleEvent } from '@shared/dice';
 import { detectTripleEvent, diceSidesForExpression } from '@shared/dice';
 import { formulaToText, type FormulaNode } from '@shared/formula';
-import type { FeedEntry, RollFeedEntry, RollVisibility } from '@shared/diceProtocol';
+import type { EnergieKosten, FeedEntry, RollFeedEntry, RollVisibility } from '@shared/diceProtocol';
+import { MAX_KOSTEN } from '@shared/kosten';
 import { useAuth } from '../../App';
 import { useDicePanel } from './DicePanelProvider';
 import Die from './Die';
 // Sämtliche Wortlaute stehen in labels.ts — hier wird nur ausgewählt, welcher.
-import { CONFIRM, OUTCOME, PART, PENDING, TRIPLE, VISIBILITY } from './labels';
+import { CONFIRM, KOSTEN, OUTCOME, PART, PENDING, TRIPLE, VERBRAUCH, VISIBILITY } from './labels';
 
 function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -135,11 +138,57 @@ function TripleBanner({ event }: { event: TripleEvent }) {
   return <div className={`feed-triple feed-triple--${event}`}>{TRIPLE[event].title}</div>;
 }
 
+/** What the roll cost in energy, with undo and a field for what was really put into it. */
+function KostenZeile({ entryId, kosten }: { entryId: number; kosten: EnergieKosten }) {
+  const { legeZurueck, setzeKosten } = useDicePanel();
+  // Not taken off yet: a confirmation is still open.
+  if (kosten.offen) return null;
+  return (
+    <div className="feed-verbrauch muted">
+      {kosten.posten.map((p, i) => (
+        <span className="feed-kosten" key={p.energie}>
+          {kosten.zurueck ? KOSTEN.zurueck(p) : KOSTEN.text(p)}
+          {!kosten.zurueck && (
+            // A new amount from the server starts the field afresh.
+            <KostenBetrag key={p.voll} name={p.name} betrag={p.voll} onSetze={(b) => setzeKosten(entryId, i, b)} />
+          )}
+        </span>
+      ))}
+      {!kosten.zurueck && kosten.posten.some((p) => p.genommen > 0) && (
+        <button className="small" title={KOSTEN.zurueckHint} onClick={() => legeZurueck(entryId)}>
+          {KOSTEN.erstatten}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function KostenBetrag({ name, betrag, onSetze }: { name: string; betrag: number; onSetze: (betrag: number) => void }) {
+  const [text, setText] = useState(String(betrag));
+  const wert = /^\d+$/.test(text.trim()) ? Number(text) : null;
+  const gueltig = wert !== null && wert <= MAX_KOSTEN && wert !== betrag;
+  return (
+    <form
+      className="feed-kosten-betrag"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (gueltig) onSetze(wert);
+      }}
+    >
+      <input inputMode="numeric" value={text} aria-label={KOSTEN.betrag(name)} title={KOSTEN.betragHint} onChange={(e) => setText(e.target.value)} />
+      <button type="submit" className="small" disabled={!gueltig}>
+        {KOSTEN.setzen}
+      </button>
+    </form>
+  );
+}
+
 function RollView({ entry, grouped }: { entry: RollFeedEntry; grouped?: boolean }) {
   const { user } = useAuth();
-  const { diceCode } = useDicePanel();
+  const { diceCode, legeZurueck } = useDicePanel();
   const { roll } = entry;
   const isProbe = roll.mode === 'probe';
+  const verbrauch = isProbe ? roll.verbrauch : undefined;
   const mine = entry.authorUserId === user.id;
   // Ein erzwungener Wurf (siehe ForcedTag/roll.pending.force) hat nie einen
   // wartenden Werfer, der bestätigen könnte — die Spielleitung darf hier
@@ -313,6 +362,16 @@ function RollView({ entry, grouped }: { entry: RollFeedEntry; grouped?: boolean 
         {!isProbe && roll.outcomeLabel && <span className="feed-roll-outcome">{roll.outcomeLabel}</span>}
         {/* Waffen-Schaden-Wurf: die RD der Waffe steht direkt neben dem
             Ergebnis, damit sie niemand von Hand nachtragen muss. */}
+        {!isProbe && roll.schaerfe !== undefined && (
+          <span className="feed-roll-rd muted" title="Geschärfte Waffe: 10 % mehr Schaden, bereits eingerechnet">
+            Geschärft +{roll.schaerfe}
+          </span>
+        )}
+        {!isProbe && roll.munition && (
+          <span className="feed-roll-rd muted" title="Zusatz durch die Munition, bereits eingerechnet">
+            {munitionsZusatzText(roll.munition)}
+          </span>
+        )}
         {!isProbe && roll.rd && (
           <span className="feed-roll-rd muted" title="Rüstungsdurchdringung">
             RD {roll.rd}
@@ -322,6 +381,17 @@ function RollView({ entry, grouped }: { entry: RollFeedEntry; grouped?: boolean 
       {tripleEvent && <TripleBanner event={tripleEvent} />}
       <Confirmations confirmations={roll.confirmations} />
       <PendingConfirmations entryId={entry.id} pending={roll.pending} mine={canConfirm} />
+      {isProbe && roll.kosten && <KostenZeile entryId={entry.id} kosten={roll.kosten} />}
+      {verbrauch && (
+        <div className="feed-verbrauch muted">
+          {VERBRAUCH.text(verbrauch)}
+          {!verbrauch.leer && !verbrauch.zurueck && (
+            <button className="small" title={VERBRAUCH.zurueckHint} onClick={() => legeZurueck(entry.id)}>
+              {VERBRAUCH.zurueck}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
