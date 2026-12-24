@@ -39,6 +39,7 @@ const SITE_URL = (process.env.DISCORD_CHANGELOG_URL ?? 'https://zeitenfall.de/ch
 const EMBED_DESC_LIMIT = 4096;
 const MESSAGE_TOTAL_LIMIT = 6000;
 const MAX_EMBEDS_PER_MESSAGE = 10;
+const RESERVE = 400; // title and footer count towards the message limit too
 
 const WATERMARK_KEY = 'changelog_watermark';
 const EMBED_COLOR = 0xb08d57; // Bronze — passt zum Standard-Thema (Gareth)
@@ -93,7 +94,7 @@ function splitDescription(description: string, maxLen = EMBED_DESC_LIMIT): strin
   return chunks;
 }
 
-function buildEmbeds(e: ChangelogEntry): Record<string, unknown>[] {
+export function buildEmbeds(e: ChangelogEntry): Record<string, unknown>[] {
   const title = e.version ? `${e.title} — v${e.version}` : e.title;
   // Kategorisierte Einträge bekommen fette Abschnitts-Überschriften; die
   // ungegliederten Bestandseinträge (label leer) bleiben eine flache Liste.
@@ -115,6 +116,12 @@ function buildEmbeds(e: ChangelogEntry): Record<string, unknown>[] {
   // Budget) statt stillschweigend am Limit abgeschnitten zu werden. Titel/Link
   // trägt nur das erste Embed, der Live-Link im Footer nur das letzte.
   let chunks = splitDescription(description).slice(0, MAX_EMBEDS_PER_MESSAGE);
+  // A release too big for one message: name every topic instead of showing the
+  // first one in full and silently dropping the rest.
+  if (e.features && (description.length > MESSAGE_TOTAL_LIMIT - RESERVE || chunks.join('\n\n') !== description)) {
+    const themen = e.features.map((f) => `• ${discordMarkdown(f.title)}`).join('\n');
+    chunks = splitDescription(`**Die Themen dieser Version**\n${themen}\n\n[Alle Einzelheiten im Changelog](${url})`);
+  }
   let total = chunks.reduce((n, c) => n + c.length, 0);
   while (total > MESSAGE_TOTAL_LIMIT && chunks.length > 1) {
     const dropped = chunks.pop();
