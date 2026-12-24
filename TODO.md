@@ -67,6 +67,9 @@ sorted into the priority sections above in a later pass. (Empty = all caught up.
     "Build decisions" section of `perk-content.md`. Also needed: a server-side reveal state:
     34+/60 perks must not be sent before the GM unveils them, same rule as the
     wiki's ` ```gm ` regions.
+  - **Selector draft:** `docs/concepts/perk-picker-mockup/` (`index.html` built by its
+    `build.py`), shown as a „Demnächst“ slide in the "What's new" panel. Its unlock
+    rules are assumptions, see the open points above.
   - **Presentation:** player and GM pages exist as private claude.ai artifacts,
     generated from `perk-content.md` by `docs/concepts/perk-page/build.py`
     (`--gm` for the GM page); rebuild and republish after content changes.

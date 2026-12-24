@@ -70,6 +70,11 @@ const BILDER = {
     { 'dice:collapsed': false, 'dice:w': 560, 'dice:h': 315 }],
   'sl-karte': ['spielleiter', '/karte', [1200, 760], leisteZu, [180, 60, 1000]],
   'sl-geheim': ['spielleiter', '/charakter/3', [1100, 900], amulett, imDialog(800)],
+  // Not in the app yet: the draft, without its control bar.
+  perks: [null, new URL(`file:///${ziel}/../../../docs/concepts/perk-picker-mockup/index.html`).href, [1250, 720], async (p, modus) => {
+    if (modus === 'dark') await p.locator('#modus').click();
+    await p.addStyleTag({ content: '.steuerung{display:none!important}' });
+  }, [0, 0, 1250]],
   begleiter: ['nele', '/charakter/5', [1100, 850], null, async (p) => { const t = await box(p, '.tabs'); return [0, t.y + t.height + 4, 1085]; }],
 };
 
@@ -77,17 +82,19 @@ async function nimmAuf(name, modus) {
   const [konto, seite, [width, height], tu, ausschnitt, speicher = {}] = BILDER[name];
   const c = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: modus });
   try {
-    const ok = await c.request.post(`${adresse}/api/login`, { data: { username: konto, password: 'showcase' } });
-    if (!ok.ok()) throw new Error(`login ${ok.status()}`);
-    await c.request.post(`${adresse}/api/me/neuigkeiten-gesehen`); // or the panel covers the page
+    if (konto) {
+      const ok = await c.request.post(`${adresse}/api/login`, { data: { username: konto, password: 'showcase' } });
+      if (!ok.ok()) throw new Error(`login ${ok.status()}`);
+      await c.request.post(`${adresse}/api/me/neuigkeiten-gesehen`); // or the panel covers the page
+    }
     if (name === 'abzug') await c.request.put(`${adresse}/api/me/abzug`, { data: { munition: true, energie: true } });
     await c.addInitScript((s) => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v)); }, speicher);
     const p = await c.newPage();
     p.setDefaultTimeout(7000);
-    await p.goto(adresse + seite);
+    await p.goto(konto ? adresse + seite : seite);
     await warte(2600);
     await p.addStyleTag({ content: `${name === 'abzug' ? '' : '.dice-dock-tab{visibility:hidden!important}'}*{caret-color:transparent!important}` });
-    if (tu) await tu(p);
+    if (tu) await tu(p, modus);
     await p.evaluate(() => document.activeElement?.blur());
     await warte(900);
     const [x, y, breite] = typeof ausschnitt === 'function' ? await ausschnitt(p) : ausschnitt;

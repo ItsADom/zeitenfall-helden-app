@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="amethyst" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf: 20+ Perks</title>
+<!-- Clickable draft of the 20+ perk picker, on the app's real styles. Built by build.py.
+     The perk texts are placeholders until the GM has reviewed perk-content.md; the hint in the panel says so. -->
+<link rel="stylesheet" href="../../../client/src/styles/base/tokens.css">
+<link rel="stylesheet" href="../../../client/src/styles/base/themes.css">
+<link rel="stylesheet" href="../../../client/src/styles/components/panels.css">
+<link rel="stylesheet" href="../../../client/src/styles/components/forms.css">
+<style>
+body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; }
+.steuerung { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; padding: 0.4rem 1.25rem; background: #222; color: #ddd; font-size: 0.8125rem; }
+.steuerung button, .steuerung input { font: inherit; color: #ddd; background: #3a3a3a; border: 1px solid #666; border-radius: 5px; padding: 0.2rem 0.5rem; }
+.steuerung input { width: 3.1rem; box-sizing: border-box; margin-left: 0.25rem; }
+main { padding: 1rem 1.25rem 2rem; max-width: 90rem; margin: 0 auto; box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+/* ---- what would go into the app ---- */
+.pk { --baum: var(--accent); }
+.pk-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; margin-bottom: 0.75rem; }
+.pk-kopf h2 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 1.5rem; color: var(--accent-dark); }
+.pk-frei { margin-left: auto; }
+.pk-frei b { font-size: 1.375rem; font-variant-numeric: tabular-nums; }
+.pk-vorlaeufig { margin: 0 0 0.875rem; padding: 0.45rem 0.75rem; font-size: 0.875rem; background: var(--warn-soft); border-left: 3px solid var(--warn-line); border-radius: var(--radius-sm); }
+/* The trees: the two live ones carry their value, the others say from when. */
+.pk-baeume { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-bottom: 0.875rem; }
+.pk-baum { display: flex; align-items: baseline; gap: 0.4rem; font: inherit; font-size: 0.875rem; font-weight: 600; padding: 0.4rem 0.8rem; cursor: pointer; color: var(--text); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 99px; }
+.pk-baum i { width: 0.55rem; height: 0.55rem; border-radius: 99px; background: var(--baum); align-self: center; }
+.pk-baum span { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pk-baum--zu { color: var(--muted); background: none; border-color: var(--border); font-weight: 400; }
+.pk-baum--zu i { background: none; box-shadow: inset 0 0 0 1px var(--border-strong); }
+.pk-baum[aria-pressed='true'] { background: var(--baum); border-color: var(--baum); color: var(--panel); }
+.pk-baum[aria-pressed='true'] span { color: inherit; }
+.pk-baum[aria-pressed='true'] i { background: currentColor; box-shadow: none; }
+
+.pk-flaeche { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem); gap: 1rem; align-items: start; }
+/* Five rows everywhere: 2 × 5 regular, 5 advanced, 3 masterly, 2 sealed. */
+.pk-stufen { display: grid; grid-template-columns: 2fr 1fr 1fr minmax(6.5rem, 0.62fr); gap: 0.75rem; }
+.pk-stufe { min-width: 0; }
+.pk-stufe-kopf { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 0.4rem; padding-bottom: 0.4rem; margin-bottom: 0.5rem; border-bottom: 2px solid var(--baum); min-height: 2.6rem; align-content: end; }
+.pk-stufe-kopf b { font-family: Georgia, serif; font-size: 1.125rem; color: var(--baum); }
+.pk-stufe-kopf small { width: 100%; color: var(--muted); font-size: 0.75rem; }
+.pk-stufe--zu .pk-stufe-kopf { border-bottom: 2px dashed var(--border-strong); }
+.pk-stufe--zu .pk-stufe-kopf b { color: var(--muted); }
+.pk-karten { display: grid; gap: 0.5rem; grid-auto-rows: 3.9rem; }
+.pk-stufe:first-child .pk-karten { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pk-karte { position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; text-align: left; font: inherit; color: var(--text); cursor: pointer; padding: 0.45rem 0.6rem 0.5rem 0.75rem; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.pk-karte:hover { border-color: var(--border-hover); }
+.pk-karte strong { font-size: 0.875rem; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; }
+.pk-karte--hat { background: color-mix(in srgb, var(--baum) 11%, var(--panel)); border-color: color-mix(in srgb, var(--baum) 45%, var(--border)); }
+.pk-karte--hat::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--baum); }
+.pk-karte[aria-pressed='true'] { outline: 2px solid var(--baum); outline-offset: 1px; }
+.pk-stufe--zu .pk-karte { background: none; color: var(--muted); }
+.pk-pips { display: flex; gap: 0.25rem; }
+.pk-pips i { width: 1.05rem; height: 0.35rem; border-radius: 2px; background: var(--border); }
+.pk-pips .ja { background: var(--baum); }
+.pk-pips .plan { background: repeating-linear-gradient(120deg, var(--baum) 0 3px, transparent 3px 5px); box-shadow: inset 0 0 0 1px var(--baum); }
+.pk-siegel { display: grid; place-content: center; gap: 0.2rem; justify-items: center; text-align: center; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--muted); font-size: 0.8125rem; background: repeating-linear-gradient(135deg, transparent 0 9px, color-mix(in srgb, var(--border) 45%, transparent) 9px 10px); }
+.pk-siegel b { font: 1.25rem Georgia, serif; }
+.pk-stufe--siegel .pk-karten { grid-auto-rows: auto; grid-template-rows: 1fr 1fr; height: calc(5 * 3.9rem + 4 * 0.5rem); }
+
+.pk-gruppe h4 { margin: 0.75rem 0 0.4rem; font-size: 0.875rem; color: var(--muted); font-weight: 600; }
+.pk-gruppe .pk-karten { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); }
+
+.pk-detail { position: sticky; top: 1rem; background: var(--panel); border: 1px solid var(--border); border-top: 3px solid var(--baum); border-radius: var(--radius-md); padding: 0.875rem 1rem 1rem; box-shadow: var(--shadow-soft); }
+.pk-detail h3 { margin: 0; font-family: Georgia, serif; font-size: 1.25rem; color: var(--baum); }
+.pk-meta { margin: 0.2rem 0 0.75rem; color: var(--muted); font-size: 0.8125rem; }
+.pk-detail p { margin: 0 0 0.6rem; line-height: 1.45; font-size: 0.9375rem; }
+.pk-detail ol { list-style: none; margin: 0 0 0.75rem; padding: 0; display: grid; gap: 0.35rem; }
+.pk-detail li { display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.5rem; padding: 0.4rem 0.5rem; border-radius: var(--radius-sm); font-size: 0.9375rem; line-height: 1.4; color: var(--muted); }
+.pk-detail li b { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; box-sizing: border-box; border-radius: 99px; border: 1px solid var(--border-strong); font-size: 0.8125rem; }
+.pk-detail li.ja { color: var(--text); background: color-mix(in srgb, var(--baum) 11%, var(--panel)); }
+.pk-detail li.ja b { background: var(--baum); border-color: var(--baum); color: var(--panel); }
+.pk-detail li.naechste { color: var(--text); }
+.pk-detail li.naechste b { border-color: var(--baum); color: var(--baum); }
+.pk-knoepfe { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.pk-grund { color: var(--muted); font-size: 0.8125rem !important; margin: 0.6rem 0 0 !important; }
+.pk-leiste { position: sticky; bottom: 0.75rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 1rem; padding: 0.6rem 1rem; background: var(--panel); border: 1px solid var(--baum); border-radius: var(--radius-md); box-shadow: var(--shadow); }
+.pk-leiste span { margin-right: auto; }
+/* Room for a wrapped tier name, so the columns still start level. */
+@media (min-width: 701px) and (max-width: 1240px) { .pk-stufe-kopf { min-height: 3.9rem; } }
+@media (max-width: 1100px) { .pk-flaeche { grid-template-columns: minmax(0, 1fr); } .pk-detail { position: static; grid-row: 1; } }
+@media (max-width: 700px) {
+  .pk-stufen { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .pk-stufe .pk-karten { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pk-stufe--siegel .pk-karten { height: 5rem; grid-template-rows: 1fr; }
+}
+@media (pointer: coarse) { .pk-baum { padding-block: 0.65rem; } }
+</style>
+</head>
+<body>
+<div class="steuerung">Entwurf: <span id="werte"></span>
+  <button id="modus">Hell / Dunkel</button><button id="neu">Zurücksetzen</button></div>
+<main><section class="pk" id="pk"></section></main>
+<script src="daten.js"></script>
+<script>
+// Colours as on the perk page (perk-page/build.py): light, dark.
+const BAEUME = [['MU','Mut','#b3261e','#ff8a80'],['KL','Klugheit','#3949ab','#9fa8ff'],['IN','Intuition','#2e7d32','#81c784'],['CH','Charisma','#c43e12','#ffab91'],['FF','Fingerfertigkeit','#6a3fb5','#c3a6ff'],['GE','Gewandtheit','#0277bd','#81d4fa'],['KO','Konstitution','#6d4c41','#d7b7a8'],['KK','Körperkraft','#455a64','#b0bec5']];
+const STUFEN = [[20,'Regulär'],[28,'Fortgeschritten'],[32,'Meisterlich']];
+const START = { werte: { MU: 29, KL: 12, IN: 14, CH: 23, FF: 15, GE: 15, KO: 11, KK: 10 },
+  fest: { 'MU/Standhaft': 3, 'MU/Sammelruf': 2, 'MU/Vorhut': 1, 'MU/Ehrenwort': 2, 'Dominanz/Ein Blick genügt': 1 } };
+let werte, fest, plan, baum, wahl;
+const auf = () => { werte = { ...START.werte }; fest = { ...START.fest }; plan = {}; baum = 'MU'; wahl = 'MU/Feldherr'; };
+auf();
+const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`), summe = (o, f = () => 1) => Object.entries(o).reduce((s, [k, v]) => s + (f(k) ? v : 0), 0);
+const hat = (id) => (fest[id] || 0) + (plan[id] || 0);
+const pool = () => Object.values(werte).reduce((s, w) => s + Math.max(0, w - 20), 0);
+const frei = () => pool() - summe(fest) - summe(plan);
+const imBaum = (b) => summe(fest, (k) => k.startsWith(b + '/')) + summe(plan, (k) => k.startsWith(b + '/'));
+const name = (kurz) => BAEUME.find((b) => b[0] === kurz)?.[1];
+// Assumption of perk-trees.md: a column needs the value AND the points spent in its tree.
+const fehlt = (b, ab) => werte[b] < ab ? `ab ${name(b)} ${ab}` : imBaum(b) < ab - 20 ? `noch ${ab - 20 - imBaum(b)} ${ab - 20 - imBaum(b) === 1 ? 'Punkt' : 'Punkte'} in ${name(b)}` : '';
+const punkte = (n) => `${n} ${n === 1 ? 'Punkt' : 'Punkte'}`;
+function gruppen() { // of the open tree: [title, note, perks, locked because]
+  const br = PERKS.bruecken.find((x) => x.name === baum);
+  if (br) { const zu = [br.a, br.b].filter((a) => werte[a] < 20).map((a) => `${name(a)} 20`).join(' und '); return [['', '', br.perks, zu && `ab ${zu}`]]; }
+  if (baum === 'Neutral') return PERKS.neutral.map((g) => [g.name, '', g.perks, '']);
+  return STUFEN.map(([ab, t]) => [ab, t, PERKS.baeume[name(baum)][ab], fehlt(baum, ab)]);
+}
+const pips = (p, id) => `<span class="pk-pips" title="${hat(id)} von ${p.stufen}">${Array.from({ length: p.stufen }, (_, i) => `<i class="${i < (fest[id] || 0) ? 'ja' : i < hat(id) ? 'plan' : ''}"></i>`).join('')}</span>`;
+const karte = (p) => { const id = `${baum}/${p.name}`; return `<button type="button" class="pk-karte${hat(id) ? ' pk-karte--hat' : ''}" data-w="${esc(id)}" aria-pressed="${wahl === id}"><strong>${esc(p.name)}</strong>${pips(p, id)}</button>`; };
+function detail() {
+  let p, zu;
+  for (const g of gruppen()) for (const x of g[2]) if (`${baum}/${x.name}` === wahl) [p, zu] = [x, g[3]];
+  if (!p) return '<aside class="pk-detail"><p>Ein Perk aus der Übersicht zeigt hier seine Stufen.</p></aside>';
+  const n = hat(wahl), voll = n >= p.stufen, grund = zu ? `Noch verschlossen: ${zu}.` : voll ? '' : frei() < 1 ? 'Keine Punkte mehr frei.' : '';
+  return `<aside class="pk-detail" aria-live="polite"><h3>${esc(p.name)}</h3><p class="pk-meta">${[p.art, p.grenze, ...p.themen].filter(Boolean).map(esc).join(' · ')}</p>`
+    + (p.vor ? `<p>${esc(p.vor)}</p>` : '') + (p.liste.length ? `<ol>${p.liste.map((t, i) => `<li class="${i < n ? 'ja' : i === n && !zu ? 'naechste' : ''}"><b>${i + 1}</b><span>${esc(t)}</span></li>`).join('')}</ol>` : '') + (p.nach ? `<p>${esc(p.nach)}</p>` : '')
+    + `<div class="pk-knoepfe">${voll ? '<span>Vollständig gelernt</span>' : `<button type="button" class="primary" data-tu="plus"${grund ? ' disabled' : ''}>${p.stufen > 1 ? `Stufe ${n + 1} wählen` : 'Perk wählen'}</button>`}${plan[wahl] ? '<button type="button" class="small" data-tu="minus">Zurücknehmen</button>' : ''}</div>`
+    + `<p class="pk-grund">${grund || (voll ? '' : 'Kostet 1 Punkt.')}</p></aside>`;
+}
+function zeichne() {
+  const dunkel = document.documentElement.dataset.mode === 'dark', br = PERKS.bruecken.find((x) => x.name === baum), farbe = (k) => { const b = BAEUME.find((x) => x[0] === k); return b ? b[dunkel ? 3 : 2] : 'var(--accent)'; };
+  const knopf = (k, t, info, offen) => `<button type="button" class="pk-baum${offen ? '' : ' pk-baum--zu'}" style="--baum:${farbe(k)}" data-b="${k}" aria-pressed="${k === baum}"><i></i>${t} <span>${info}</span></button>`;
+  const live = (b) => werte[b[0]] >= 20, bruecke = (x) => werte[x.a] >= 20 && werte[x.b] >= 20;
+  const baumKnoepfe = [...BAEUME].sort((a, b) => live(b) - live(a)).map((b) => knopf(b[0], b[1], live(b) ? werte[b[0]] : 'ab 20', live(b)));
+  const an = BAEUME.filter(live).length;
+  baumKnoepfe.splice(an, 0, ...PERKS.bruecken.filter(bruecke).map((x) => knopf(x.name, x.name, `${x.a} + ${x.b}`, true)), knopf('Neutral', 'Neutral', '', true));
+  const g = gruppen(), stufig = !br && baum !== 'Neutral', offen = summe(plan);
+  $('pk').style.setProperty('--baum', farbe(baum));
+  $('pk').innerHTML = `<div class="pk-kopf"><h2>20+ Perks</h2><span>Silvio Tarandi</span><span class="pk-frei"><b>${frei()}</b> von ${pool()} ${pool() === 1 ? 'Punkt' : 'Punkten'} frei</span></div><p class="pk-vorlaeufig"><b>Vorläufig:</b> Namen, Wirkungen und Zahlen der Perks sind Beispiele. Nichts davon steht fest, alles kann sich noch ändern.</p><div class="pk-baeume">${baumKnoepfe.join('')}</div><div class="pk-flaeche"><div>`
+    + (stufig ? `<div class="pk-stufen">${g.map(([ab, t, ps, zu]) => `<section class="pk-stufe${zu ? ' pk-stufe--zu' : ''}"><div class="pk-stufe-kopf"><b>${ab}+</b> ${t}<small>${zu || 'offen'}</small></div><div class="pk-karten">${ps.map(karte).join('')}</div></section>`).join('')}<section class="pk-stufe pk-stufe--zu pk-stufe--siegel"><div class="pk-stufe-kopf"><b>?</b><small>verborgen</small></div><div class="pk-karten">${[['34+', 'Heldenhaft'], ['60', 'Halbgöttlich']].map(([a, t]) => `<div class="pk-siegel"><b>${a}</b>${t}</div>`).join('')}</div></section></div>`
+      : `<div class="pk-gruppe">${g.map(([t, , ps, zu]) => `${t ? `<h4>${esc(t)}</h4>` : ''}${zu ? `<p>${zu}</p>` : ''}<div class="pk-karten">${ps.map(karte).join('')}</div>`).join('')}</div>`)
+    + `</div>${detail()}</div>` + (offen ? `<div class="pk-leiste"><span>${punkte(offen)} vorgemerkt</span><button type="button" class="small" data-tu="weg">Verwerfen</button><button type="button" class="primary" data-tu="fest">Übernehmen</button></div>` : '');
+  $('werte').innerHTML = BAEUME.map(([k]) => `<label>${k}<input type="number" min="8" max="60" data-k="${k}" value="${werte[k]}"></label>`).join(' ');
+}
+const $ = (id) => document.getElementById(id);
+$('pk').onclick = (e) => {
+  const k = e.target.closest('button'); if (!k) return;
+  const { b, w, tu } = k.dataset;
+  if (b) { baum = b; wahl = `${b}/${gruppen()[0][2][0].name}`; }
+  if (w) wahl = w;
+  if (tu === 'plus') plan[wahl] = (plan[wahl] || 0) + 1;
+  if (tu === 'minus' && !--plan[wahl]) delete plan[wahl];
+  if (tu === 'weg') plan = {};
+  if (tu === 'fest') { for (const [id, n] of Object.entries(plan)) fest[id] = (fest[id] || 0) + n; plan = {}; }
+  // Taking a point back can close a column again: what was planned in it goes along.
+  for (const [ab] of STUFEN) for (const [kz, voll] of BAEUME) if (fehlt(kz, ab)) for (const p of PERKS.baeume[voll][ab]) delete plan[`${kz}/${p.name}`];
+  zeichne();
+};
+$('werte').onchange = (e) => { werte[e.target.dataset.k] = Math.min(60, Math.max(8, +e.target.value || 8)); if (BAEUME.some((b) => b[0] === baum) === false && PERKS.bruecken.some((x) => x.name === baum && (werte[x.a] < 20 || werte[x.b] < 20))) { baum = 'MU'; wahl = ''; } zeichne(); };
+$('modus').onclick = () => { const r = document.documentElement; r.dataset.mode = r.dataset.mode === 'dark' ? 'light' : 'dark'; zeichne(); };
+$('neu').onclick = () => { auf(); zeichne(); };
+zeichne();
+</script>
+</body>
+</html>

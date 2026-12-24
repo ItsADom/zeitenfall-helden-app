@@ -95,6 +95,13 @@ const FOLIEN: Folie[] = [
     titel: 'Begleiter mit eigenem Bogen',
     text: 'Ob Wolf, Vertrauter oder Knappe: Als Nächstes sind Begleiter an der Reihe, mit eigenen Werten, Talenten, Gegenständen und Wunden. Am Virtuellen Tisch bekommen sie eine eigene Marke und einen Platz in der Initiative.',
   },
+  // A draft, not the app (docs/concepts/perk-picker-mockup); the GM hasn't reviewed the perks yet.
+  {
+    marke: 'Demnächst',
+    bild: 'perks',
+    titel: 'Perks für außergewöhnliche Werte',
+    text: 'In Planung ist eine Auswahl der 20+ Perks: Hohe Attribute öffnen eigene Bäume, und jeder Punkt über 20 lässt sich dort einsetzen. Das Bild zeigt einen Entwurf. Namen, Wirkungen und Zahlen sind Beispiele und können sich noch ändern.',
+  },
 ];
 
 const entwurf = () => /^(1|true)$/i.test(process.env.HELDEN_NEUIGKEITEN_ENTWURF ?? '');
