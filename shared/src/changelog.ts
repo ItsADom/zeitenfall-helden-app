@@ -37,7 +37,10 @@ export const KNOWN_BUGS: KnownBug[] = [];
 
 // Vorschau auf Geplantes: wird auf der Changelog-Seite immer ganz oben als
 // eigener Abschnitt gezeigt (ohne Version/Datum). Leeren, wenn nichts ansteht.
-export const COMING_SOON: string[] = [];
+export const COMING_SOON: string[] = [
+  'Begleiter mit eigenem Bogen: Tiere, Vertraute oder Gefolgsleute wie ein Knappe, mit eigenen Werten, Talenten, Gegenständen und Wunden und einer eigenen Marke am Virtuellen Tisch.',
+  'Perks für außergewöhnliche Werte: Attribute ab 20 öffnen eigene Bäume, in denen sich jeder Punkt über 20 einsetzen lässt. Namen, Wirkungen und Zahlen der Perks stehen noch nicht fest.',
+];
 
 // Neueste Einträge zuerst: neuen Eintrag also OBEN in die Liste einfügen.
 //
@@ -98,24 +101,25 @@ export const COMING_SOON: string[] = [];
 //     einfügen und beim nächsten Serverstart geht er raus.
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    date: '2026-11-17',
-    title: 'Das Ende des Wegs, der Beginn der Reise',
+    date: '2026-12-24',
+    version: '1.0.0',
+    title: 'Das Ende des Weges, der Beginn der Reise',
+    tour: 'weltkarte-kalender',
     features: [
       {
         title: 'Weltkarte',
         added: [
           'Neue Seite „Karte“ in der Kopfleiste: eine zoombare Weltkarte, auf der jede Gruppe ihr eigenes Wissen über die Welt sammelt. Was eine Gruppe verändert, etwa ein erobertes Gebiet oder ein zerstörtes Dorf, ändert sich nur auf ihrer Karte.',
           'Orte lassen sich mit einem Typ (z. B. Stadt, Gasthaus, Ruine) auf die Karte setzen, umbenennen und verschieben. Zu jedem Ort gehören Einträge mit Thema, etwa über eine Person, Handel, Gerüchte oder Gefahren.',
-          'Orte und Einträge einer Gruppe sind ein gemeinsames Notizbuch: Alle Mitglieder sehen und bearbeiten sie, andere Gruppen sehen davon nichts. Was die Spielleitung aufdeckt, erscheint dort sofort, gegebenenfalls unter dem Namen, unter dem die Gruppe den Ort kennt. Bei Charakteren in mehreren Gruppen wird die Gruppe oben in der Seitenleiste gewählt.',
+          'Orte und Einträge einer Gruppe sind ein gemeinsames Notizbuch: Alle Mitglieder sehen und bearbeiten sie, andere Gruppen sehen davon nichts. Was die Spielleitung aufdeckt, erscheint dort sofort, gegebenenfalls unter dem Namen, unter dem die Gruppe den Ort kennt.',
           'Suche und Filter nach Ortstyp, Thema der Einträge und Herkunft. Bei vielen Einträgen hat ein Ort zusätzlich eine eigene Suche.',
-          'Reiserechner: Eine Route aus Wegpunkten wird in Etappen mit eigener Reiseart, eigenem Tempo, Reisestunden pro Tag und Gelände aufgeteilt, auf Wunsch mit Rasttagen. Ergebnis sind Strecke, Stunden in Bewegung und Reisetage. Strecken lassen sich auch von Hand eintragen. Die letzte Route jeder Karte bleibt im Browser gespeichert.',
+          'Man berichtet von einem seltsamen Krieger, der mit einem Otterwesen durch die Lande reist.',
+          'Reiserechner: Eine Route aus Wegpunkten wird in Etappen mit eigener Reiseart, eigenem Tempo, Reisestunden pro Tag und Gelände aufgeteilt. Ergebnis sind Strecke, Stunden in Bewegung und Reisetage. Strecken lassen sich auch von Hand eintragen.',
           'Gebiete und Linien: Ebenen wie Reviere, Reiche, Grenzen oder Wege haben eine Legende in der Seitenleiste und lassen sich ein- und ausblenden. Ein Klick auf einen Legendeneintrag hebt dessen Gebiete hervor. Gebiete, von denen nur der Umriss bekannt ist, erscheinen schraffiert und ohne Namen.',
           'Mehrere Karten: Die Kartenauswahl in der Werkzeugleiste wechselt zwischen Kontinenten, Ebenen oder anderen Welten. Auch ein Ort kann eigene Karten haben, etwa einen Stadtplan oder die Stockwerke eines Gebäudes, auf denen sich wieder Orte setzen lassen. Gruppen können eigene Karten anlegen, die nur sie sehen.',
-          'Ortspläne: Eine Szene am Virtuellen Tisch lässt sich als Plan an einem Ort speichern und erscheint dann auf der Weltkarte. Umgekehrt wird ein Plan zur neuen Szene. Verborgenes bleibt dabei verborgen. Für Spielende gibt es dafür das neue Tisch-Recht „Ortspläne“.',
-          'Man berichet von einem seltsamen Krieger, der mit einem Otterwesen durch die Lande reist.',
+          'Ortspläne: Eine Szene am Virtuellen Tisch lässt sich als Plan an einem Ort speichern und erscheint dann auf der Weltkarte. Umgekehrt wird ein Plan zur neuen Szene. Verborgenes bleibt dabei verborgen. Für Spieler gibt es dafür das neue Tisch-Recht „Ortspläne“.',
         ],
         admin: [
-          '(Spielleiter) Die Spielleitung lädt das Kartenbild hoch und setzt eigene Orte und Einträge, die zunächst nur für sie sichtbar sind. Beides lässt sich einzeln für bestimmte Gruppen oder für alle aufdecken, ein Ort auf Wunsch je Gruppe unter einem eigenen Namen. Die Notizen aller Gruppen sind für die Spielleitung einsehbar.',
           '(Spielleiter) Die Auswahl „Gruppe im Blick“ hebt hervor, was eine Gruppe kennt: Unbekannte Orte erscheinen blass auf der Karte und am Ende der Liste. Die Einträge eines Ortes stehen in drei Gruppen: bekannt, noch unbekannt (blass) und aus anderen Zeitlinien (zugeklappt). Kennt die Gruppe einen Ort unter eigenem Namen, steht dieser Name vorn und der echte darunter. Neue Orte und Einträge sind dann gleich für diese Gruppe aufgedeckt. Farbige Punkte an jedem Eintrag zeigen, welche Gruppen ihn sehen.',
           '(Spielleiter) Orte und Notizen von Gruppen lassen sich übernehmen: Ein Gruppenort wird mit einem Ort der Spielleitung zusammengeführt (Notizen und Karten ziehen mit um, die Gruppe kennt den Ort weiter unter ihrem Namen) oder selbst zum Ort der Spielleitung. Eine Gruppennotiz wird, auf Wunsch umformuliert, zu Wissen der Spielleitung und lässt sich dann weiteren Gruppen aufdecken. Übernommenes kann die Gruppe danach nicht mehr bearbeiten.',
           '(Spielleiter) Weitere Karten wie Kontinente oder Ebenen werden in der Kartenauswahl angelegt, sortiert und gelöscht. Sie sind sofort für alle Gruppen sichtbar, ihre Orte wie gewohnt erst nach dem Aufdecken. Karten an Orten sind dagegen zunächst Entwürfe, bis sie freigegeben werden. Der Maßstab wird einmalig über eine gemessene Strecke mit bekannter Länge festgelegt.',
@@ -129,14 +133,14 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         title: 'Kalender',
         added: [
           'Neue Seite „Kalender“ in der Kopfleiste: Jede Gruppe hat ihr eigenes heutiges Datum nach der Zwölfgöttlichen Zeitrechnung (Monate Januar bis Dezember, das Jahr beginnt im Juli, die fünf Namenlosen Tage stehen außerhalb der Woche).',
-          'Jeden Tag würfelt reihum ein anderer Charakter der Gruppe das Wetter (W20, je höher desto besser). Bei einer 1 oder 20 folgt ein zweiter Wurf, der daneben vermerkt wird. Der Wurf erscheint im Chat und bleibt am Tag stehen.',
+          'Jeden Tag würfelt reihum ein anderer Spieler der Gruppe das Wetter. Bei einer 1 oder 20 folgt ein zweiter Wurf, der daneben vermerkt wird. Der Wurf erscheint im Chat und bleibt am Tag stehen.',
           'Zu jedem Tag lassen sich Einträge schreiben, auf Wunsch mit einer Uhrzeit versehen und mit einem bekannten Ort der Weltkarte verknüpft. Einträge anderer Gruppenmitglieder lassen sich um Anmerkungen ergänzen.',
           'Reisen erscheinen im Kalender als farbiges Band vom Aufbruch bis zur Ankunft. Sie lassen sich mit „In den Kalender…“ aus dem Reiserechner übernehmen oder direkt im Kalender anlegen. Alle Mitglieder der Gruppe können eine Reise verlängern, vorzeitig enden lassen oder löschen. Das heutige Datum bleibt davon unberührt.',
         ],
         admin: [
           '(Spielleiter) „Neuer Spieltag“ heißt bei festen Gruppen jetzt „Neuer Tag“ und rückt zusätzlich den Kalender einen Tag weiter und ruft den nächsten Wettermacher auf. Auf der Kalenderseite gibt es denselben Knopf.',
           '(Spielleiter) „Datum setzen“ springt auf ein beliebiges Datum. Ein Sprung nach vorn setzt Schicksalspunkte und Training einmal zurück, ein Sprung zurück gilt als Korrektur und ändert nichts weiter.',
-          '(Spielleiter) Je Gruppe einstellbar: Jahreszählung, Beinamen der Monate und die Reihenfolge der Wettermacher. Fehlt jemand, würfelt die Spielleitung stellvertretend; Würfe lassen sich korrigieren. Einträge und Reisen der Spielleitung können nur für sie sichtbar sein.',
+          '(Spielleiter) Je Gruppe einstellbar: Jahreszählung, Alternativnamen der Monate und die Reihenfolge der Wettermacher. Fehlt jemand, würfelt die Spielleitung stellvertretend; Würfe lassen sich korrigieren. Einträge und Reisen der Spielleitung können nur für sie sichtbar sein.',
         ],
       },
       {
@@ -158,7 +162,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       {
         title: 'Geheime Texte bei Gegenständen',
         added: [
-          'Gegenstände können geheime Texte der Spielleitung tragen, die nach und nach aufgedeckt werden. Aufgedeckte Texte stehen unter der Notiz, die wie bisher frei bearbeitbar bleibt. Ein „???“ an dieser Stelle deutet an, dass es noch etwas herauszufinden gibt.',
+          'Gegenstände können geheime Texte tragen, die nach und nach aufgedeckt werden. Aufgedeckte Texte stehen unter der Notiz, die wie bisher frei bearbeitbar bleibt. Ein „???“ an dieser Stelle deutet an, dass es noch etwas herauszufinden gibt.',
         ],
         fixed: [
           'Wird ein Gegenstand mit verdeckten Werten dupliziert oder ein Stück vom Stapel verwendet, behält die Kopie jetzt ihre verdeckten Boni, Rüstungs-, Haltbarkeits- und Waffenwerte. Bisher gingen sie dabei verloren.',
@@ -172,10 +176,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         changed: [
           'Änderungen anderer erscheinen jetzt überall ohne Neuladen und ohne Wechsel des Fensters: auf dem Charakterbogen, der Gruppenseite, der Karte, im Kalender und im Wiki. Deckt die Spielleitung etwa einen verborgenen Wert auf, sehen ihn alle im selben Moment.',
           'Eigene Eingaben bleiben dabei erhalten. Bearbeiten mehrere Personen gleichzeitig dieselbe Seite, werden die Änderungen zusammengeführt, statt dass das spätere Speichern das frühere überschreibt. Nur wenn beide genau dasselbe Feld ändern, zählt die spätere Eingabe.',
-          'Fällt die Verbindung kurz aus, wird Ungespeichertes automatisch nachgereicht, solange die Seite offen bleibt.',
-        ],
-        fixed: [
-          'Werden unter „Kategorien verwalten“ oder „Häuser verwalten“ zwei Namen in einem Schritt getauscht, landen die Gegenstände jetzt unter dem richtigen Namen. Bisher wurden beide Gruppen dabei vermischt.',
         ],
         admin: [
           '(Spielleiter) Die Gruppenübersicht und die Seitenleiste am Virtuellen Tisch folgen Änderungen an den Bögen jetzt sofort statt in festen Abständen.',
@@ -189,8 +189,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
           'Der Bearbeiten-Modus bleibt je Charakter auch nach dem Neuladen eingeschaltet, bis er beendet oder der Browser-Tab geschlossen wird.',
           'Waffen, Waffenloser Kampf und Kampfstile werden über einen Dialog angelegt und bearbeitet. Die aufgeklappte Karte zeigt nur noch die Werte; der Munitionsbestand lässt sich dort weiterhin direkt ändern.',
           'Name, Kapazität und Gewichtsreduktion eines Behälters stehen jetzt in dessen Dialog („Bearbeiten“ im Kopf des Behälters), auch im Gruppeninventar. Natürliche Rüstung und Traglast-Bonus haben eigene kleine Dialoge.',
-        ],
-        fixed: [
           'Das Mausrad verstellt keine Zahlenfelder mehr. Bisher konnte Scrollen direkt nach einem Klick in ein Feld unbemerkt den Wert ändern.',
         ],
       },
@@ -220,7 +218,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       {
         title: 'Vorteile & Nachteile',
         added: [
-          'Vorteile, Nachteile, Titel und Professionsboni können Boni tragen, genau wie Gegenstände: etwa +1 KO, +2 auf ein Talent oder −10 kg Traglast. Diese Boni wirken dauerhaft, solange der Eintrag besteht, und fließen in Bogen und Würfe ein. Der Hinweis an einem bonusierten Wert nennt den Eintrag als Quelle.',
+          'Vorteile, Nachteile, Titel und Professionsboni können Boni tragen, genau wie Gegenstände: etwa +1 KO, +2 auf ein Talent oder −10 kg Traglast. Diese Boni wirken dauerhaft, solange der Eintrag besteht, und fließen in Bogen und Würfe ein.',
         ],
         changed: [
           'Der Reiter „Vorteile & Nachteile“ ist jetzt ein fester Reiter mit vier Tabellen (Professionsboni, Vorteile, Nachteile, Titel / Orden) und funktioniert wie die Reiter „Zauber“ und „Fähigkeiten“: „+ Vorteil“ usw. öffnet den Dialog zum Anlegen, ein Klick auf eine Zeile den zum Bearbeiten. Im Dialog lässt sich die Art eines Eintrags auch nachträglich ändern.',
@@ -238,8 +236,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       {
         title: 'Körper',
         added: [
-          'Neuer Reiter „Körper“: eine Körperansicht von vorne und hinten, auf der Wunden, Narben, Brandmale, Tätowierungen, Muttermale und magische Male an der Stelle eingetragen werden, an der sie sitzen. Zuerst wird die Art gewählt, dann setzt ein Klick auf die Figur einen Punkt, und Ziehen zeichnet einen Strich, etwa für eine lange Narbe. Mit „Verschieben“ lassen sich Markierungen versetzen, und jeder Eintrag hat Bezeichnung, Herkunft und Notiz.',
-          'Zur Wahl stehen die Körperformen schlank, kräftig, klein & stämmig und Vierbeiner (mit Ansicht von links und rechts). Die Körperform lässt sich im Reiter umstellen. Beim Wechsel bleiben die Markierungen am selben Körperteil.',
+          'Neuer Reiter „Körper“: eine Körperansicht von vorne und hinten, auf der Wunden, Narben, Brandmale, Tätowierungen, Muttermale und magische Male an der Stelle eingetragen werden, an der sie sitzen. Ein Klick auf die Figur setzt einen Punkt und Ziehen zeichnet einen Strich, etwa für eine lange Narbe. Mit „Verschieben“ lassen sich Markierungen versetzen, und jeder Eintrag hat Bezeichnung, Herkunft und Notiz.',
+          'Zur Wahl stehen die Körperformen schlank, kräftig, klein & stämmig und Vierbeiner (mit Ansicht von links und rechts). Die Körperform lässt sich im Reiter umstellen.',
+          'Da sie jetzt einen Körper hat, bemerkt die App besonders knappe Fehlschläge mit deutlichem Mitgefühl.',
           'Unter dem Körper stehen zwei Listen: Wunden sowie Narben & Male. Wer einen Bogen ansehen darf, sieht auch dessen Körper. Jede Form eines Gestaltwandlers hat ihren eigenen Körper.',
         ],
         changed: [
@@ -249,8 +248,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       {
         title: 'Inventar durchsuchen und sortieren',
         added: [
-          'Die Lupe in der Kopfleiste oder Strg+K öffnet auf jeder Seite eine Suche nach Gegenständen, im Inventar des aktiven Charakters und im Gruppeninventar. Gesucht wird nach Name und Kategorie; jeder Treffer zeigt, wo der Gegenstand liegt.',
-          'Unter „Häuser verwalten“ lassen sich Häuser und Räume des Gruppeninventars aus dieser Suche ausblenden, etwa ein Bankschließfach. Das gilt für die ganze Gruppe. Treffer dort zeigt die Suche als Zahl an und auf Knopfdruck vollständig.',
+          'Die Lupe in der Kopfleiste oder "Strg+K" öffnet auf jeder Seite eine Suche nach Gegenständen, im Inventar des aktiven Charakters und im Gruppeninventar. Gesucht wird nach Name und Kategorie; jeder Treffer zeigt, wo der Gegenstand liegt.',
+          'Unter „Häuser verwalten“ lassen sich Häuser und Räume des Gruppeninventars aus dieser Suche ausblenden, etwa ein Bankschließfach. Das gilt für die ganze Gruppe. Ein Treffer dort zeigt die Suche als Zahl an und auf Knopfdruck vollständig.',
           'Jeder Behälter hat im Kopf eine eigene Sortierung für seinen Inhalt: nach Name, Gewicht oder Anzahl, jeweils innerhalb der Kategorien. Die eigene Reihenfolge bleibt dabei erhalten und lässt sich jederzeit wieder wählen.',
           'Ein Treffer öffnet direkt den Dialog des Gegenstands: bearbeiten, Ladung verwenden, duplizieren, verschieben oder löschen, ohne die Seite zu verlassen.',
         ],
@@ -277,7 +276,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         title: 'Zauber und Fähigkeiten verbrauchen Energie',
         added: [
           'Auf Wunsch ziehen Zauber und Fähigkeiten beim Würfeln ihre Kosten selbst ab, auch von Spezialenergien. Bei Erfolg und Patzer sind es die vollen Kosten, bei einem Fehlschlag die Hälfte (aufgerundet). Boni auf die Kosten eines Elements zählen mit. Eingeschaltet wird das in den Einstellungen unter „Automatisch abziehen“, getrennt von der Munition.',
-          'Abgezogen wird erst, wenn das Ergebnis feststeht, also nach einer Bestätigung. Unter dem Wurf im Chat steht, was abgezogen wurde und wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung. „Zurücklegen“ macht es rückgängig. Reicht die Energie nicht, bleibt der Wurf möglich, und der Vorrat sinkt höchstens auf 0.',
+          'Abgezogen wird erst, wenn das Ergebnis feststeht, also eventuell nach einer Bestätigung. Unter dem Wurf im Chat steht, was abgezogen wurde und wie viel übrig ist, sichtbar nur für die würfelnde Person und die Spielleitung. „Erstatten“ macht es rückgängig. Reicht die Energie nicht, bleibt der Wurf möglich, und der Vorrat sinkt höchstens auf 0.',
           'Abgezogen werden zuerst die eingetragenen Kosten, bei „4 bis X“ das Minimum. Wurde mehr eingesetzt, etwa für eine stärkere Wirkung, lässt sich der volle Einsatz danach unter dem Wurf eintragen; nach einem Fehlschlag wird auch davon nur die Hälfte abgezogen.',
         ],
         changed: [
@@ -287,7 +286,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       {
         title: 'Tage im Chat',
         added: [
-          'Eine schmale Linie mit Datum trennt im Chat die Tage voneinander (z. B. „03. März 2026“). So ist erkennbar, welche Würfe zu welchem Spielabend gehören. Um Mitternacht beginnt ein neuer Tag.',
+          'Eine schmale Linie mit Datum trennt im Chat die Tage voneinander (z. B. „03. März 2026“). So ist erkennbar, welche Würfe zu welcher Session gehören.',
         ],
       },
       {

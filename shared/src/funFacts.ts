@@ -8,23 +8,22 @@
 // sich jetzt Y an"), keine Anekdote über ein zufälliges Ereignis, keine
 // Zeitungsmeldung im Berichtsstil ("Nutzer berichten...").
 //
-// Reine Textliste — kein Bezug zu `changelog.ts`, wird von dort nur importiert
-// und zufällig (ein oder mehrere Einträge, je nach Länge des Changelog-Eintrags)
-// eingestreut.
+// Plain list of texts to pick from: a fact is copied by hand into an entry in
+// `changelog.ts`, nothing is mixed in automatically.
+//
+// USED FACTS HAVE TO BE REMOVED FROM THIS LIST in the same step, also when the
+// wording was changed for the entry. Otherwise the same joke turns up twice.
 
 export const funFacts: string[] = [
   'Kritische Fehlschläge fühlen sich ab sofort spürbar persönlicher an.',
   'Die Wiki-Suche findet jetzt gelegentlich auch Dinge, nach denen niemand gesucht hat.',
   'Der Charakterbogen zwinkert jetzt kurz, wenn ein Wurf ungewöhnlich gut ausfällt.',
-  'Formeln wurden so überarbeitet, dass sie sich subjektiv fairer anfühlen, objektiv aber identisch bleiben.',
   'Der Ladebildschirm zeigt jetzt zufällige, frei erfundene Ladehinweise an.',
   'Eine neue Funktion erlaubt es, dem Würfel im Stillen Vorwürfe zu machen.',
   'Lange nicht benutzte Items setzen jetzt gelegentlich sichtbaren Staub an.',
   'Tippfehler im Chat treten jetzt bevorzugt genau dann auf, wenn es besonders peinlich ist.',
   'Der Mauszeiger zögert jetzt eine Winzigkeit, bevor er auf „Speichern" klicken lässt.',
   'Die App merkt sich jetzt, wer am längsten für seinen Zug braucht — sagt aber nichts dazu.',
-  'Die App bemerkt besonders knappe Fehlschläge jetzt mit spürbarem Mitgefühl.',
-  'Ein neues Icon zeigt jetzt dezent an, wenn gerade niemand zuschaut.',
   'Der Server begrüßt jeden zehnten Login neuerdings mit einem kaum hörbaren Seufzer.',
   'Die Scrollleiste bewegt sich jetzt minimal sanfter, wenn niemand hinsieht.',
   'Der Dunkelmodus wurde eine Nuance dunkler gestellt. Den Unterschied erkennt man nicht.',
