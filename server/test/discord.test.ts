@@ -19,6 +19,11 @@ describe('Discord post', () => {
       expect(text(eintrag(n))).toMatch(/• Karte\n• Kalender\n\n\[Alle Einzelheiten.*#v9\.0\)$/);
     }
   });
+  it('says why, and mentions the "What\'s new" panel only for a release that has one', () => {
+    expect(text(eintrag(20000))).toMatch(/^Diese Version bringt so viel Neues/);
+    expect(text(eintrag(20000))).not.toContain('Was ist neu');
+    expect(text({ ...eintrag(20000), tour: 'x' })).toContain('„Was ist neu“');
+  });
   it('never drops a topic of a real entry, and stays within the limits', () => {
     for (const e of CHANGELOG) {
       const embeds = buildEmbeds(e);

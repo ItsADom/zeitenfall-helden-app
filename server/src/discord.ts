@@ -120,7 +120,9 @@ export function buildEmbeds(e: ChangelogEntry): Record<string, unknown>[] {
   // first one in full and silently dropping the rest.
   if (e.features && (description.length > MESSAGE_TOTAL_LIMIT - RESERVE || chunks.join('\n\n') !== description)) {
     const themen = e.features.map((f) => `• ${discordMarkdown(f.title)}`).join('\n');
-    chunks = splitDescription(`**Die Themen dieser Version**\n${themen}\n\n[Alle Einzelheiten im Changelog](${url})`);
+    const einleitung = 'Diese Version bringt so viel Neues, dass es nicht in eine Discord-Nachricht passt. Deshalb stehen hier nur die Themen.'
+      + (e.tour ? ' Die wichtigsten Neuerungen zeigt „Was ist neu“ mit Bildern: Es öffnet sich nach dem Update einmal von selbst im Zeitenkompass.' : '');
+    chunks = splitDescription(`${einleitung}\n\n**Die Themen dieser Version**\n${themen}\n\n[Alle Einzelheiten im Changelog](${url})`);
   }
   let total = chunks.reduce((n, c) => n + c.length, 0);
   while (total > MESSAGE_TOTAL_LIMIT && chunks.length > 1) {
